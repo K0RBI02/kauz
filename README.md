@@ -37,12 +37,20 @@ Local-first Notiz-App für Windows, Linux und Android. Arbeitstitel.
 4. **Sync Streams**: Inhalt von `backend/sync-config.yaml` einfügen und deployen.
 5. Die Instanz-URL kopieren (`https://….powersync.journeyapps.com`).
 
-### 3. App-Konfiguration
+### 3. Setup-Skript
+
+Das Skript installiert alle Abhängigkeiten, führt `npm install` aus und fragt die drei Werte für die `.env` ab.
 
 ```bash
-cp .env.example .env   # die drei Werte eintragen
-npm install
+./scripts/setup-fedora.sh             # Linux
+./scripts/setup-fedora.sh --android   # Linux + Android
 ```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
+```
+
+Die manuellen Schritte stehen unten, falls du lieber selbst installierst.
 
 ## Starten
 
