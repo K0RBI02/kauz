@@ -3,7 +3,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { db, initDb } from './db';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
+// Nur die Basis-URL (https://xxx.supabase.co) – kopierte Pfade wie /rest/v1/ abschneiden.
+const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string) ?? '')
+  .trim()
+  .replace(/\/(rest|auth)\/v1\/?$/, '')
+  .replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 const POWERSYNC_URL = import.meta.env.VITE_POWERSYNC_URL as string;
 
