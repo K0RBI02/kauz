@@ -6,6 +6,17 @@ import { compactNote } from '../lib/notes';
 
 type Props = { userId: string; workspaceId: string | null; noteId: string | null };
 
+/** Fehler aus Rust kommen teils als Objekt an – lesbar machen statt [object Object]. */
+function fmt(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  try {
+    return JSON.stringify(e);
+  } catch {
+    return String(e);
+  }
+}
+
 type Stats = { queue: number; noteUpdates: number; noteBytes: number; notes: number };
 
 export function DebugPanel({ userId, workspaceId, noteId }: Props) {
@@ -64,8 +75,8 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
           <tr><td>Upload-Warteschlange</td><td>{stats.queue}</td></tr>
           <tr><td>Notizen lokal</td><td>{stats.notes}</td></tr>
           <tr><td>Yjs-Updates dieser Notiz</td><td>{noteId ? `${stats.noteUpdates} (${stats.noteBytes} Bytes)` : '–'}</td></tr>
-          {flow.downloadError && <tr><td>Download-Fehler</td><td>{String(flow.downloadError)}</td></tr>}
-          {flow.uploadError && <tr><td>Upload-Fehler</td><td>{String(flow.uploadError)}</td></tr>}
+          {flow.downloadError && <tr><td>Download-Fehler</td><td>{fmt(flow.downloadError)}</td></tr>}
+          {flow.uploadError && <tr><td>Upload-Fehler</td><td>{fmt(flow.uploadError)}</td></tr>}
           <tr><td>User</td><td><small>{userId}</small></td></tr>
           <tr><td>Workspace</td><td><small>{workspaceId ?? '–'}</small></td></tr>
         </tbody>
