@@ -78,8 +78,10 @@ create policy ws_delete on public.workspaces for delete
 
 -- workspace_members: Phase 1 trägt nur der Owner sich selbst ein.
 -- Einladungen (Phase 2) kommen später über eine eigene Policy/Funktion.
+-- Eigene Zeile immer sichtbar: Uploads sind Upserts (INSERT … ON CONFLICT DO UPDATE),
+-- und Postgres prüft dabei auch die SELECT-Policy für die neue Zeile.
 create policy wm_select on public.workspace_members for select
-  using (public.is_member(workspace_id));
+  using (user_id = auth.uid() or public.is_member(workspace_id));
 create policy wm_insert on public.workspace_members for insert
   with check (
     user_id = auth.uid()

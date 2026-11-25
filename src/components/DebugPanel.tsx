@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SyncStatus } from '@powersync/common';
+import { listen } from '@tauri-apps/api/event';
 import { db } from '../lib/db';
 import { connect, disconnect } from '../lib/sync';
 import { compactNote } from '../lib/notes';
@@ -24,7 +25,19 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
   const [stats, setStats] = useState<Stats>({ queue: 0, noteUpdates: 0, noteBytes: 0, notes: 0 });
   const [msg, setMsg] = useState('');
 
+  const [rejected, setRejected] = useState<string[]>([]);
+
   useEffect(() => db.registerListener({ statusChanged: setStatus }), []);
+
+  // Vom Server abgelehnte Uploads (z. B. RLS) – die Änderung ist lokal danach weg.
+  useEffect(() => {
+    const un = listen<string>('kladde://upload-rejected', (e) =>
+      setRejected((r) => [`${new Date().toLocaleTimeString()} ${e.payload}`, ...r].slice(0, 5))
+    );
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
 
   // Zähler jede Sekunde neu lesen – billig und für einen Debug-Blick genau genug.
   useEffect(() => {
@@ -77,6 +90,9 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
           <tr><td>Yjs-Updates dieser Notiz</td><td>{noteId ? `${stats.noteUpdates} (${stats.noteBytes} Bytes)` : '–'}</td></tr>
           {flow.downloadError && <tr><td>Download-Fehler</td><td>{fmt(flow.downloadError)}</td></tr>}
           {flow.uploadError && <tr><td>Upload-Fehler</td><td>{fmt(flow.uploadError)}</td></tr>}
+          {rejected.map((r, i) => (
+            <tr key={i}><td>Abgelehnt</td><td><small style={{ color: 'red' }}>{r}</small></td></tr>
+          ))}
           <tr><td>User</td><td><small>{userId}</small></td></tr>
           <tr><td>Workspace</td><td><small>{workspaceId ?? '–'}</small></td></tr>
         </tbody>

@@ -65,19 +65,21 @@ impl<R: Runtime> Authenticator for SupabaseAuthenticator<R> {
 
 // --- Upload: lokale Änderungen per PostgREST nach Supabase --------------------------------
 
-pub struct SupabaseUploader {
+pub struct SupabaseUploader<R: Runtime> {
+    app: AppHandle<R>,
     db: PowerSyncDatabase,
     session: Arc<RwLock<Option<Session>>>,
     client: reqwest::Client,
 }
 
-impl SupabaseUploader {
+impl<R: Runtime> SupabaseUploader<R> {
     pub fn new(
+        app: AppHandle<R>,
         db: PowerSyncDatabase,
         session: Arc<RwLock<Option<Session>>>,
         client: reqwest::Client,
     ) -> Self {
-        Self { db, session, client }
+        Self { app, db, session, client }
     }
 
     async fn upload_entry(&self, s: &Session, entry: &CrudEntry) -> Result<(), PowerSyncError> {
@@ -125,17 +127,15 @@ impl SupabaseUploader {
 
         // 4xx (z. B. RLS-Verletzung): nicht wiederholbar. Verwerfen, damit die Queue
         // nicht dauerhaft hängt. Der Server-Stand gewinnt beim nächsten Sync.
-        log::error!(
-            "Upload verworfen ({status}) {} {}: {text}",
-            entry.table,
-            entry.id
-        );
+        let msg = format!("Upload verworfen ({status}) {} {}: {text}", entry.table, entry.id);
+        log::error!("{msg}");
+        let _ = self.app.emit("kladde://upload-rejected", msg);
         Ok(())
     }
 }
 
 #[async_trait]
-impl MutationUploader for SupabaseUploader {
+impl<R: Runtime> MutationUploader for SupabaseUploader<R> {
     async fn upload(&self) -> Result<(), PowerSyncError> {
         let session = current(&self.session)?;
         let mut transactions = self.db.crud_transactions();

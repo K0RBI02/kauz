@@ -54,7 +54,7 @@ async fn connect<R: Runtime>(
         .map_err(|e| e.to_string())?;
 
     let auth = SupabaseAuthenticator::new(app.clone(), state.0.clone());
-    let uploader = SupabaseUploader::new(database.clone(), state.0.clone(), client.inner().clone());
+    let uploader = SupabaseUploader::new(app.clone(), database.clone(), state.0.clone(), client.inner().clone());
 
     database
         .connect(SyncOptions::new(&endpoint, auth, uploader))
