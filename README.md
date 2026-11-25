@@ -57,7 +57,7 @@ Die manuellen Schritte stehen unten, falls du lieber selbst installierst.
 ### Linux (Fedora)
 
 ```bash
-sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel
+sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel clang-devel
 sudo dnf group install "c-development"
 npm run tauri dev
 ```

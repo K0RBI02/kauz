@@ -13,7 +13,8 @@ warn() { printf '\033[33m!! %s\033[0m\n' "$*"; }
 
 say "Systempakete (sudo)"
 sudo dnf install -y webkit2gtk4.1-devel openssl-devel curl wget file \
-  libappindicator-gtk3-devel librsvg2-devel libxdo-devel
+  libappindicator-gtk3-devel librsvg2-devel libxdo-devel \
+  clang-devel   # libclang für bindgen (PowerSync-SQLite)
 # Node nur nachinstallieren, wenn keins da ist (sonst Konflikt mit nodejs22 & Co.)
 command -v node >/dev/null || sudo dnf install -y nodejs npm
 sudo dnf group install -y c-development

@@ -21,6 +21,13 @@ if (-not $hasCpp) {
     --override '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
 } else { Write-Host 'schon installiert' }
 
+Say 'LLVM (libclang für bindgen)'
+if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\libclang.dll")) {
+  winget install -e --id LLVM.LLVM --accept-source-agreements --accept-package-agreements
+}
+[Environment]::SetEnvironmentVariable('LIBCLANG_PATH', "$env:ProgramFiles\LLVM\bin", 'User')
+$env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin"
+
 Say 'Rust'
 if (-not (Has rustup)) {
   winget install -e --id Rustlang.Rustup --accept-source-agreements --accept-package-agreements
