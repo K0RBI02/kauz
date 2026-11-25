@@ -66,8 +66,10 @@ async function setupFts() {
     await db.execute(`CREATE TRIGGER IF NOT EXISTS notes_fts_ai AFTER INSERT ON ps_data__notes BEGIN
       INSERT INTO notes_fts(id, title, plaintext) VALUES (NEW.id, ${col('NEW', 'title')}, ${col('NEW', 'plaintext')});
     END`);
-    await db.execute(`CREATE TRIGGER IF NOT EXISTS notes_fts_au AFTER UPDATE ON ps_data__notes BEGIN
-      UPDATE notes_fts SET title = ${col('NEW', 'title')}, plaintext = ${col('NEW', 'plaintext')} WHERE id = NEW.id;
+    // Beim Update nur den Titel übernehmen – den Text pflegt der Indexer aus den Yjs-Updates.
+    await db.execute('DROP TRIGGER IF EXISTS notes_fts_au');
+    await db.execute(`CREATE TRIGGER notes_fts_au AFTER UPDATE ON ps_data__notes BEGIN
+      UPDATE notes_fts SET title = ${col('NEW', 'title')} WHERE id = NEW.id;
     END`);
     await db.execute(`CREATE TRIGGER IF NOT EXISTS notes_fts_ad AFTER DELETE ON ps_data__notes BEGIN
       DELETE FROM notes_fts WHERE id = OLD.id;

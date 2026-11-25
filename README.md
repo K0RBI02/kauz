@@ -17,7 +17,7 @@ Local-first Notiz-App für Windows, Linux und Android. Arbeitstitel.
 ### Datenmodell
 
 - `workspaces` und `workspace_members`: Teilen ist schon vorgesehen, in Phase 1 bist du allein im Workspace.
-- `notes`: Titel, Metadaten und `plaintext` (nur für die Suche).
+- `notes`: Titel, Metadaten und `plaintext`. Die Suche nutzt das nicht: Jedes Gerät berechnet den Suchtext lokal aus den Yjs-Updates, damit auch nach einem Offline-Merge alles gefunden wird.
 - `note_updates`: Yjs-Updates, die nur angehängt und nie geändert werden. Der Inhalt einer Notiz ergibt sich aus allen ihren Updates zusammen. Darum können zwei Geräte offline an derselben Notiz schreiben, und beim Sync geht nichts verloren.
 
 ## Einrichtung (einmalig)
@@ -97,7 +97,6 @@ Das **Debug-Panel** zeigt den Verbindungsstatus, die Upload-Warteschlange, den Z
 ## Bekannte Grenzen (Phase 1)
 
 - Das PowerSync-Tauri-SDK ist **Alpha**. Breaking Changes sind möglich.
-- `plaintext` (für die Suche) wird nur vom Gerät aktualisiert, das gerade tippt. Nach einem Offline-Merge stimmt die Suche erst wieder, wenn die Notiz einmal bearbeitet wurde.
 - Alle Notizen werden komplett gesynct. Bei vielen Notizen kommt später das Nachladen pro Notiz.
 - Wenn der Server einen Upload ablehnt (4xx, z. B. wegen RLS), wird die Änderung verworfen, damit die Warteschlange nicht hängen bleibt. Das steht im Log.
 

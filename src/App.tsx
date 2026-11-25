@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { db } from './lib/db';
+import { startIndexer } from './lib/indexer';
 import { configMissing, signOut, startAuthSync } from './lib/sync';
 import {
   createNote,
@@ -37,7 +38,10 @@ function Main({ userId, email }: { userId: string; email: string }) {
 
   useEffect(() => {
     ensureWorkspace(userId)
-      .then(setWorkspaceId)
+      .then((ws) => {
+        startIndexer();
+        setWorkspaceId(ws);
+      })
       .catch((e) => setWsError(String(e)));
   }, [userId]);
 
