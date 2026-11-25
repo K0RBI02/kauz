@@ -45,6 +45,12 @@ create index on public.notes (workspace_id);
 create index on public.note_updates (note_id);
 create index on public.note_updates (workspace_id);
 
+-- Neue Supabase-Projekte vergeben keine Tabellenrechte mehr automatisch.
+-- Ohne diese Grants scheitert jeder Upload mit 42501 "permission denied".
+grant select, insert, update, delete
+  on public.workspaces, public.workspace_members, public.notes, public.note_updates
+  to authenticated;
+
 -- ── Row Level Security ──────────────────────────────────────────────────────
 
 create function public.is_member(ws uuid) returns boolean
