@@ -15,10 +15,20 @@ if (-not (Has winget)) { throw 'winget fehlt – „App Installer“ aus dem Mic
 
 Say 'Visual Studio Build Tools (C++) – dauert beim ersten Mal ein paar Minuten'
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$hasCpp = (Test-Path $vswhere) -and (& $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
-if (-not $hasCpp) {
-  winget install -e --id Microsoft.VisualStudio.2022.BuildTools --accept-source-agreements --accept-package-agreements `
-    --override '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+function Has-Cpp {
+  (Test-Path $vswhere) -and [bool](& $vswhere -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
+}
+if (-not (Has-Cpp)) {
+  $existing = if (Test-Path $vswhere) { & $vswhere -products * -property installationPath | Select-Object -First 1 }
+  if ($existing) {
+    # Visual Studio / Build Tools sind da, aber ohne C++ – Workload nachrüsten.
+    & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe" modify --installPath "$existing" `
+      --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --wait --norestart | Out-Null
+  } else {
+    winget install -e --id Microsoft.VisualStudio.2022.BuildTools --accept-source-agreements --accept-package-agreements `
+      --override '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+  }
+  if (-not (Has-Cpp)) { throw 'C++ Build Tools fehlen noch – im „Visual Studio Installer“ den Workload „Desktopentwicklung mit C++“ anhaken.' }
 } else { Write-Host 'schon installiert' }
 
 Say 'LLVM (libclang für bindgen)'
