@@ -19,7 +19,7 @@ export function MobileApp({ ctx }: { ctx: Ctx }) {
   const route = useRoute();
   const tab = location.hash.startsWith('#/m/') ? location.hash.slice(4) : 'start';
   return (
-    <div className="m">
+    <div className="m-app">
       {route.name === 'page' ? (
         route.kind === 'proto' ? (
           <MProto key={route.id} id={route.id} ctx={ctx} />

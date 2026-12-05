@@ -8,6 +8,7 @@ import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { Awareness } from 'y-protocols/awareness';
 import { caretOf } from './live';
+import { initial, tone } from '../ui/people';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type ReactNodeViewProps } from '@tiptap/react';
 import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
@@ -38,6 +39,9 @@ export type LineInfo = {
 };
 export type Member = { user_id: string; name: string; email: string };
 export type ProtoApi = { lines: () => LineInfo[]; append: (text: string) => void };
+
+/** Wer gerade angemeldet ist – für die Farbe der Personen-Chips (du = blau). */
+let meId = '';
 
 const nowIso = () => new Date().toISOString();
 
@@ -108,7 +112,8 @@ const Line = Node.create<{ members: () => Member[] }>({
           state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind, done: false });
         }
       });
-    // „@Name “ irgendwo in der Zeile: Aufgabe für diese Person (Name bleibt im Text stehen)
+    // „@Name “ irgendwo in der Zeile: Aufgabe für diese Person. Am Zeilenanfang wird der Name
+    // zum Chip vor dem Text (wie im Prototyp), mitten im Satz bleibt er als „@Name“ stehen.
     const mention = new InputRule({
       find: /(?:^|\s)@([\p{L}\d._-]{2,})\s$/u,
       handler: ({ state, match, range }) => {
@@ -119,7 +124,9 @@ const Line = Node.create<{ members: () => Member[] }>({
           .members()
           .find((x) => (x.name || '').toLowerCase().startsWith(q) || x.email.toLowerCase().split('@')[0].startsWith(q));
         if (!m) return null;
-        state.tr.insertText(' ', range.to);
+        const atStart = range.from === $pos.start();
+        if (atStart) state.tr.delete(range.from, range.to);
+        else state.tr.insertText(' ', range.to);
         state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
       }
     });
@@ -161,7 +168,7 @@ const hm = (iso: string | null) => {
 
 const KIND_NAME: Record<LineKind, string> = { note: 'Notiz', decision: 'Beschluss', task: 'Aufgabe' };
 const PH: Record<LineKind, string> = {
-  note: 'Notiz … („!“ Beschluss, „[]“ Aufgabe, „@Name“ Aufgabe für jemanden)',
+  note: 'Weiterschreiben …',
   decision: 'Beschluss …',
   task: 'Aufgabe …'
 };
@@ -204,12 +211,7 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
             <path d="M12 3l9 9-9 9-9-9z" />
           </svg>
         )}
-        {kind === 'task' && who && !done && (
-          <span className="pr-who" title={`Aufgabe für ${who.name || who.email}`}>
-            {(who.name || who.email).charAt(0).toUpperCase()}
-          </span>
-        )}
-        {kind === 'task' && (!who || done) && (
+        {kind === 'task' && (
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="4" y="4" width="16" height="16" rx="4" />
             {done && <path d="M8.5 12.2l2.4 2.4 4.6-5" />}
@@ -217,12 +219,22 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
         )}
       </button>
       <div className="pr-txt-wrap">
-        {showPh && editable && (
-          <span className="pr-ph" contentEditable={false} aria-hidden="true">
-            {PH[kind]}
+        {kind === 'task' && who && !node.textContent.includes('@') && (
+          <span className={`kmchip${who.user_id === meId ? ' kmme' : ''}`} contentEditable={false} title={`Aufgabe für ${who.name || who.email}`}>
+            <span className="kmav" style={{ background: tone(who.user_id, meId).bg, color: tone(who.user_id, meId).fg }}>
+              {initial(who.name || who.email)}
+            </span>
+            {(who.name || who.email).split(/\s/)[0]}
           </span>
         )}
-        <NodeViewContent className="pr-txt" />
+        <div className="pr-txt-in">
+          {showPh && editable && (
+            <span className="pr-ph" contentEditable={false} aria-hidden="true">
+              {PH[kind]}
+            </span>
+          )}
+          <NodeViewContent className="pr-txt" />
+        </div>
       </div>
     </NodeViewWrapper>
   );
@@ -300,9 +312,16 @@ export function ProtoEditor(
     onLines?: (l: LineInfo[]) => void;
     editorRef?: React.MutableRefObject<ProtoApi | null>;
     members?: Member[];
+    onDoc?: (d: Y.Doc | null) => void;
   }
 ) {
   const { ydoc, loaded, awareness } = usePageDoc(props);
+  meId = props.userId;
+  const { onDoc } = props;
+  useEffect(() => {
+    onDoc?.(loaded ? ydoc : null);
+    return () => onDoc?.(null);
+  }, [ydoc, loaded, onDoc]);
   if (!loaded) return <div className="pr-lines" aria-busy="true" />;
   return <LoadedProto key={props.pageId} ydoc={ydoc} awareness={awareness} {...props} />;
 }
@@ -319,6 +338,7 @@ function LoadedProto({
   members
 }: Props & {
   members?: Member[];
+  onDoc?: (d: Y.Doc | null) => void;
   ydoc: Y.Doc;
   awareness: Awareness;
   onLines?: (l: LineInfo[]) => void;

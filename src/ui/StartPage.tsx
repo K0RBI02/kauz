@@ -45,7 +45,12 @@ type PageRow = {
   deadline: string | null;
   deadline_done: number;
   updated_at: string;
+  owner_id: string | null;
+  owner_name: string | null;
+  ws_owner: string | null;
 };
+type Mention = { id: string; body: string; author_id: string; author_name: string; created_at: string; page_id: string; kind: PageKind; title: string };
+type Active = { id: string; name: string | null; page_id: string };
 type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string };
 type FolderRow = { id: string; name: string; workspace_id: string; team: number; ws_name: string | null; n: number };
 type TaskRow = {
@@ -61,6 +66,7 @@ type TaskRow = {
 };
 
 import type { Ctx } from './platform';
+import { initial, tone } from './people';
 
 const KIND_LABEL: Record<PageKind, string> = { doc: 'Dokument', proto: 'Protokoll' };
 
@@ -68,8 +74,11 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
   const { workspaceId: ws, userId } = ctx;
 
   const pages = useWatch<PageRow>(
-    `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.deadline, p.deadline_done, p.updated_at
+    `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.deadline, p.deadline_done, p.updated_at,
+            p.owner_id, coalesce(nullif(om.name, ''), om.email) AS owner_name, w.owner_id AS ws_owner
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id
+     LEFT JOIN workspaces w ON w.id = p.workspace_id
+     LEFT JOIN workspace_members om ON om.workspace_id = p.workspace_id AND om.user_id = p.owner_id
      WHERE p.trash_at IS NULL
      ORDER BY p.updated_at DESC`,
     []
@@ -100,6 +109,29 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
     [userId, userId]
   );
 
+  const first = (ctx.name || '').split(/\s/)[0].toLowerCase();
+  const mentions = useWatch<Mention>(
+    `SELECT c.id, c.body, c.author_id, c.author_name, c.created_at, c.page_id, p.kind, p.title
+     FROM comments c JOIN pages p ON p.id = c.page_id
+     WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
+       AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')
+     ORDER BY c.created_at DESC LIMIT 20`,
+    [userId, first ? `%@${first}%` : '%@\u0000%']
+  );
+  // „gerade aktiv“: wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
+  const [since, setSince] = useState(() => new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16));
+  useEffect(() => {
+    const t = setInterval(() => setSince(new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16)), 60000);
+    return () => clearInterval(t);
+  }, []);
+  const active = useWatch<Active>(
+    `SELECT DISTINCT u.created_by AS id, coalesce(nullif(m.name, ''), m.email) AS name, u.page_id
+     FROM page_updates u LEFT JOIN workspace_members m ON m.user_id = u.created_by AND m.workspace_id = u.workspace_id
+     WHERE u.created_at > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,
+    [since, userId]
+  );
+  const activePeople = Array.from(new Map(active.map((a) => [a.id, a])).values());
+
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>
     open({ id: await createPage(ws, userId, kind, { folderId, title }), kind });
@@ -115,21 +147,39 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
             <p className="date">{dateLine()}</p>
             <h1 className="serif">{greeting(Name)}</h1>
           </div>
-          {tasks.length > 0 && (
-            <button className="chip" onClick={() => go(href.start())} style={{ cursor: 'pointer' }}>
-              <span className="dot">
-                <IcCheck size={13} />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {mentions.length > 0 && (
+              <button className="chip" onClick={() => (go(href.start()), document.getElementById('st-new')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))} style={{ cursor: 'pointer' }}>
+                <span className="dot" style={{ fontWeight: 600 }}>@</span>
+                {mentions.length === 1 ? '1 Erwähnung' : `${mentions.length} Erwähnungen`}
+              </button>
+            )}
+            {activePeople.length > 0 && (
+              <span className="chip" title={activePeople.map((a) => a.name || 'Jemand').join(', ')}>
+                <span style={{ display: 'flex' }}>
+                  {activePeople.slice(0, 3).map((a, i) => (
+                    <span key={a.id} className="kav20" style={{ marginLeft: i ? -6 : 0, background: tone(a.id).bg, color: tone(a.id).fg, boxShadow: '0 0 0 2px #fff' }}>
+                      {initial(a.name || '?')}
+                    </span>
+                  ))}
+                  {activePeople.length > 3 && (
+                    <span className="kav20" style={{ marginLeft: -6, padding: '0 5px', background: '#EFEDEA', color: '#3F3C39', boxShadow: '0 0 0 2px #fff' }}>
+                      +{activePeople.length - 3}
+                    </span>
+                  )}
+                </span>
+                gerade aktiv
               </span>
-              {tasks.length === 1 ? '1 offene Aufgabe' : `${tasks.length} offene Aufgaben`}
-            </button>
-          )}
+            )}
+          </div>
         </div>
 
-        <Continue pages={pages} onOpen={open} onNew={newPage} />
+        <Continue pages={pages} onOpen={open} onNew={newPage} active={active} userId={userId} />
 
         <div className="split">
           <section aria-live="polite" style={{ minWidth: 0 }}>
-            {route.pane === 'inbox' && <Inbox pages={pages} tasks={tasks} onOpen={open} userId={userId} />}
+            {route.pane === 'inbox' && <Inbox pages={pages} tasks={tasks} mentions={mentions} onOpen={open} userId={userId} />}
+            {route.pane === 'shared' && <SharedPane pages={pages.filter((p) => p.ws_owner && p.ws_owner !== userId)} onOpen={open} />}
             {route.pane === 'folder' && (
               <FolderPane
                 folder={folders.find((f) => f.id === route.id)}
@@ -143,7 +193,7 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
 
           <nav className="areas" aria-label="Bereiche">
             <button className="area" aria-current={route.pane === 'inbox'} onClick={() => go(href.start())}>
-              <IcInbox /> Eingang {tasks.length > 0 && <span className="n">{tasks.length}</span>}
+              <IcInbox /> Eingang {tasks.length + mentions.length > 0 && <span className="n">{tasks.length + mentions.length}</span>}
             </button>
             <div className="sec">
               Ordner
@@ -163,11 +213,13 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
                 onClick={() => go(href.folder(f.id))}
                 title={f.team ? `Teamordner in „${f.ws_name ?? ''}“` : 'Privater Ordner'}
               >
-                {f.team ? <IcTeam /> : <IcFolder />} {f.name || 'Ohne Namen'}
-                <span className="n">{f.n || ''}</span>
+                <IcFolder /> {f.name || 'Ohne Namen'}
               </button>
             ))}
             <div className="rule" />
+            <button className="area shared" aria-current={route.pane === 'shared'} onClick={() => go(href.shared())}>
+              <IcTeam /> Mit mir geteilt
+            </button>
             <button className="area trash" aria-current={route.pane === 'trash'} onClick={() => go(href.trash())}>
               <IcTrash /> Papierkorb {trash.length > 0 && <span className="n">{trash.length}</span>}
             </button>
@@ -399,11 +451,15 @@ function Snippet({ text }: { text: string }) {
 function Continue({
   pages,
   onOpen,
-  onNew
+  onNew,
+  active,
+  userId
 }: {
   pages: PageRow[];
   onOpen: (p: PageRow) => void;
   onNew: (kind: PageKind) => void;
+  active: Active[];
+  userId: string;
 }) {
   const hero = pages[0];
   const rest = pages.slice(1, 4);
@@ -439,6 +495,14 @@ function Continue({
   }
 
   const d = hero.deadline && !hero.deadline_done ? due(hero.deadline) : null;
+  const inHero = Array.from(new Map(active.filter((a) => a.page_id === hero.id).map((a) => [a.id, a])).values());
+  const names = inHero.map((a) => (a.name || 'Jemand').split(/\s/)[0]);
+  const who =
+    names.length === 1
+      ? `${names[0]} ist gerade drin`
+      : names.length > 1
+        ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]} sind gerade drin`
+        : '';
   return (
     <div className="st-cont" style={rest.length ? undefined : { gridTemplateColumns: 'minmax(0,1fr)' }}>
       <div
@@ -465,7 +529,20 @@ function Continue({
               <IcClock size={13} /> Frist {d.text}
             </span>
           )}
-          <span>{ago(hero.updated_at)}</span>
+          {who ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ display: 'flex' }}>
+                {inHero.slice(0, 3).map((a, i) => (
+                  <span key={a.id} className="kav20" style={{ width: 22, height: 22, marginLeft: i ? -6 : 0, background: tone(a.id).bg, color: tone(a.id).fg, boxShadow: '0 0 0 2px #fff' }}>
+                    {initial(a.name || '?')}
+                  </span>
+                ))}
+              </span>
+              {who}
+            </span>
+          ) : (
+            <span>{ago(hero.updated_at)}</span>
+          )}
           <span className="open">
             Öffnen <IcArrow />
           </span>
@@ -483,7 +560,9 @@ function Continue({
                   {p.title || 'Ohne Titel'}
                 </span>
                 <span style={{ fontSize: 12, color: 'var(--mute-2)' }}>
-                  {[p.folder, ago(p.updated_at)].filter(Boolean).join(' · ')}
+                  {[KIND_LABEL[p.kind], ago(p.updated_at), p.owner_id && p.owner_id !== userId && p.owner_name ? `von ${p.owner_name.split(/\s/)[0]}` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </span>
             </button>
@@ -494,106 +573,164 @@ function Continue({
   );
 }
 
-// ── Eingang: Aufgaben und Fristen ─────────────────────────────────────────
+// ── Eingang: Fristen, Termine, Erwähnungen ─────────────────────────────────
+
+type Item =
+  | { k: 'deadline'; key: string; date: string; p: PageRow }
+  | { k: 'task'; key: string; date: string | null; t: TaskRow };
 
 function Inbox({
   pages,
   tasks,
+  mentions,
   onOpen,
   userId
 }: {
   pages: PageRow[];
   tasks: TaskRow[];
+  mentions: Mention[];
   onOpen: (p: { id: string; kind: PageKind }) => void;
   userId: string;
 }) {
-  const deadlines = pages
-    .filter((p) => p.deadline && !p.deadline_done)
-    .sort((a, b) => (a.deadline! < b.deadline! ? -1 : 1));
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const lim = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+  const items: Item[] = [
+    ...pages.filter((p) => p.deadline && !p.deadline_done).map((p) => ({ k: 'deadline' as const, key: 'd' + p.id, date: p.deadline!, p })),
+    ...tasks.map((t) => ({ k: 'task' as const, key: 't' + t.id, date: t.due, t }))
+  ].sort((a, b) => (a.date ?? '9999') < (b.date ?? '9999') ? -1 : 1);
+  const soon = items.filter((x) => x.date && x.date <= lim);
+  const later = items.filter((x) => !x.date || x.date > lim);
+  const folderOf = (id: string) => pages.find((p) => p.id === id)?.folder;
+
+  const Row = ({ x }: { x: Item }) => {
+    const d = due(x.date);
+    if (x.k === 'deadline') {
+      return (
+        <div className="row ib-row">
+          <span className="ic" style={{ color: d?.late ? 'var(--danger)' : 'var(--mute)' }}>
+            <IcClock size={17} />
+          </span>
+          <button className="tx ib-tx" onClick={() => onOpen(x.p)}>
+            <span className="ib-t">
+              <b>Frist</b> {x.p.title || 'Ohne Titel'}
+            </span>
+            <span className="m">{[x.p.kind === 'proto' ? 'Ganzes Protokoll' : 'Ganzes Dokument', x.p.folder].filter(Boolean).join(' · ')}</span>
+          </button>
+          {d && (
+            <span className={`when${d.late ? ' late' : ''}`}>
+              <IcClock size={12} /> {d.text}
+            </span>
+          )}
+          <button
+            className="btn icon hover-only"
+            title="Als erledigt markieren"
+            aria-label={`Frist von „${x.p.title}“ als erledigt markieren`}
+            onClick={() => setDeadline(x.p.id, x.p.deadline, true)}
+            style={{ alignSelf: 'center', width: 30, height: 30, color: 'var(--mute-2)' }}
+          >
+            <IcDone />
+          </button>
+        </div>
+      );
+    }
+    const t = x.t;
+    return (
+      <div className="row ib-row">
+        <button className="ic ib-check" title="Erledigt" aria-label={`„${t.text}“ als erledigt markieren`} onClick={() => setTaskDone(t.id, true)}>
+          <IcCheck size={17} />
+        </button>
+        <button className="tx ib-tx" onClick={() => onOpen({ id: t.page_id, kind: t.kind })}>
+          <span className="ib-t">
+            {x.date && <b>Termin </b>}
+            {t.text || 'Aufgabe ohne Text'}
+          </span>
+          <span className="m">
+            {[t.title || 'Ohne Titel', folderOf(t.page_id), t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </button>
+        {d && (
+          <span className={`when${d.late ? ' late' : ''}`}>
+            <IcClock size={12} /> {d.text}
+          </span>
+        )}
+        <span aria-hidden="true" style={{ flex: 'none', width: 30 }} />
+      </div>
+    );
+  };
 
   return (
     <>
       <div className="pane-head">
         <h2 className="serif">Eingang</h2>
       </div>
-      {tasks.length > 0 && (
+      {soon.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <p className="grp">Aufgaben</p>
-          {tasks.map((t) => {
-            const d = due(t.due);
-            return (
-              <div key={t.id} className="row" style={{ cursor: 'default' }}>
-                <span className="ic">
-                  <IcCheck />
-                </span>
-                <button
-                  className="tx"
-                  onClick={() => onOpen({ id: t.page_id, kind: t.kind })}
-                  style={{ border: 0, background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
-                >
-                  <span style={{ fontSize: 15, lineHeight: 1.45 }}>{t.text || 'Aufgabe ohne Text'}</span>
-                  <span className="m">
-                    aus {t.title || 'Ohne Titel'}
-                    {t.created_by && t.created_by !== userId && t.by_name ? ` · von ${t.by_name}` : ''}
-                  </span>
-                </button>
-                {d && (
-                  <span className={`when${d.late ? ' late' : ''}`}>
-                    <IcClock size={12} /> {d.text}
-                  </span>
-                )}
-                <button
-                  className="btn icon hover-only"
-                  title="Erledigt"
-                  aria-label={`„${t.text}“ als erledigt markieren`}
-                  onClick={() => setTaskDone(t.id, true)}
-                  style={{ alignSelf: 'center', width: 30, height: 30, color: 'var(--mute-2)' }}
-                >
-                  <IcDone />
-                </button>
-              </div>
-            );
-          })}
+          <p className="grp">Heute und morgen</p>
+          {soon.map((x) => (
+            <Row key={x.key} x={x} />
+          ))}
         </div>
       )}
-      {deadlines.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <p className="grp">Fristen</p>
-          {deadlines.map((p) => {
-            const d = due(p.deadline)!;
-            return (
-              <div key={p.id} className="row" style={{ cursor: 'default' }}>
-                <span className="ic">
-                  <KindIcon kind={p.kind} />
+      {mentions.length > 0 && (
+        <div style={{ marginTop: 12 }} id="st-new">
+          <p className="grp">Neu für dich</p>
+          {mentions.map((m) => (
+            <div key={m.id} className="row ib-row">
+              <span className="ic">
+                <span className="kav22" style={{ background: tone(m.author_id).bg, color: tone(m.author_id).fg }}>
+                  {initial(m.author_name || '?')}
                 </span>
-                <button
-                  className="tx"
-                  onClick={() => onOpen(p)}
-                  style={{ border: 0, background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
-                >
-                  <span style={{ fontSize: 15, lineHeight: 1.45 }}>
-                    <span style={{ fontWeight: 500 }}>{p.title || 'Ohne Titel'}</span>
-                  </span>
-                  <span className="m">{p.folder ?? 'Ohne Ordner'}</span>
-                </button>
-                <span className={`when${d.late ? ' late' : ''}`}>
-                  <IcClock size={12} /> {d.text}
+              </span>
+              <button className="tx ib-tx" onClick={() => onOpen({ id: m.page_id, kind: m.kind })}>
+                <span className="ib-t">
+                  <b>{(m.author_name || 'Jemand').split(/\s/)[0]}</b> hat dich erwähnt: „{m.body.length > 90 ? m.body.slice(0, 89) + '…' : m.body}“
                 </span>
-                <button
-                  className="btn icon hover-only"
-                  title="Als erledigt markieren"
-                  aria-label={`Frist von „${p.title}“ als erledigt markieren`}
-                  onClick={() => setDeadline(p.id, p.deadline, true)}
-                  style={{ alignSelf: 'center', width: 30, height: 30, color: 'var(--mute-2)' }}
-                >
-                  <IcDone />
-                </button>
-              </div>
-            );
-          })}
+                <span className="m">
+                  {m.title || 'Ohne Titel'} · {ago(m.created_at)}
+                </span>
+              </button>
+            </div>
+          ))}
         </div>
       )}
-      {!tasks.length && !deadlines.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
+      {later.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <p className="grp">Später</p>
+          {later.map((x) => (
+            <Row key={x.key} x={x} />
+          ))}
+        </div>
+      )}
+      {!items.length && !mentions.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
+    </>
+  );
+}
+
+// ── Mit mir geteilt ────────────────────────────────────────────────────────
+
+function SharedPane({ pages, onOpen }: { pages: PageRow[]; onOpen: (p: PageRow) => void }) {
+  return (
+    <>
+      <div className="pane-head">
+        <h2 className="serif">Mit mir geteilt</h2>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        {pages.map((p) => (
+          <button key={p.id} className="row" onClick={() => onOpen(p)}>
+            <span className="ic">
+              <KindIcon kind={p.kind} />
+            </span>
+            <span className="tx">
+              <span className="t">{p.title || 'Ohne Titel'}</span>
+              <span className="m">{[p.folder, p.owner_name ? `von ${p.owner_name.split(/\s/)[0]}` : null, ago(p.updated_at)].filter(Boolean).join(' · ')}</span>
+            </span>
+          </button>
+        ))}
+        {!pages.length && <p className="empty">Noch hat niemand etwas mit dir geteilt.</p>}
+      </div>
     </>
   );
 }

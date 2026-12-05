@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
-import { ProtoEditor, protoToDoc, useDuration, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
+import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
-import { addComment, endMeeting, movePage, resolveComment, renamePage, restorePage, setDeadline, trashPage, type PageKind } from '../lib/pages';
-import { IcBack, IcClock, IcCloudOff, IcDone, IcFolder, IcMore, IcSync, IcTrash, KindIcon } from './icons';
-import { ago, due, go, href, Pop, toast, usePop, useSyncStatus, useWatch } from './hooks';
+import { addComment, endMeeting, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
+import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
+import { ago, go, href, toast, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
-import { SharePanel } from './SharePanel';
-import { Comments } from './Comments';
 import { SearchModal } from './SearchModal';
+import { Clock, Dabei, protoDateLine } from './ProtoChrome';
+import { initial, tone } from './people';
+import type * as Y from 'yjs';
 import {
   anchorOf,
   AuthorsChip,
@@ -24,7 +25,6 @@ import {
   ShareMenu,
   type Mode
 } from './DocChrome';
-import { IcComment, IcLink, IcPrint } from './icons';
 
 type Row = {
   id: string;
@@ -46,7 +46,6 @@ type Row = {
   created_at: string;
   updated_at: string;
 };
-type FolderRow = { id: string; name: string; team: string | null };
 
 export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const { userId } = ctx;
@@ -63,14 +62,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      WHERE p.id = ?`,
     [userId, id]
   );
-  const folders = useWatch<FolderRow>(
-    `SELECT f.id, f.name, CASE WHEN w.kind = 'team' THEN w.name END AS team
-     FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
-     JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = ? AND m.role <> 'viewer'
-     ORDER BY team IS NOT NULL, team, f.pos, f.name`,
-    [userId]
-  );
-  const [side, setSide] = useState<'none' | 'share' | 'comments'>('none');
   const members = useWatch<Member>(
     'SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?',
     [id]
@@ -84,6 +75,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const onReady = useCallback((e: TEditor | null) => setEditor(e), []);
   const [searchOn, setSearchOn] = useState(false);
   const [compose, setCompose] = useState<string | null>(null);
+  const [protoDoc, setProtoDoc] = useState<Y.Doc | null>(null);
+  const onProtoDoc = useCallback((d: Y.Doc | null) => setProtoDoc(d), []);
 
   // Strg K: Suche über der Seite
   useEffect(() => {
@@ -241,30 +234,80 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
     );
   }
 
+  // Protokoll
+  const startDoc = async () => {
+    const nid = await protoToDoc({
+      lines,
+      title: row.title,
+      protoId: row.id,
+      folderId: row.folder_id,
+      workspaceId: row.workspace_id,
+      userId
+    });
+    go(href.page('doc', nid));
+    toast('Dokument aus dem Protokoll angelegt.');
+  };
   return (
     <>
-      <Hdr
-        crumb={
-          <span className="crumb">
-            <a href={back} style={{ padding: '3px 6px' }}>
-              {row.folder ?? 'Start'}
-            </a>
-            <span aria-hidden="true">/</span>
-            <b>{row.title || 'Ohne Titel'}</b>
+      <header className="khdr pr-hdr">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <a className="kb khome" href={back} aria-label="Zurück" title="Zurück (Alt ←)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </a>
+          <span className="kcrumb" style={{ fontSize: 14, gap: 6 }}>
+            <FolderCrumb page={row} ctx={ctx} canEdit={!viewer && !row.trash_at} />
+            <span aria-hidden="true" style={{ color: '#B5B1AB' }}>
+              /
+            </span>
+            <span className="kcrumb-t" style={{ padding: 0, fontSize: 14 }}>
+              {(row.title || 'Protokoll').length > 40 ? row.title.slice(0, 39) + '…' : row.title || 'Protokoll'}
+            </span>
           </span>
-        }
-        backHref={back}
-        sync={sync}
-        right={
-          <Actions row={row} folders={folders} lines={lines} ctx={ctx} viewer={viewer} side={side} setSide={setSide} />
-        }
-      />
-      {row.kind === 'proto' ? (
-        <div className="pg proto">
-          <section style={{ minWidth: 0 }}>
-            {banners}
-            <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
-            <Meta row={row} readOnly={readOnly} />
+        </div>
+        {!row.trash_at && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
+              <Clock start={row.created_at} end={row.ended_at} />
+              {!row.ended_at && !viewer && (
+                <button
+                  className="kb pr-tbtn"
+                  aria-label="Besprechung beenden"
+                  title="Besprechung beenden"
+                  onClick={() => {
+                    endMeeting(row.id);
+                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.');
+                  }}
+                >
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <rect x="5" y="5" width="14" height="14" rx="2" />
+                  </svg>
+                </button>
+              )}
+            </span>
+            {!viewer && (
+              <>
+                <span aria-hidden="true" style={{ width: 1, height: 22, background: '#E8E6E3' }} />
+                <button className="kb pr-todoc" onClick={startDoc}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 3h8l4 4v14H6z" />
+                    <path d="M14 3v4h4M12 11v6M9 14h6" />
+                  </svg>
+                  Als Dokument ausarbeiten
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </header>
+      <main className="pr-main">
+        <section style={{ minWidth: 0 }}>
+          {banners}
+          <p className="pr-date">Protokoll · {protoDateLine(row.created_at, row.ended_at)}</p>
+          <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
+          <Dabei ydoc={protoDoc} members={members} ownerId={row.owner_id} meId={userId} meName={ctx.name} readOnly={readOnly} />
+          <div style={{ marginTop: 18 }}>
             <ProtoEditor
               key={row.id}
               pageId={row.id}
@@ -275,38 +318,39 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               onLines={setLines}
               members={members}
               editorRef={protoApi}
+              onDoc={onProtoDoc}
             />
-            {!readOnly && <Dictate onText={(t) => protoApi.current?.append(t)} />}
-          </section>
-          <ProtoSide lines={lines} />
+          </div>
           {!readOnly && (
-            <div className="pr-hints" aria-hidden="true">
-              <span>
-                <span className="kbd">!</span> Beschluss
-              </span>
-              <span>
-                <span className="kbd">[]</span> Aufgabe
-              </span>
-              <span>
-                <span className="kbd">@</span> Aufgabe für jemanden
-              </span>
-              <span>
-                <span className="kbd">↵</span> neue Zeile
-              </span>
+            <div className="pr-line pr-dict">
+              <span className="pr-time" aria-hidden="true" />
+              <span className="pr-mark" aria-hidden="true" />
+              <Dictate onText={(t) => protoApi.current?.append(t)} />
             </div>
           )}
+        </section>
+        <ProtoSide lines={lines} members={members} meId={userId} />
+      </main>
+      {!readOnly && (
+        <div className="pr-hints" aria-hidden="true">
+          <span>
+            <span className="kbd">!</span>Beschluss
+          </span>
+          <span>
+            <span className="kbd">@</span>Aufgabe
+          </span>
+          <span>
+            <span className="kbd">↵</span>neue Zeile
+          </span>
         </div>
-      ) : null}
-      {side === 'share' && (
-        <SharePanel pageId={row.id} userId={userId} canEdit={!viewer} onClose={() => setSide('none')} />
       )}
-      {side === 'comments' && <Comments pageId={row.id} ctx={ctx} onClose={() => setSide('none')} />}
+      {searchOn && <SearchModal onClose={() => setSearchOn(false)} />}
     </>
   );
 }
 
 /** Rechte Spalte im Protokoll: Aufgaben und Beschlüsse, Klick springt zur Zeile. */
-function ProtoSide({ lines }: { lines: LineInfo[] }) {
+function ProtoSide({ lines, members, meId }: { lines: LineInfo[]; members: Member[]; meId: string }) {
   const jump = (id: string) => {
     const el = document.querySelector(`[data-lid="${id}"]`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -319,53 +363,31 @@ function ProtoSide({ lines }: { lines: LineInfo[] }) {
     <aside className="pr-side">
       <div>
         <h2>Aufgaben aus dem Protokoll</h2>
-        {tasks.map((l) => (
-          <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
-            <span
-              style={{
-                color: l.done ? 'var(--faint)' : 'var(--ink)',
-                marginTop: 2
-              }}
-            >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="4" y="4" width="16" height="16" rx="4" />
-                {l.done && <path d="M8.5 12.2l2.4 2.4 4.6-5" />}
-              </svg>
-            </span>
-            <span
-              style={{
-                textDecoration: l.done ? 'line-through' : undefined,
-                color: l.done ? 'var(--faint)' : undefined
-              }}
-            >
-              {l.text}
-            </span>
-          </button>
-        ))}
-        {!tasks.length && <p className="pr-empty">Beginn eine Zeile mit „[]“, dann landet sie hier und im Eingang.</p>}
+        {tasks.map((l) => {
+          const m = l.assignee ? members.find((x) => x.user_id === l.assignee) : undefined;
+          const nm = m ? (m.user_id === meId ? 'Du' : (m.name || m.email).split(/\s/)[0]) : 'Ohne Person';
+          const t = m ? tone(m.user_id, meId) : { bg: '#EFEDEA', fg: '#8A867F' };
+          return (
+            <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
+              <span className="pr-item-av" style={{ background: t.bg, color: t.fg }}>
+                {m ? initial(m.name || m.email) : '?'}
+              </span>
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontSize: 14, lineHeight: 1.4, textDecoration: l.done ? 'line-through' : undefined, color: l.done ? '#8A867F' : undefined }}>
+                  {l.text}
+                </span>
+                <span style={{ fontSize: 12, color: '#6B6863' }}>{nm}</span>
+              </span>
+            </button>
+          );
+        })}
+        {!tasks.length && <p className="pr-empty">Schreib „@Name …“ in eine Zeile, dann landet sie hier und im Eingang der Person.</p>}
       </div>
       <div>
         <h2>Beschlüsse</h2>
         {dec.map((l) => (
           <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-              style={{ marginTop: 5, flex: 'none' }}
-            >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ marginTop: 5, flex: 'none' }}>
               <path d="M12 3l9 9-9 9-9-9z" />
             </svg>
             <span style={{ fontWeight: 500 }}>{l.text}</span>
@@ -465,210 +487,3 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
   );
 }
 
-function Meta({ row, readOnly }: { row: Row; readOnly: boolean }) {
-  const d = row.deadline ? due(row.deadline) : null;
-  const dateRef = useRef<HTMLInputElement>(null);
-  return (
-    <div className="meta">
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <KindIcon kind={row.kind} size={15} /> {row.kind === 'proto' ? 'Protokoll' : 'Dokument'}
-      </span>
-      <span>· bearbeitet {ago(row.updated_at)}</span>
-      {row.from_page_id && row.from_kind && (
-        <a className="pill" href={href.page(row.from_kind, row.from_page_id)} title="Zur Quelle">
-          <KindIcon kind={row.from_kind} size={13} /> aus {row.from_title || 'Ohne Titel'}
-        </a>
-      )}
-      <span style={{ position: 'relative', display: 'inline-flex' }}>
-        <button
-          className="pill"
-          style={{
-            border: 0,
-            cursor: readOnly ? 'default' : 'pointer',
-            ...(d?.late && !row.deadline_done ? { background: 'var(--danger-bg)', color: 'var(--danger)' } : {}),
-            ...(row.deadline_done ? { textDecoration: 'line-through', color: 'var(--faint)' } : {})
-          }}
-          disabled={readOnly}
-          onClick={() => dateRef.current?.showPicker?.()}
-          title="Frist setzen"
-        >
-          <IcClock size={13} /> {d ? `Frist ${d.text}` : 'Frist setzen'}
-        </button>
-        <input
-          ref={dateRef}
-          type="date"
-          value={row.deadline ?? ''}
-          onChange={(e) => setDeadline(row.id, e.target.value || null, false)}
-          tabIndex={-1}
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            opacity: 0,
-            pointerEvents: 'none'
-          }}
-        />
-      </span>
-      {row.deadline && !readOnly && (
-        <button
-          className="btn"
-          style={{ height: 26, fontSize: 13 }}
-          onClick={() => setDeadline(row.id, row.deadline, !row.deadline_done)}
-        >
-          {row.deadline_done ? 'Wieder offen' : 'Erledigt'}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Actions({
-  row,
-  folders,
-  lines,
-  ctx,
-  viewer,
-  side,
-  setSide
-}: {
-  row: Row;
-  folders: FolderRow[];
-  lines: LineInfo[];
-  ctx: Ctx;
-  viewer: boolean;
-  side: 'none' | 'share' | 'comments';
-  setSide: (s: 'none' | 'share' | 'comments') => void;
-}) {
-  const { userId } = ctx;
-  const comments = useWatch<{ n: number }>(
-    'SELECT count(*) AS n FROM comments WHERE page_id = ? AND resolved_at IS NULL',
-    [row.id]
-  );
-  const menu = usePop();
-  const move = usePop();
-  const dur = useDuration(row.created_at, row.ended_at);
-  const [busy, setBusy] = useState(false);
-  if (row.trash_at) return null;
-  return (
-    <>
-      {row.kind === 'proto' && (
-        <span className="pr-clock" title={row.ended_at ? 'Dauer der Besprechung' : 'Laufzeit der Besprechung'}>
-          <IcClock size={14} /> {dur} h
-        </span>
-      )}
-      {row.kind === 'proto' && !viewer && (
-        <button
-          className="btn"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const id = await protoToDoc({
-                lines,
-                title: row.title,
-                protoId: row.id,
-                folderId: row.folder_id,
-                workspaceId: row.workspace_id,
-                userId
-              });
-              go(href.page('doc', id));
-              toast('Dokument aus dem Protokoll angelegt.');
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Als Dokument ausarbeiten
-        </button>
-      )}
-      {row.kind === 'proto' && !row.ended_at && !viewer && (
-        <button
-          className="btn"
-          onClick={() => {
-            endMeeting(row.id);
-            toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.');
-          }}
-        >
-          Besprechung beenden
-        </button>
-      )}
-      <button
-        className="btn"
-        aria-pressed={side === 'comments'}
-        onClick={() => setSide(side === 'comments' ? 'none' : 'comments')}
-        title="Kommentare"
-      >
-        <IcComment /> {comments[0]?.n ? comments[0].n : ''}
-      </button>
-      <button
-        className="btn"
-        aria-pressed={side === 'share'}
-        onClick={() => setSide(side === 'share' ? 'none' : 'share')}
-        title="Teilen"
-      >
-        <IcLink /> Teilen
-      </button>
-      <button
-        className="btn icon"
-        onClick={() => window.print()}
-        title="Drucken / als PDF speichern (Strg P)"
-        aria-label="Drucken oder als PDF speichern"
-      >
-        <IcPrint />
-      </button>
-      {!viewer && (
-        <>
-          <div style={{ position: 'relative' }}>
-            <button className="btn" onClick={move.toggle} aria-haspopup="menu" title="In Ordner verschieben">
-              <IcFolder /> {row.folder ?? 'Kein Ordner'}
-            </button>
-            <Pop state={move} label="Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-              <button
-                className="item"
-                onClick={() => (move.close(), movePage(row.id, null, ctx.workspaceId))}
-                aria-checked={!row.folder_id}
-                role="menuitemradio"
-              >
-                Kein Ordner {!row.folder_id && <IcDone />}
-              </button>
-              {folders.map((f) => (
-                <button
-                  key={f.id}
-                  className="item"
-                  role="menuitemradio"
-                  aria-checked={row.folder_id === f.id}
-                  onClick={() => (move.close(), movePage(row.id, f.id, ctx.workspaceId))}
-                >
-                  <IcFolder /> {f.name || 'Ohne Namen'}
-                  {f.team && <span style={{ fontSize: 12, color: 'var(--faint)' }}>{f.team}</span>}
-                  {row.folder_id === f.id && <IcDone />}
-                </button>
-              ))}
-            </Pop>
-          </div>
-          <div style={{ position: 'relative' }}>
-            <button className="btn icon" onClick={menu.toggle} aria-label="Weitere Aktionen" aria-haspopup="menu">
-              <IcMore />
-            </button>
-            <Pop state={menu} label="Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-              <button
-                className="item danger"
-                onClick={async () => {
-                  menu.close();
-                  await trashPage(row.id);
-                  go(row.folder_id ? href.folder(row.folder_id) : href.start());
-                  toast(`„${row.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
-                    label: 'Rückgängig',
-                    run: () => restorePage(row.id)
-                  });
-                }}
-              >
-                <IcTrash /> In den Papierkorb
-              </button>
-            </Pop>
-          </div>
-        </>
-      )}
-    </>
-  );
-}

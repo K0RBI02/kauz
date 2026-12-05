@@ -36,6 +36,7 @@ export type Route =
   | { name: 'start'; pane: 'inbox' }
   | { name: 'start'; pane: 'folder'; id: string }
   | { name: 'start'; pane: 'trash' }
+  | { name: 'start'; pane: 'shared' }
   | { name: 'page'; kind: 'doc' | 'proto'; id: string }
   | { name: 'settings'; tab: string };
 
@@ -44,6 +45,7 @@ export function parseRoute(hash: string): Route {
   if ((a === 'd' || a === 'p') && b) return { name: 'page', kind: a === 'd' ? 'doc' : 'proto', id: b };
   if (a === 'f' && b) return { name: 'start', pane: 'folder', id: b };
   if (a === 'trash') return { name: 'start', pane: 'trash' };
+  if (a === 'shared') return { name: 'start', pane: 'shared' };
   if (a === 'settings') return { name: 'settings', tab: b || 'account' };
   return { name: 'start', pane: 'inbox' };
 }
@@ -52,6 +54,7 @@ export const href = {
   start: () => '#/',
   folder: (id: string) => `#/f/${id}`,
   trash: () => '#/trash',
+  shared: () => '#/shared',
   page: (kind: 'doc' | 'proto', id: string) => `#/${kind === 'doc' ? 'd' : 'p'}/${id}`
 };
 
@@ -224,11 +227,11 @@ export function due(date: string | null | undefined): { text: string; late: bool
 }
 
 export function dateLine(d = new Date()) {
-  return `${DAYS[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()].replace('.', '')} ${d.getFullYear()}`;
+  return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 export function greeting(name: string, d = new Date()) {
   const h = d.getHours();
   const g = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
-  return name ? `${g}, ${name}` : g;
+  return name ? `${g}, ${name}.` : `${g}.`;
 }
