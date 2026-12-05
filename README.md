@@ -2,9 +2,14 @@
 
 Local-first Notiz-App für Windows, Linux und Android. Domain: getfude.app.
 
-**Stand: Phase 1, Schritt 3 – Protokoll.** Startseite, Dokument und Protokoll sind im Design des Prototyps. Im Protokoll macht „! “ am Zeilenanfang einen Beschluss und „[] “ eine Aufgabe; Aufgaben landen im Eingang. „Als Dokument ausarbeiten“ legt ein Dokument mit Beschlüssen, Aufgaben und Notizen an. Noch offen in Phase 1: Diktat, PDF-Export, Einstellungen, Tastenkürzel-Übersicht. @-Erwähnungen kommen mit dem Team in Phase 2.
+**Stand: Phasen 1–3 gebaut, noch nicht auf echten Geräten getestet.**
 
-Die Sync-Details (früher Debug-Panel) öffnest du mit **Strg+Shift+D** oder über das Menü oben rechts.
+- **Desktop:** Startseite mit Eingang, Ordnern und Papierkorb; Dokumente; Protokolle mit Beschlüssen („! “), Aufgaben („[] “), Aufgaben für andere („@Name “) und Diktat; „Als Dokument ausarbeiten“; Kommentare; Teilen mit öffentlichem Link; Drucken/PDF; Einstellungen (Konto, Team, Geräte, Links, Daten); Tastenkürzel (Strg /).
+- **Team:** Teams sind eigene Workspaces mit Rollen (verwaltet, bearbeitet, liest). Einladen per E-Mail, die Person tritt beim nächsten Login bei. Private Ordner bleiben privat.
+- **Handy:** Werkzeug statt ganzer App – Aufgaben und Erwähnungen, Suchen, Ordner, Dokument als Leseansicht wie das PDF (zoombar), Protokoll mit Diktat-Knopf, Glocke mit Anmelde-Anfragen und Code.
+- **Sicherheit:** Jede Anmeldung muss freigegeben sein. Mit zweitem Faktor braucht ein neuer Rechner den Code aus der Fude-App am Handy (2 Fehlversuche → neuer Code). Nicht freigegebene Sessions sehen weder über die Datenbank noch über den Sync etwas.
+
+Die Sync-Details öffnest du mit **Strg+Shift+D** oder über das Kontomenü.
 
 ## Stack
 
@@ -18,11 +23,14 @@ Die Sync-Details (früher Debug-Panel) öffnest du mit **Strg+Shift+D** oder üb
 
 ### Datenmodell
 
-- `workspaces` und `workspace_members`: Teilen ist schon vorgesehen, bis Phase 2 bist du allein im Workspace.
+- `workspaces` und `workspace_members`: Jede Person hat einen privaten Workspace, Teams sind eigene Workspaces mit Rollen. Name und E-Mail stehen direkt an der Mitgliedschaft und werden mitgesynct.
 - `folders`: Ordner, privat oder Team. Beim ersten Login wird „Privat“ angelegt.
 - `pages`: Dokumente und Protokolle (`kind` = `doc` / `proto`) mit Titel, Ordner, Frist, „Besprechung beendet“ und Papierkorb (`trash_at`).
 - `page_updates`: Yjs-Updates, die nur angehängt und nie geändert werden. Der Inhalt einer Seite ergibt sich aus allen ihren Updates zusammen. Darum können zwei Geräte offline an derselben Seite schreiben, und beim Sync geht nichts verloren.
-- `tasks`: Aufgaben aus Protokollen, eine Zeile pro Checklisten-Punkt.
+- `tasks`: Aufgaben aus Protokollen, eine Zeile pro Aufgabenzeile; `assignee_id` bei „@Name“.
+- `shares`: öffentliche Links (Teil-ID, Ablauf bis 0:00). Jede je vergebene Teil-ID steht in `used_share_ids` und wird nie wieder vergeben.
+- `comments`: Kommentare zu einer Seite.
+- `profiles`, `approved_sessions`, `session_gate`, `auth_reqs`: Konto, freigegebene Anmeldungen und Anmelde-Anfragen für den zweiten Faktor. Nur der Server schreibt hier (über Funktionen).
 
 Seiten, Ordner und Aufgaben haben 16-stellige IDs aus a–z0–9, weil sie in Adressen stehen. Der Server lehnt andere IDs ab. Interne Zeilen (Yjs-Updates, Mitgliedschaften) bleiben uuid.
 
@@ -33,7 +41,7 @@ Die Suche läuft lokal (FTS5). Jedes Gerät berechnet den Suchtext selbst aus de
 ### 1. Supabase
 
 1. Auf [supabase.com](https://supabase.com) ein neues Projekt anlegen (Free-Tier reicht).
-2. Unter **SQL Editor** den Inhalt von `backend/supabase.sql` einfügen (nur bei einem neuen Projekt; Umstieg von Phase 0 siehe unten). Vorher das Passwort für `powersync_role` ersetzen und dir notieren. Dann **Run**.
+2. Unter **SQL Editor** den Inhalt von `backend/supabase.sql` einfügen (nur bei einem neuen Projekt; Umstieg von Phase 0 siehe unten). Vorher das Passwort für `powersync_role` ersetzen und dir notieren. Dann **Run**. Danach genauso `backend/migrations/002_team.sql` ausführen.
 3. Unter **Authentication → Sign In / Providers → Email** zum Testen **Confirm email** ausschalten. Sonst musst du jeden Test-Account per Mail bestätigen.
 4. Unter **Project Settings → API** die **Project URL** und den **anon public key** kopieren.
 
@@ -42,7 +50,7 @@ Die Suche läuft lokal (FTS5). Jedes Gerät berechnet den Suchtext selbst aus de
 1. Auf [powersync.com](https://www.powersync.com) ein Projekt und eine Instanz anlegen (Free-Tier).
 2. **Database Connection → Postgres**: In Supabase oben auf **Connect** klicken, **Direct** wählen und den Connection-String in das Feld **URI** einfügen. **Username** auf `powersync_role` setzen und das Passwort aus Schritt 1 eintragen. **SSL Mode** bleibt auf `verify-full`. Dann **Test Connection** und **Save**.
 3. **Client Auth**: **Use Supabase Auth** anhaken. Das Feld für das JWT-Secret bleibt leer, solange dein Projekt die neuen Signing Keys nutzt (das ist bei neuen Projekten der Standard). Dann **Save and Deploy**.
-4. **Sync Streams**: Inhalt von `backend/sync-config.yaml` einfügen und deployen.
+4. **Sync Streams**: Inhalt von `backend/sync-config.yaml` einfügen und deployen. Erst nach Schritt 1 und der Migration `002_team.sql` (siehe unten), sonst fehlen Tabellen.
 5. Die Instanz-URL kopieren (`https://….powersync.journeyapps.com`).
 
 ### 3. Setup-Skript
@@ -121,6 +129,38 @@ Wenn dein Supabase-Projekt noch `notes` und `note_updates` hat:
 3. Im PowerSync-Dashboard unter **Sync Streams** den neuen Inhalt von `backend/sync-config.yaml` deployen.
 4. Neue App-Version starten (`git pull`, `npm install`, `npm run tauri dev`).
 
-## Phase 2
+## Umstieg auf Team und zweiten Faktor (Migration 002)
 
-Echtzeit-Kollaboration mit Hocuspocus. Weil die Inhalte schon Yjs sind, kommt nur ein Provider dazu, es gibt keine Migration. Für Einladungen braucht es noch eine Policy auf `workspace_members`.
+1. In Supabase unter **SQL Editor** `backend/migrations/002_team.sql` ausführen. Alle, die gerade angemeldet sind, bleiben freigegeben; es sperrt sich also niemand aus.
+2. Im PowerSync-Dashboard den neuen Inhalt von `backend/sync-config.yaml` deployen. Er syncet nur noch in freigegebene Sessions (`auth.parameter('session_id')`).
+3. Edge Function für öffentliche Links anlegen:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref DEIN-PROJEKT
+   npx supabase functions deploy share --no-verify-jwt
+   ```
+   (Die Funktion liegt in `backend/functions/share/index.ts`; der Service-Key kommt automatisch aus Supabase.)
+4. Neue App-Version starten.
+
+## Öffentliche Links (getfude.app/s/…)
+
+Die Leseseite ist eine einzelne statische Seite in `web/`: `s.html` (und als Kopie `404.html`, damit GitHub Pages auch `/s/<id>` ausliefert) plus `config.js`. In `config.js` die Supabase-URL der Funktion und den anon-Key eintragen und den Ordner z. B. über GitHub Pages mit der Domain getfude.app veröffentlichen.
+
+Die Seite holt über die Edge Function nur diese eine Seite, setzt den Inhalt im Browser zusammen und zeigt ihn nur zum Lesen. Ungültige, abgelaufene und gelöschte Links bekommen alle dieselbe Antwort.
+
+## Diktat
+
+- **PC:** `tauri-plugin-stt` mit whisper.cpp, läuft lokal. Beim ersten Diktat lädt Fude das Modell „base“ (ca. 140 MB). Das Ergebnis kommt, wenn du auf „Diktat stoppen“ tippst; jeder Satz wird eine Zeile.
+- **Android:** Die Spracherkennung von Android (Google). Fragt beim ersten Mal nach dem Mikrofon.
+- **Bauen:** whisper.cpp wird beim ersten Build mitkompiliert. Fedora braucht dafür `sudo dnf install cmake clang`, Windows „LLVM“ (z. B. `winget install LLVM.LLVM`) und CMake. Der erste Build dauert deshalb deutlich länger.
+
+## Noch offen
+
+- Echte Push-Benachrichtigung bei Anmelde-Anfragen, wenn die App am Handy zu ist (FCM). Bis dahin erscheint die Anfrage, sobald Fude am Handy offen ist.
+- Links `fude://…` aus dem Browser öffnen die App noch nicht (Deep-Link-Plugin).
+- Cursor anderer Personen beim gleichzeitigen Schreiben. Änderungen kommen über den Sync, aber nicht in Echtzeit-Tippgeschwindigkeit.
+- Vorlagen kommen nach dem ersten echten Test.
+
+## Später: Echtzeit
+
+Echtzeit-Kollaboration mit Cursorn über einen Yjs-Provider (z. B. Hocuspocus). Weil die Inhalte schon Yjs sind, kommt nur ein Provider dazu, es gibt keine Migration.

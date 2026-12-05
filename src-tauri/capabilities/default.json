@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Rechte für das Hauptfenster",
   "windows": ["main"],
-  "permissions": ["core:default", "powersync:default", "log:default"]
+  "permissions": ["core:default", "powersync:default", "log:default", "stt:default"]
 }

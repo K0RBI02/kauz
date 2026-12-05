@@ -10,6 +10,7 @@ import {
   restorePage,
   search,
   setDeadline,
+  setTaskDone,
   trashPage,
   type PageKind,
   type SearchHit
@@ -29,6 +30,7 @@ import {
   IcPlus,
   IcProto,
   IcSearch,
+  IcTeam,
   IcTrash,
   KindIcon
 } from './icons';
@@ -45,10 +47,20 @@ type PageRow = {
   updated_at: string;
 };
 type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string };
-type FolderRow = { id: string; name: string; team: number; n: number };
-type TaskRow = { id: string; text: string; page_id: string; kind: PageKind; title: string; due: string | null };
+type FolderRow = { id: string; name: string; workspace_id: string; team: number; ws_name: string | null; n: number };
+type TaskRow = {
+  id: string;
+  text: string;
+  page_id: string;
+  kind: PageKind;
+  title: string;
+  due: string | null;
+  assignee_id: string | null;
+  created_by: string | null;
+  by_name: string | null;
+};
 
-type Ctx = { userId: string; email: string; workspaceId: string; onDebug: () => void };
+import type { Ctx } from './platform';
 
 const KIND_LABEL: Record<PageKind, string> = { doc: 'Dokument', proto: 'Protokoll' };
 
@@ -58,34 +70,41 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
   const pages = useWatch<PageRow>(
     `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.deadline, p.deadline_done, p.updated_at
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id
-     WHERE p.workspace_id = ? AND p.trash_at IS NULL
+     WHERE p.trash_at IS NULL
      ORDER BY p.updated_at DESC`,
-    [ws]
+    []
   );
   const folders = useWatch<FolderRow>(
-    `SELECT f.id, f.name, f.team,
+    `SELECT f.id, f.name, f.workspace_id, CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team, w.name AS ws_name,
             (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n
-     FROM folders f WHERE f.workspace_id = ? ORDER BY f.pos, f.name`,
-    [ws]
+     FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
+     ORDER BY team, w.name, f.pos, f.name`,
+    []
+  );
+  const teams = useWatch<{ id: string; name: string; role: string }>(
+    `SELECT w.id, w.name, m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
+     WHERE w.kind = 'team' AND m.user_id = ? ORDER BY w.name`,
+    [userId]
   );
   const trash = useWatch<TrashRow>(
-    'SELECT id, kind, title, trash_at FROM pages WHERE workspace_id = ? AND trash_at IS NOT NULL ORDER BY trash_at DESC',
-    [ws]
+    'SELECT id, kind, title, trash_at FROM pages WHERE trash_at IS NOT NULL ORDER BY trash_at DESC',
+    []
   );
   const tasks = useWatch<TaskRow>(
-    `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due
+    `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
      FROM tasks t JOIN pages p ON p.id = t.page_id
-     WHERE t.workspace_id = ? AND t.done = 0 AND p.trash_at IS NULL
+     LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
+     WHERE t.done = 0 AND p.trash_at IS NULL
+       AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND t.created_by = ?))
      ORDER BY t.due IS NULL, t.due, t.created_at`,
-    [ws]
+    [userId, userId]
   );
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>
     open({ id: await createPage(ws, userId, kind, { folderId, title }), kind });
 
-  const name = ctx.email.split('@')[0] ?? '';
-  const Name = name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+  const Name = ctx.name ? ctx.name.charAt(0).toUpperCase() + ctx.name.slice(1) : '';
 
   return (
     <>
@@ -110,7 +129,7 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
 
         <div className="split">
           <section aria-live="polite" style={{ minWidth: 0 }}>
-            {route.pane === 'inbox' && <Inbox pages={pages} tasks={tasks} onOpen={open} />}
+            {route.pane === 'inbox' && <Inbox pages={pages} tasks={tasks} onOpen={open} userId={userId} />}
             {route.pane === 'folder' && (
               <FolderPane
                 folder={folders.find((f) => f.id === route.id)}
@@ -119,7 +138,7 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
                 onNew={(kind) => newPage(kind, route.id)}
               />
             )}
-            {route.pane === 'trash' && <TrashPane rows={trash} workspaceId={ws} />}
+            {route.pane === 'trash' && <TrashPane rows={trash} />}
           </section>
 
           <nav className="areas" aria-label="Bereiche">
@@ -128,18 +147,13 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
             </button>
             <div className="sec">
               Ordner
-              <button
-                className="btn icon"
-                style={{ width: 26, height: 26 }}
-                aria-label="Neuer Ordner"
-                title="Neuer Ordner"
-                onClick={async () => {
-                  const id = await createFolder(ws, userId, 'Neuer Ordner', false);
+              <NewFolder
+                teams={teams.filter((t) => t.role !== 'viewer')}
+                onCreate={async (target) => {
+                  const id = await createFolder(target ?? ws, userId, 'Neuer Ordner', !!target);
                   go(href.folder(id) + '?rename');
                 }}
-              >
-                <IcPlus />
-              </button>
+              />
             </div>
             {folders.map((f) => (
               <button
@@ -147,9 +161,9 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
                 className="area"
                 aria-current={route.pane === 'folder' && route.id === f.id}
                 onClick={() => go(href.folder(f.id))}
-                title={f.team ? 'Teamordner' : 'Privater Ordner'}
+                title={f.team ? `Teamordner in „${f.ws_name ?? ''}“` : 'Privater Ordner'}
               >
-                <IcFolder /> {f.name || 'Ohne Namen'}
+                {f.team ? <IcTeam /> : <IcFolder />} {f.name || 'Ohne Namen'}
                 <span className="n">{f.n || ''}</span>
               </button>
             ))}
@@ -349,6 +363,9 @@ function Header({
         </button>
         <Pop state={me} label="Konto" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
           <div style={{ padding: '6px 10px 8px', fontSize: 12, color: 'var(--mute-2)' }}>{ctx.email}</div>
+          <a className="item" href="#/settings" onClick={() => me.close()}>
+            Einstellungen <span className="kbd" style={{ marginLeft: 'auto' }}>Strg ,</span>
+          </a>
           <button
             className="item"
             onClick={() => {
@@ -479,7 +496,17 @@ function Continue({
 
 // ── Eingang: Aufgaben und Fristen ─────────────────────────────────────────
 
-function Inbox({ pages, tasks, onOpen }: { pages: PageRow[]; tasks: TaskRow[]; onOpen: (p: { id: string; kind: PageKind }) => void }) {
+function Inbox({
+  pages,
+  tasks,
+  onOpen,
+  userId
+}: {
+  pages: PageRow[];
+  tasks: TaskRow[];
+  onOpen: (p: { id: string; kind: PageKind }) => void;
+  userId: string;
+}) {
   const deadlines = pages
     .filter((p) => p.deadline && !p.deadline_done)
     .sort((a, b) => (a.deadline! < b.deadline! ? -1 : 1));
@@ -505,13 +532,25 @@ function Inbox({ pages, tasks, onOpen }: { pages: PageRow[]; tasks: TaskRow[]; o
                   style={{ border: 0, background: 'transparent', padding: 0, textAlign: 'left', cursor: 'pointer' }}
                 >
                   <span style={{ fontSize: 15, lineHeight: 1.45 }}>{t.text || 'Aufgabe ohne Text'}</span>
-                  <span className="m">aus {t.title || 'Ohne Titel'}</span>
+                  <span className="m">
+                    aus {t.title || 'Ohne Titel'}
+                    {t.created_by && t.created_by !== userId && t.by_name ? ` · von ${t.by_name}` : ''}
+                  </span>
                 </button>
                 {d && (
                   <span className={`when${d.late ? ' late' : ''}`}>
                     <IcClock size={12} /> {d.text}
                   </span>
                 )}
+                <button
+                  className="btn icon hover-only"
+                  title="Erledigt"
+                  aria-label={`„${t.text}“ als erledigt markieren`}
+                  onClick={() => setTaskDone(t.id, true)}
+                  style={{ alignSelf: 'center', width: 30, height: 30, color: 'var(--mute-2)' }}
+                >
+                  <IcDone />
+                </button>
               </div>
             );
           })}
@@ -694,7 +733,7 @@ function FolderPane({
 
 // ── Papierkorb ─────────────────────────────────────────────────────────────
 
-function TrashPane({ rows, workspaceId }: { rows: TrashRow[]; workspaceId: string }) {
+function TrashPane({ rows }: { rows: TrashRow[] }) {
   const [armed, setArmed] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const arm = (id: string) => {
@@ -717,7 +756,7 @@ function TrashPane({ rows, workspaceId }: { rows: TrashRow[]; workspaceId: strin
             onClick={async () => {
               if (armed !== '*') return arm('*');
               setArmed(null);
-              const n = await emptyTrash(workspaceId);
+              const n = await emptyTrash();
               toast(n === 1 ? '1 Seite endgültig gelöscht.' : `${n} Seiten endgültig gelöscht.`);
             }}
           >
@@ -758,5 +797,34 @@ function TrashPane({ rows, workspaceId }: { rows: TrashRow[]; workspaceId: strin
         {!rows.length && <p className="empty">Der Papierkorb ist leer.</p>}
       </div>
     </>
+  );
+}
+
+/** „+“ bei den Ordnern: privat oder in einem Team. */
+function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[]; onCreate: (teamWs: string | null) => void }) {
+  const pop = usePop();
+  if (!teams.length) {
+    return (
+      <button className="btn icon" style={{ width: 26, height: 26 }} aria-label="Neuer Ordner" title="Neuer Ordner" onClick={() => onCreate(null)}>
+        <IcPlus />
+      </button>
+    );
+  }
+  return (
+    <span style={{ position: 'relative' }}>
+      <button className="btn icon" style={{ width: 26, height: 26 }} aria-label="Neuer Ordner" title="Neuer Ordner" onClick={pop.toggle} aria-haspopup="menu">
+        <IcPlus />
+      </button>
+      <Pop state={pop} label="Neuer Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
+        <button className="item" onClick={() => (pop.close(), onCreate(null))}>
+          <IcFolder /> Privater Ordner
+        </button>
+        {teams.map((t) => (
+          <button key={t.id} className="item" onClick={() => (pop.close(), onCreate(t.id))}>
+            <IcTeam /> Ordner in „{t.name}“
+          </button>
+        ))}
+      </Pop>
+    </span>
   );
 }

@@ -85,6 +85,9 @@ pub fn run() {
         .plugin(tauri_plugin_powersync::init_with_options(
             PowerSyncOptions::default().with_http_client(client.clone()),
         ))
+        // Diktat: am PC whisper.cpp (Modell wird beim ersten Mal geladen), am Handy die
+        // Spracherkennung von Android
+        .plugin(tauri_plugin_stt::init())
         .setup(move |app| {
             app.manage(SessionState(Arc::new(RwLock::new(None))));
             app.manage(client);

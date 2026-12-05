@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>Fude</title>
+<link rel="preconnect" href="https://fonts.bunny.net" />
+<link href="https://fonts.bunny.net/css?family=inter:400,500,600|newsreader:400&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#1f1e1d; --ink2:#2c2a28; --mute:#6b6863; --line:#eeece9; --fill:#f4f3f1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink2); font: 16px/1.65 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); }
+  .mark { font-family: Newsreader, Georgia, serif; font-size: 24px; color: var(--ink); text-decoration: none; }
+  .tag { font-size: 13px; color: var(--mute); }
+  .open { font-size: 14px; color: var(--ink); text-decoration: none; padding: 7px 12px; border-radius: 10px; background: var(--fill); }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 24px 120px; }
+  h1.t { font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 44px; line-height: 1.12; color: var(--ink); margin: 0 0 8px; }
+  .meta { font-size: 13px; color: var(--mute); margin-bottom: 32px; }
+  h2 { font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 28px; line-height: 1.2; color: var(--ink); margin: 44px 0 12px; }
+  h3 { font-size: 17px; font-weight: 600; color: var(--ink); margin: 18px 0 4px; }
+  p { margin: 0 0 8px; }
+  ul, ol { padding-left: 24px; margin: 8px 0; }
+  li p { margin: 0; }
+  ul.tasks { list-style: none; padding-left: 2px; }
+  ul.tasks li { display: flex; gap: 10px; }
+  ul.tasks li.done span { text-decoration: line-through; color: #8a867f; }
+  blockquote { margin: 12px 0; padding-left: 16px; border-left: 2px solid #e8e6e3; color: #55524e; }
+  code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .9em; background: var(--fill); border-radius: 4px; padding: 1px 4px; }
+  pre { background: var(--fill); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+  .line { display: grid; grid-template-columns: 52px 22px 1fr; gap: 0 10px; padding: 4px 0; }
+  .line .time { font: 12px/26px 'JetBrains Mono', ui-monospace, monospace; color: #b5b1ab; text-align: right; }
+  .line .k { display: flex; align-items: center; justify-content: center; height: 26px; color: #b5b1ab; }
+  .line.decision .x { font-weight: 600; color: var(--ink); }
+  .line.decision .k, .line.task .k { color: var(--ink); }
+  .line.done .x { text-decoration: line-through; color: #8a867f; }
+  .msg { text-align: center; color: var(--mute); padding: 80px 0; }
+  @media print { header { display: none; } main { padding: 0; } }
+</style>
+<script src="/config.js"></script>
+</head>
+<body>
+<header>
+  <a class="mark" href="https://getfude.app">Fude</a>
+  <span style="display:flex;align-items:center;gap:12px">
+    <span class="tag" id="tag">Nur lesen</span>
+    <a class="open" id="open" href="#" hidden>In Fude öffnen</a>
+  </span>
+</header>
+<main id="main"><p class="msg">Lade …</p></main>
+<script type="module">
+  import * as Y from 'https://esm.sh/yjs@13.6.27';
+
+  const main = document.getElementById('main');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const fail = (t) => (main.innerHTML = `<p class="msg">${esc(t)}</p>`);
+
+  // Teil-ID aus /s/<id> oder ?sid=<id>
+  const sid = (location.pathname.match(/\/s\/([a-z0-9]{16})/) || [])[1] || new URLSearchParams(location.search).get('sid') || '';
+  if (!/^[a-z0-9]{16}$/.test(sid)) fail('Dieser Link ist ungültig.');
+  else load();
+
+  function text(t) {
+    return t.toDelta().map((d) => {
+      if (typeof d.insert !== 'string') return '';
+      let s = esc(d.insert);
+      const a = d.attributes || {};
+      if (a.code) s = `<code>${s}</code>`;
+      if (a.bold) s = `<strong>${s}</strong>`;
+      if (a.italic) s = `<em>${s}</em>`;
+      if (a.strike) s = `<s>${s}</s>`;
+      return s;
+    }).join('');
+  }
+  const kids = (n) => n.toArray().map(node).join('');
+  const hm = (iso) => { if (!iso) return ''; const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+
+  function node(n) {
+    if (n instanceof Y.XmlText) return text(n);
+    const a = n.getAttributes();
+    switch (n.nodeName) {
+      case 'paragraph': return `<p>${kids(n) || '<br>'}</p>`;
+      case 'heading': return a.level >= 3 ? `<h3>${kids(n)}</h3>` : `<h2>${kids(n)}</h2>`;
+      case 'bulletList': return `<ul>${kids(n)}</ul>`;
+      case 'orderedList': return `<ol>${kids(n)}</ol>`;
+      case 'listItem': return `<li>${kids(n)}</li>`;
+      case 'taskList': return `<ul class="tasks">${kids(n)}</ul>`;
+      case 'taskItem': return `<li class="${a.checked ? 'done' : ''}"><input type="checkbox" disabled ${a.checked ? 'checked' : ''}><span>${kids(n)}</span></li>`;
+      case 'blockquote': return `<blockquote>${kids(n)}</blockquote>`;
+      case 'codeBlock': return `<pre><code>${kids(n)}</code></pre>`;
+      case 'horizontalRule': return '<hr>';
+      case 'hardBreak': return '<br>';
+      case 'line': {
+        const k = a.kind || 'note';
+        const mark = k === 'decision' ? '◆' : k === 'task' ? (a.done ? '☑' : '☐') : '·';
+        return `<div class="line ${esc(k)}${a.done ? ' done' : ''}"><span class="time">${hm(a.t)}</span><span class="k">${mark}</span><span class="x">${kids(n)}</span></div>`;
+      }
+      default: return kids(n);
+    }
+  }
+
+  async function load() {
+    try {
+      const cfg = window.FUDE || {};
+      const r = await fetch(`${cfg.shareUrl}?sid=${sid}`, { headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}` } });
+      const body = await r.json();
+      if (!r.ok) return fail(body.error || 'Dieser Link ist ungültig oder abgelaufen.');
+      const doc = new Y.Doc();
+      for (const u of body.updates) Y.applyUpdate(doc, Uint8Array.from(atob(u), (c) => c.charCodeAt(0)));
+      const p = body.page;
+      document.title = `${p.title || 'Ohne Titel'} – Fude`;
+      const exp = body.exp ? `Link gültig bis ${new Date(new Date(body.exp).getTime() - 1).toLocaleDateString('de-DE')}` : '';
+      main.innerHTML = `<h1 class="t">${esc(p.title || 'Ohne Titel')}</h1>
+        <div class="meta">${p.kind === 'proto' ? 'Protokoll' : 'Dokument'} · zuletzt bearbeitet ${new Date(p.updated_at).toLocaleString('de-DE')}${exp ? ' · ' + exp : ''}</div>
+        ${kids(doc.getXmlFragment('default'))}`;
+      // Wer die App hat (und im Team ist), öffnet die Seite dort mit eigenen Rechten
+      const open = document.getElementById('open');
+      open.href = `fude://${p.kind === 'proto' ? 'p' : 'd'}/${p.id}`;
+      open.hidden = false;
+      if (body.role !== 'read') document.getElementById('tag').textContent = 'Kommentieren und Bearbeiten in der App';
+    } catch (e) {
+      fail('Die Seite konnte nicht geladen werden. Bitte später noch einmal versuchen.');
+    }
+  }
+</script>
+</body>
+</html>

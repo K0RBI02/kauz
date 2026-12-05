@@ -6,6 +6,7 @@ import { appDataDir } from '@tauri-apps/api/path';
 const workspaces = new Table({
   name: column.text,
   owner_id: column.text,
+  kind: column.text, // 'personal' | 'team'
   created_at: column.text
 });
 
@@ -13,10 +14,12 @@ const workspace_members = new Table(
   {
     workspace_id: column.text,
     user_id: column.text,
-    role: column.text,
+    role: column.text, // 'owner' | 'editor' | 'viewer'
+    name: column.text,
+    email: column.text,
     created_at: column.text
   },
-  { indexes: { by_user: ['user_id'] } }
+  { indexes: { by_user: ['user_id'], by_workspace: ['workspace_id'] } }
 );
 
 const folders = new Table(
@@ -76,7 +79,55 @@ const tasks = new Table(
   { indexes: { by_page: ['page_id'] } }
 );
 
-export const AppSchema = new Schema({ workspaces, workspace_members, folders, pages, page_updates, tasks });
+const shares = new Table(
+  {
+    page_id: column.text,
+    workspace_id: column.text,
+    role: column.text, // 'read' | 'comment' | 'edit'
+    exp: column.text, // null = unbegrenzt
+    created_by: column.text,
+    created_at: column.text
+  },
+  { indexes: { by_page: ['page_id'] } }
+);
+
+const comments = new Table(
+  {
+    page_id: column.text,
+    workspace_id: column.text,
+    anchor: column.text,
+    body: column.text,
+    author_id: column.text,
+    author_name: column.text,
+    created_at: column.text,
+    resolved_at: column.text
+  },
+  { indexes: { by_page: ['page_id'] } }
+);
+
+// Nur lesen: Profil und Anmelde-Anfragen ändert der Server (RPCs), nicht der Upload.
+const profiles = new Table({ name: column.text, email: column.text, mfa: column.integer });
+const auth_reqs = new Table({
+  user_id: column.text,
+  device: column.text,
+  status: column.text, // 'pending' | 'shown' | 'rejected' | 'ok' | 'locked'
+  code_exp: column.text,
+  tries: column.integer,
+  created_at: column.text
+});
+
+export const AppSchema = new Schema({
+  workspaces,
+  workspace_members,
+  folders,
+  pages,
+  page_updates,
+  tasks,
+  shares,
+  comments,
+  profiles,
+  auth_reqs
+});
 export type Database = (typeof AppSchema)['types'];
 export type PageRecord = Database['pages'];
 export type FolderRecord = Database['folders'];

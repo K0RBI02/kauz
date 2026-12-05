@@ -19,6 +19,8 @@ const UPLOAD_TABLES: &[&str] = &[
     "pages",
     "page_updates",
     "tasks",
+    "shares",
+    "comments",
 ];
 
 /// Wird von JavaScript nach jedem Login und Token-Refresh gesetzt.

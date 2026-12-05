@@ -46,9 +46,74 @@ export async function signOut() {
   await supabase.auth.signOut();
 }
 
+export type Gate = 'ok' | 'code' | 'checking';
+
+/** Session-ID aus dem Supabase-Token (Claim `session_id`). */
+export function sessionIdOf(session: Session | null): string | null {
+  if (!session) return null;
+  try {
+    const part = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return (JSON.parse(atob(part)).session_id as string) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Kurzer Gerätename für die Geräteliste und die Anfrage am Handy. */
+export function deviceName(): string {
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) return 'Android';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Mac OS/i.test(ua)) return 'Mac';
+  if (/Linux/i.test(ua)) return 'Linux';
+  return 'Gerät';
+}
+
+const gateKey = (sid: string) => `fude.gate.${sid}`;
+
+/**
+ * Meldet die Session beim Server an. Ohne zweiten Faktor ist sie sofort freigegeben,
+ * sonst braucht es den Code aus der Fude-App am Handy (→ 'code').
+ * Offline zählt eine früher schon freigegebene Session weiter als freigegeben.
+ */
+export async function openSession(session: Session): Promise<Gate> {
+  const sid = sessionIdOf(session);
+  try {
+    const { data, error } = await supabase.rpc('session_open', { device: deviceName() });
+    if (error) throw error;
+    if (data === 'ok' && sid) localStorage.setItem(gateKey(sid), 'ok');
+    return data === 'ok' ? 'ok' : 'code';
+  } catch (e) {
+    console.warn('session_open fehlgeschlagen (offline?)', e);
+    return sid && localStorage.getItem(gateKey(sid)) === 'ok' ? 'ok' : 'code';
+  }
+}
+
+/** Code vom Handy prüfen. */
+export async function verifyCode(code: string): Promise<'ok' | 'wrong' | 'locked' | 'expired' | 'rejected' | 'missing'> {
+  const { data, error } = await supabase.rpc('verify_code', { code });
+  if (error) throw error;
+  return data;
+}
+
+/** Nach der Freigabe: Sync starten und offene Einladungen annehmen. */
+async function afterGate(session: Session) {
+  const sid = sessionIdOf(session);
+  if (sid) localStorage.setItem(gateKey(sid), 'ok');
+  await connect().catch((e) => console.error('connect fehlgeschlagen', e));
+  supabase
+    .rpc('accept_invites')
+    .then(({ data }) => data && console.info(`${data} Einladung(en) angenommen`))
+    .then(undefined, () => {});
+}
+
+export async function unlock(session: Session) {
+  await afterGate(session);
+}
+
 let started = false;
 /** Einmal beim App-Start aufrufen. */
-export function startAuthSync(onSession: (s: Session | null) => void) {
+export function startAuthSync(onSession: (s: Session | null, gate: Gate) => void) {
   if (started) return;
   started = true;
 
@@ -57,9 +122,15 @@ export function startAuthSync(onSession: (s: Session | null) => void) {
     setTimeout(async () => {
       await pushSession(session);
       if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
-        await connect().catch((e) => console.error('connect fehlgeschlagen', e));
+        onSession(session, 'checking');
+        const gate = await openSession(session);
+        if (gate === 'ok') await afterGate(session);
+        onSession(session, gate);
+        return;
       }
-      onSession(session);
+      if (!session) return onSession(null, 'checking');
+      const sid = sessionIdOf(session);
+      onSession(session, sid && localStorage.getItem(gateKey(sid)) === 'ok' ? 'ok' : 'code');
     });
   });
 

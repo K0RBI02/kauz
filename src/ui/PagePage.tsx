@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Editor } from '../components/Editor';
-import { ProtoEditor, protoToDoc, useDuration, type LineInfo } from '../editor/proto';
+import { ProtoEditor, protoToDoc, useDuration, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
+import { Dictate } from '../editor/Dictate';
 import { endMeeting, movePage, renamePage, restorePage, setDeadline, trashPage, type PageKind } from '../lib/pages';
 import { IcBack, IcClock, IcCloudOff, IcDone, IcFolder, IcMore, IcSync, IcTrash, KindIcon } from './icons';
 import { ago, due, go, href, Pop, toast, usePop, useSyncStatus, useWatch } from './hooks';
+import type { Ctx } from './platform';
+import { SharePanel } from './SharePanel';
+import { Comments } from './Comments';
+import { IcComment, IcLink, IcPrint } from './icons';
 
 type Row = {
   id: string;
+  workspace_id: string;
+  ws_kind: string | null;
+  my_role: string | null;
   kind: PageKind;
   title: string;
   folder_id: string | null;
@@ -21,23 +29,39 @@ type Row = {
   created_at: string;
   updated_at: string;
 };
-type FolderRow = { id: string; name: string };
+type FolderRow = { id: string; name: string; team: string | null };
 
-export function PagePage({ id, userId, workspaceId }: { id: string; userId: string; workspaceId: string }) {
+export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
+  const { userId } = ctx;
   const [row] = useWatch<Row>(
-    `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.from_page_id,
+    `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
+            (SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS my_role,
+            p.kind, p.title, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
             p.deadline, p.deadline_done, p.ended_at, p.trash_at, p.created_at, p.updated_at
      FROM pages p
      LEFT JOIN folders f ON f.id = p.folder_id
      LEFT JOIN pages s ON s.id = p.from_page_id
+     LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.id = ?`,
+    [userId, id]
+  );
+  const folders = useWatch<FolderRow>(
+    `SELECT f.id, f.name, CASE WHEN w.kind = 'team' THEN w.name END AS team
+     FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
+     JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = ? AND m.role <> 'viewer'
+     ORDER BY team IS NOT NULL, team, f.pos, f.name`,
+    [userId]
+  );
+  const [side, setSide] = useState<'none' | 'share' | 'comments'>('none');
+  const members = useWatch<Member>(
+    'SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?',
     [id]
   );
-  const folders = useWatch<FolderRow>('SELECT id, name FROM folders WHERE workspace_id = ? ORDER BY pos, name', [workspaceId]);
   const sync = useSyncStatus();
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<LineInfo[]>([]);
+  const protoApi = useRef<ProtoApi | null>(null);
 
   useEffect(() => {
     // Seite kurz nicht gefunden = evtl. noch nicht gesynct; erst nach einer Weile „gibt es nicht“ zeigen.
@@ -58,12 +82,16 @@ export function PagePage({ id, userId, workspaceId }: { id: string; userId: stri
     return (
       <>
         <Hdr crumb={null} sync={sync} />
-        <div className="pg">{loaded && <p className="empty">Diese Seite gibt es nicht oder sie ist noch nicht synchronisiert.</p>}</div>
+        <div className="pg">
+          {loaded && <p className="empty">Diese Seite gibt es nicht oder sie ist noch nicht synchronisiert.</p>}
+        </div>
       </>
     );
   }
 
-  const readOnly = !!row.trash_at || !!row.ended_at;
+  const viewer = row.my_role === 'viewer';
+  const readOnly = !!row.trash_at || !!row.ended_at || viewer;
+  const ws = row.workspace_id;
   const back = row.folder_id ? href.folder(row.folder_id) : href.start();
 
   const banners = (
@@ -75,6 +103,9 @@ export function PagePage({ id, userId, workspaceId }: { id: string; userId: stri
             Wiederherstellen
           </button>
         </div>
+      )}
+      {viewer && !row.trash_at && (
+        <div className="banner">Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.</div>
       )}
       {row.ended_at && !row.trash_at && (
         <div className="banner">
@@ -98,7 +129,9 @@ export function PagePage({ id, userId, workspaceId }: { id: string; userId: stri
         }
         backHref={back}
         sync={sync}
-        right={<Actions row={row} folders={folders} lines={lines} userId={userId} workspaceId={workspaceId} />}
+        right={
+          <Actions row={row} folders={folders} lines={lines} ctx={ctx} viewer={viewer} side={side} setSide={setSide} />
+        }
       />
       {row.kind === 'proto' ? (
         <div className="pg proto">
@@ -106,7 +139,17 @@ export function PagePage({ id, userId, workspaceId }: { id: string; userId: stri
             {banners}
             <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
             <Meta row={row} readOnly={readOnly} />
-            <ProtoEditor key={row.id} pageId={row.id} workspaceId={workspaceId} userId={userId} readOnly={readOnly} onLines={setLines} />
+            <ProtoEditor
+              key={row.id}
+              pageId={row.id}
+              workspaceId={ws}
+              userId={userId}
+              readOnly={readOnly}
+              onLines={setLines}
+              members={members}
+              editorRef={protoApi}
+            />
+            {!readOnly && <Dictate onText={(t) => protoApi.current?.append(t)} />}
           </section>
           <ProtoSide lines={lines} />
           {!readOnly && (
@@ -116,6 +159,9 @@ export function PagePage({ id, userId, workspaceId }: { id: string; userId: stri
               </span>
               <span>
                 <span className="kbd">[]</span> Aufgabe
+              </span>
+              <span>
+                <span className="kbd">@</span> Aufgabe für jemanden
               </span>
               <span>
                 <span className="kbd">↵</span> neue Zeile
@@ -128,9 +174,13 @@ export function PagePage({ id, userId, workspaceId }: { id: string; userId: stri
           {banners}
           <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
           <Meta row={row} readOnly={readOnly} />
-          <Editor key={row.id} pageId={row.id} workspaceId={workspaceId} userId={userId} readOnly={readOnly} />
+          <Editor key={row.id} pageId={row.id} workspaceId={ws} userId={userId} readOnly={readOnly} />
         </div>
       )}
+      {side === 'share' && (
+        <SharePanel pageId={row.id} userId={userId} canEdit={!viewer} onClose={() => setSide('none')} />
+      )}
+      {side === 'comments' && <Comments pageId={row.id} ctx={ctx} onClose={() => setSide('none')} />}
     </>
   );
 }
@@ -151,13 +201,35 @@ function ProtoSide({ lines }: { lines: LineInfo[] }) {
         <h2>Aufgaben aus dem Protokoll</h2>
         {tasks.map((l) => (
           <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
-            <span style={{ color: l.done ? 'var(--faint)' : 'var(--ink)', marginTop: 2 }}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <span
+              style={{
+                color: l.done ? 'var(--faint)' : 'var(--ink)',
+                marginTop: 2
+              }}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <rect x="4" y="4" width="16" height="16" rx="4" />
                 {l.done && <path d="M8.5 12.2l2.4 2.4 4.6-5" />}
               </svg>
             </span>
-            <span style={{ textDecoration: l.done ? 'line-through' : undefined, color: l.done ? 'var(--faint)' : undefined }}>{l.text}</span>
+            <span
+              style={{
+                textDecoration: l.done ? 'line-through' : undefined,
+                color: l.done ? 'var(--faint)' : undefined
+              }}
+            >
+              {l.text}
+            </span>
           </button>
         ))}
         {!tasks.length && <p className="pr-empty">Beginn eine Zeile mit „[]“, dann landet sie hier und im Eingang.</p>}
@@ -166,7 +238,14 @@ function ProtoSide({ lines }: { lines: LineInfo[] }) {
         <h2>Beschlüsse</h2>
         {dec.map((l) => (
           <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ marginTop: 5, flex: 'none' }}>
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+              style={{ marginTop: 5, flex: 'none' }}
+            >
               <path d="M12 3l9 9-9 9-9-9z" />
             </svg>
             <span style={{ fontWeight: 500 }}>{l.text}</span>
@@ -192,7 +271,13 @@ function Hdr({
   return (
     <header className="pg-hdr">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <a className="btn icon" href={backHref} aria-label="Zurück" title="Zurück (Alt ←)" style={{ width: 40, height: 40 }}>
+        <a
+          className="btn icon"
+          href={backHref}
+          aria-label="Zurück"
+          title="Zurück (Alt ←)"
+          style={{ width: 40, height: 40 }}
+        >
           <IcBack size={16} />
         </a>
         {crumb}
@@ -296,11 +381,20 @@ function Meta({ row, readOnly }: { row: Row; readOnly: boolean }) {
           onChange={(e) => setDeadline(row.id, e.target.value || null, false)}
           tabIndex={-1}
           aria-hidden="true"
-          style={{ position: 'absolute', inset: 0, opacity: 0, pointerEvents: 'none' }}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            opacity: 0,
+            pointerEvents: 'none'
+          }}
         />
       </span>
       {row.deadline && !readOnly && (
-        <button className="btn" style={{ height: 26, fontSize: 13 }} onClick={() => setDeadline(row.id, row.deadline, !row.deadline_done)}>
+        <button
+          className="btn"
+          style={{ height: 26, fontSize: 13 }}
+          onClick={() => setDeadline(row.id, row.deadline, !row.deadline_done)}
+        >
           {row.deadline_done ? 'Wieder offen' : 'Erledigt'}
         </button>
       )}
@@ -312,15 +406,24 @@ function Actions({
   row,
   folders,
   lines,
-  userId,
-  workspaceId
+  ctx,
+  viewer,
+  side,
+  setSide
 }: {
   row: Row;
   folders: FolderRow[];
   lines: LineInfo[];
-  userId: string;
-  workspaceId: string;
+  ctx: Ctx;
+  viewer: boolean;
+  side: 'none' | 'share' | 'comments';
+  setSide: (s: 'none' | 'share' | 'comments') => void;
 }) {
+  const { userId } = ctx;
+  const comments = useWatch<{ n: number }>(
+    'SELECT count(*) AS n FROM comments WHERE page_id = ? AND resolved_at IS NULL',
+    [row.id]
+  );
   const menu = usePop();
   const move = usePop();
   const dur = useDuration(row.created_at, row.ended_at);
@@ -333,7 +436,7 @@ function Actions({
           <IcClock size={14} /> {dur} h
         </span>
       )}
-      {row.kind === 'proto' && (
+      {row.kind === 'proto' && !viewer && (
         <button
           className="btn"
           disabled={busy}
@@ -345,7 +448,7 @@ function Actions({
                 title: row.title,
                 protoId: row.id,
                 folderId: row.folder_id,
-                workspaceId,
+                workspaceId: row.workspace_id,
                 userId
               });
               go(href.page('doc', id));
@@ -358,7 +461,7 @@ function Actions({
           Als Dokument ausarbeiten
         </button>
       )}
-      {row.kind === 'proto' && !row.ended_at && (
+      {row.kind === 'proto' && !row.ended_at && !viewer && (
         <button
           className="btn"
           onClick={() => {
@@ -369,45 +472,83 @@ function Actions({
           Besprechung beenden
         </button>
       )}
-      <div style={{ position: 'relative' }}>
-        <button className="btn" onClick={move.toggle} aria-haspopup="menu" title="In Ordner verschieben">
-          <IcFolder /> {row.folder ?? 'Kein Ordner'}
-        </button>
-        <Pop state={move} label="Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-          <button className="item" onClick={() => (move.close(), movePage(row.id, null))} aria-checked={!row.folder_id} role="menuitemradio">
-            Kein Ordner {!row.folder_id && <IcDone />}
-          </button>
-          {folders.map((f) => (
-            <button
-              key={f.id}
-              className="item"
-              role="menuitemradio"
-              aria-checked={row.folder_id === f.id}
-              onClick={() => (move.close(), movePage(row.id, f.id))}
-            >
-              <IcFolder /> {f.name || 'Ohne Namen'} {row.folder_id === f.id && <IcDone />}
+      <button
+        className="btn"
+        aria-pressed={side === 'comments'}
+        onClick={() => setSide(side === 'comments' ? 'none' : 'comments')}
+        title="Kommentare"
+      >
+        <IcComment /> {comments[0]?.n ? comments[0].n : ''}
+      </button>
+      <button
+        className="btn"
+        aria-pressed={side === 'share'}
+        onClick={() => setSide(side === 'share' ? 'none' : 'share')}
+        title="Teilen"
+      >
+        <IcLink /> Teilen
+      </button>
+      <button
+        className="btn icon"
+        onClick={() => window.print()}
+        title="Drucken / als PDF speichern (Strg P)"
+        aria-label="Drucken oder als PDF speichern"
+      >
+        <IcPrint />
+      </button>
+      {!viewer && (
+        <>
+          <div style={{ position: 'relative' }}>
+            <button className="btn" onClick={move.toggle} aria-haspopup="menu" title="In Ordner verschieben">
+              <IcFolder /> {row.folder ?? 'Kein Ordner'}
             </button>
-          ))}
-        </Pop>
-      </div>
-      <div style={{ position: 'relative' }}>
-        <button className="btn icon" onClick={menu.toggle} aria-label="Weitere Aktionen" aria-haspopup="menu">
-          <IcMore />
-        </button>
-        <Pop state={menu} label="Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-          <button
-            className="item danger"
-            onClick={async () => {
-              menu.close();
-              await trashPage(row.id);
-              go(row.folder_id ? href.folder(row.folder_id) : href.start());
-              toast(`„${row.title || 'Ohne Titel'}“ liegt im Papierkorb.`, { label: 'Rückgängig', run: () => restorePage(row.id) });
-            }}
-          >
-            <IcTrash /> In den Papierkorb
-          </button>
-        </Pop>
-      </div>
+            <Pop state={move} label="Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
+              <button
+                className="item"
+                onClick={() => (move.close(), movePage(row.id, null, ctx.workspaceId))}
+                aria-checked={!row.folder_id}
+                role="menuitemradio"
+              >
+                Kein Ordner {!row.folder_id && <IcDone />}
+              </button>
+              {folders.map((f) => (
+                <button
+                  key={f.id}
+                  className="item"
+                  role="menuitemradio"
+                  aria-checked={row.folder_id === f.id}
+                  onClick={() => (move.close(), movePage(row.id, f.id, ctx.workspaceId))}
+                >
+                  <IcFolder /> {f.name || 'Ohne Namen'}
+                  {f.team && <span style={{ fontSize: 12, color: 'var(--faint)' }}>{f.team}</span>}
+                  {row.folder_id === f.id && <IcDone />}
+                </button>
+              ))}
+            </Pop>
+          </div>
+          <div style={{ position: 'relative' }}>
+            <button className="btn icon" onClick={menu.toggle} aria-label="Weitere Aktionen" aria-haspopup="menu">
+              <IcMore />
+            </button>
+            <Pop state={menu} label="Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
+              <button
+                className="item danger"
+                onClick={async () => {
+                  menu.close();
+                  await trashPage(row.id);
+                  go(row.folder_id ? href.folder(row.folder_id) : href.start());
+                  toast(`„${row.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
+                    label: 'Rückgängig',
+                    run: () => restorePage(row.id)
+                  });
+                }}
+              >
+                <IcTrash /> In den Papierkorb
+              </button>
+            </Pop>
+          </div>
+        </>
+      )}
     </>
   );
 }

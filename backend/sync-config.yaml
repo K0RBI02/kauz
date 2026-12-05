@@ -1,16 +1,18 @@
 # Fude – PowerSync Sync Streams
 # Im PowerSync-Dashboard unter "Sync Streams" einfügen und deployen.
+#
+# Gesynct wird nur in freigegebene Sessions: session_gate enthält pro freigegebener
+# Supabase-Session die Workspaces der Person (gepflegt von der Datenbank, siehe
+# backend/migrations/002_team.sql). Eine Session, die noch auf den Code vom Handy
+# wartet, bekommt hier nichts.
 config:
   edition: 3
 
 streams:
-  # Alles aus allen Workspaces, in denen der Nutzer Mitglied ist.
-  # Phase 1: wenige Seiten pro Nutzer → alles automatisch syncen.
-  # Später: page_updates pro geöffneter Seite on-demand abonnieren.
   workspace_data:
     auto_subscribe: true
     with:
-      my_workspaces: SELECT workspace_id FROM workspace_members WHERE user_id = auth.user_id()
+      my_workspaces: SELECT workspace_id FROM session_gate WHERE session_id = auth.parameter('session_id')
     queries:
       - SELECT * FROM workspaces WHERE id IN my_workspaces
       - SELECT * FROM workspace_members WHERE workspace_id IN my_workspaces
@@ -18,3 +20,13 @@ streams:
       - SELECT * FROM pages WHERE workspace_id IN my_workspaces
       - SELECT * FROM page_updates WHERE workspace_id IN my_workspaces
       - SELECT * FROM tasks WHERE workspace_id IN my_workspaces
+      - SELECT * FROM shares WHERE workspace_id IN my_workspaces
+      - SELECT * FROM comments WHERE workspace_id IN my_workspaces
+
+  # Eigenes Profil und Anmelde-Anfragen (für die Glocke am Handy).
+  # Der Code-Hash wird bewusst nicht mitgeschickt.
+  me:
+    auto_subscribe: true
+    queries:
+      - SELECT id, name, email, mfa FROM profiles WHERE id = auth.user_id()
+      - SELECT id, user_id, device, status, code_exp, tries, created_at FROM auth_reqs WHERE user_id = auth.user_id()

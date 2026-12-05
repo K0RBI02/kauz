@@ -106,5 +106,43 @@ export const IcCloudOff = ({ size = 13 }: P) => (
   </svg>
 );
 
+export const IcTeam = ({ size = 16 }: P) => (
+  <svg {...base(size, 1.7)}>
+    <circle cx="9" cy="9" r="3.2" />
+    <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+    <circle cx="17" cy="8" r="2.4" />
+    <path d="M15.5 13.6A4.5 4.5 0 0 1 21 18" />
+  </svg>
+);
+export const IcBell = ({ size = 20 }: P) => (
+  <svg {...base(size, 1.7)}>
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+    <path d="M10 20.5a2 2 0 0 0 4 0" />
+  </svg>
+);
+export const IcLink = ({ size = 16 }: P) => (
+  <svg {...base(size, 1.8)}>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </svg>
+);
+export const IcComment = ({ size = 16 }: P) => (
+  <svg {...base(size, 1.7)}>
+    <path d="M5 5h14v10H10l-4 4v-4H5z" />
+  </svg>
+);
+export const IcMic = ({ size = 16 }: P) => (
+  <svg {...base(size, 1.8)}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+  </svg>
+);
+export const IcPrint = ({ size = 16 }: P) => (
+  <svg {...base(size, 1.7)}>
+    <path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+    <path d="M7 14h10v6H7z" />
+  </svg>
+);
+
 export const KindIcon = ({ kind, size }: { kind: 'doc' | 'proto'; size?: number }) =>
   kind === 'proto' ? <IcProto size={size} /> : <IcDoc size={size} />;

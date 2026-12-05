@@ -13,22 +13,22 @@ export type PageKind = 'doc' | 'proto';
  */
 export async function ensureWorkspace(userId: string): Promise<string> {
   await db.waitForFirstSync();
-  const existing = await db.getOptional<{ workspace_id: string }>(
-    'SELECT workspace_id FROM workspace_members WHERE user_id = ? ORDER BY created_at LIMIT 1',
-    [userId]
+  const existing = await db.getOptional<{ id: string }>(
+    `SELECT w.id FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
+     WHERE m.user_id = ? AND w.owner_id = ? AND coalesce(w.kind, 'personal') = 'personal'
+     ORDER BY w.created_at LIMIT 1`,
+    [userId, userId]
   );
-  if (existing) return existing.workspace_id;
+  if (existing) return existing.id;
 
   const ws = uuid();
   const folder = await newId('folders');
   const t = now();
   await db.writeTransaction(async (tx) => {
-    await tx.execute('INSERT INTO workspaces (id, name, owner_id, created_at) VALUES (?, ?, ?, ?)', [
-      ws,
-      'Meine Notizen',
-      userId,
-      t
-    ]);
+    await tx.execute(
+      "INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'personal', ?)",
+      [ws, 'Meine Notizen', userId, t]
+    );
     await tx.execute(
       'INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)',
       [uuid(), ws, userId, 'owner', t]
@@ -41,8 +41,32 @@ export async function ensureWorkspace(userId: string): Promise<string> {
   return ws;
 }
 
+/** Team anlegen: eigener Workspace, du bist owner, mit einem ersten Ordner. */
+export async function createTeam(userId: string, name: string) {
+  const ws = uuid();
+  const folder = await newId('folders');
+  const t = now();
+  await db.writeTransaction(async (tx) => {
+    await tx.execute("INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'team', ?)", [
+      ws,
+      name,
+      userId,
+      t
+    ]);
+    await tx.execute(
+      "INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)",
+      [uuid(), ws, userId, t]
+    );
+    await tx.execute(
+      'INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 1, 0, ?, ?)',
+      [folder, ws, name, userId, t]
+    );
+  });
+  return ws;
+}
+
 /** Neue 16-stellige ID, die in der Tabelle lokal noch frei ist. */
-async function newId(table: 'pages' | 'folders' | 'tasks') {
+async function newId(table: 'pages' | 'folders' | 'tasks' | 'shares' | 'comments') {
   return nid(async (id) => !!(await db.getOptional(`SELECT 1 FROM ${table} WHERE id = ?`, [id])));
 }
 
@@ -82,6 +106,10 @@ export async function createPage(
 ) {
   const id = await newId('pages');
   const t = now();
+  if (opts.folderId) {
+    const f = await db.getOptional<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [opts.folderId]);
+    if (f) workspaceId = f.workspace_id;
+  }
   await db.execute(
     `INSERT INTO pages (id, workspace_id, folder_id, kind, title, owner_id, from_page_id, deadline_done,
                         created_by, created_at, updated_at)
@@ -106,8 +134,29 @@ export async function renamePage(id: string, title: string) {
   await db.execute('UPDATE pages SET title = ?, updated_at = ? WHERE id = ?', [title, now(), id]);
 }
 
-export async function movePage(id: string, folderId: string | null) {
-  await db.execute('UPDATE pages SET folder_id = ? WHERE id = ?', [folderId, id]);
+/**
+ * In einen Ordner verschieben. Liegt der Ordner in einem anderen Workspace (privat ↔ Team),
+ * zieht die Seite mit allem Inhalt dorthin um. Ohne Ordner landet sie im privaten Workspace.
+ */
+export async function movePage(id: string, folderId: string | null, personalWorkspaceId: string) {
+  const target = folderId
+    ? (await db.get<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [folderId])).workspace_id
+    : null;
+  await db.writeTransaction(async (tx) => {
+    const page = await tx.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [id]);
+    const ws = target ?? (folderId === null ? (await isTeam(tx, page.workspace_id)) ? personalWorkspaceId : page.workspace_id : page.workspace_id);
+    await tx.execute('UPDATE pages SET folder_id = ?, workspace_id = ? WHERE id = ?', [folderId, ws, id]);
+    if (ws !== page.workspace_id) {
+      for (const table of ['page_updates', 'tasks', 'shares', 'comments']) {
+        await tx.execute(`UPDATE ${table} SET workspace_id = ? WHERE page_id = ?`, [ws, id]);
+      }
+    }
+  });
+}
+
+async function isTeam(tx: { get: <T>(sql: string, p?: unknown[]) => Promise<T> }, ws: string) {
+  const w = await tx.get<{ kind: string | null }>('SELECT kind FROM workspaces WHERE id = ?', [ws]);
+  return w.kind === 'team';
 }
 
 export async function setDeadline(id: string, deadline: string | null, done = false) {
@@ -134,17 +183,19 @@ export async function purgePage(id: string) {
     const row = await tx.getOptional<{ trash_at: string | null }>('SELECT trash_at FROM pages WHERE id = ?', [id]);
     if (!row?.trash_at) throw new Error('Seite liegt nicht im Papierkorb');
     await tx.execute('DELETE FROM tasks WHERE page_id = ?', [id]);
+    await tx.execute('DELETE FROM shares WHERE page_id = ?', [id]);
+    await tx.execute('DELETE FROM comments WHERE page_id = ?', [id]);
     await tx.execute('DELETE FROM page_updates WHERE page_id = ?', [id]);
     await tx.execute('DELETE FROM pages WHERE id = ?', [id]);
   });
 }
 
 /** Papierkorb leeren; mit `olderThanDays` nur Seiten, die schon so lange drin liegen. */
-export async function emptyTrash(workspaceId: string, olderThanDays?: number) {
+export async function emptyTrash(olderThanDays?: number) {
   const cutoff = olderThanDays === undefined ? now() : new Date(Date.now() - olderThanDays * 864e5).toISOString();
   const rows = await db.getAll<{ id: string }>(
-    'SELECT id FROM pages WHERE workspace_id = ? AND trash_at IS NOT NULL AND trash_at <= ?',
-    [workspaceId, cutoff]
+    'SELECT id FROM pages WHERE trash_at IS NOT NULL AND trash_at <= ?',
+    [cutoff]
   );
   for (const r of rows) await purgePage(r.id);
   return rows.length;
@@ -183,15 +234,15 @@ export async function search(input: string): Promise<SearchHit[]> {
 
 // ── Aufgaben ───────────────────────────────────────────────────────────────
 
-export type TaskItem = { id: string; text: string; done: boolean };
+export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null };
 
 /**
  * Gleicht die Aufgaben-Tabelle mit den Checklisten-Punkten eines Protokolls ab.
  * Die ID eines Punkts ist seine 16-stellige ID im Dokument.
  */
 export async function syncTasks(pageId: string, workspaceId: string, userId: string, items: TaskItem[]) {
-  const rows = await db.getAll<{ id: string; text: string; done: number }>(
-    'SELECT id, text, done FROM tasks WHERE page_id = ?',
+  const rows = await db.getAll<{ id: string; text: string; done: number; assignee_id: string | null }>(
+    'SELECT id, text, done, assignee_id FROM tasks WHERE page_id = ?',
     [pageId]
   );
   const have = new Map(rows.map((r) => [r.id, r]));
@@ -199,29 +250,101 @@ export async function syncTasks(pageId: string, workspaceId: string, userId: str
   const t = now();
   const changes = items.filter((i) => {
     const r = have.get(i.id);
-    return !r || r.text !== i.text || !!r.done !== i.done;
+    return !r || r.text !== i.text || !!r.done !== i.done || (r.assignee_id ?? null) !== (i.assignee ?? null);
   });
   const gone = rows.filter((r) => !keep.has(r.id));
   if (!changes.length && !gone.length) return;
   await db.writeTransaction(async (tx) => {
     for (const i of changes) {
       if (have.has(i.id)) {
-        await tx.execute('UPDATE tasks SET text = ?, done = ?, updated_at = ? WHERE id = ?', [
+        await tx.execute('UPDATE tasks SET text = ?, done = ?, assignee_id = ?, updated_at = ? WHERE id = ?', [
           i.text,
           i.done ? 1 : 0,
+          i.assignee ?? null,
           t,
           i.id
         ]);
       } else {
         await tx.execute(
-          `INSERT INTO tasks (id, page_id, workspace_id, text, done, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [i.id, pageId, workspaceId, i.text, i.done ? 1 : 0, userId, t, t]
+          `INSERT INTO tasks (id, page_id, workspace_id, text, done, assignee_id, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [i.id, pageId, workspaceId, i.text, i.done ? 1 : 0, i.assignee ?? null, userId, t, t]
         );
       }
     }
     for (const r of gone) await tx.execute('DELETE FROM tasks WHERE id = ?', [r.id]);
   });
+}
+
+/** Aufgabe im Eingang abhaken (auch ohne das Protokoll zu öffnen). */
+export async function setTaskDone(id: string, done: boolean) {
+  await db.execute('UPDATE tasks SET done = ?, updated_at = ? WHERE id = ?', [done ? 1 : 0, now(), id]);
+}
+
+// ── Teil-Links ─────────────────────────────────────────────────────────────
+
+/** Ablauf „bis 0:00“: Mitternacht nach `days` Tagen bzw. nach dem gewählten Datum. */
+export function expiryFor(mode: { days: number } | { date: string } | 'never'): string | null {
+  if (mode === 'never') return null;
+  if ('days' in mode) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + mode.days + 1);
+    return d.toISOString();
+  }
+  const [y, m, day] = mode.date.split('-').map(Number);
+  return new Date(y, m - 1, day + 1).toISOString(); // gültig bis zum Ende des gewählten Tags
+}
+
+export async function createShare(pageId: string, userId: string, exp: string | null, role: 'read' | 'comment' | 'edit' = 'read') {
+  const page = await db.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [pageId]);
+  const id = await newId('shares');
+  await db.execute(
+    'INSERT INTO shares (id, page_id, workspace_id, role, exp, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, pageId, page.workspace_id, role, exp, userId, now()]
+  );
+  return id;
+}
+
+export async function updateShare(id: string, fields: { exp?: string | null; role?: string }) {
+  if ('exp' in fields) await db.execute('UPDATE shares SET exp = ? WHERE id = ?', [fields.exp ?? null, id]);
+  if (fields.role) await db.execute('UPDATE shares SET role = ? WHERE id = ?', [fields.role, id]);
+}
+
+/** Link abschalten: Die Teil-ID ist danach für immer verbraucht. */
+export async function deleteShare(id: string) {
+  await db.execute('DELETE FROM shares WHERE id = ?', [id]);
+}
+
+/** Link erneuern: alte Teil-ID löschen, neue anlegen (gleiche Einstellungen). */
+export async function renewShare(id: string, userId: string) {
+  const old = await db.get<{ page_id: string; exp: string | null; role: 'read' | 'comment' | 'edit' }>(
+    'SELECT page_id, exp, role FROM shares WHERE id = ?',
+    [id]
+  );
+  await deleteShare(id);
+  return createShare(old.page_id, userId, old.exp, old.role);
+}
+
+// ── Kommentare ─────────────────────────────────────────────────────────────
+
+export async function addComment(pageId: string, userId: string, authorName: string, body: string, anchor: string | null = null) {
+  const page = await db.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [pageId]);
+  const id = await newId('comments');
+  await db.execute(
+    `INSERT INTO comments (id, page_id, workspace_id, anchor, body, author_id, author_name, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, pageId, page.workspace_id, anchor, body, userId, authorName, now()]
+  );
+  return id;
+}
+
+export async function resolveComment(id: string, resolved: boolean) {
+  await db.execute('UPDATE comments SET resolved_at = ? WHERE id = ?', [resolved ? now() : null, id]);
+}
+
+export async function deleteComment(id: string) {
+  await db.execute('DELETE FROM comments WHERE id = ?', [id]);
 }
 
 // ── Yjs-Updates ───────────────────────────────────────────────────────────

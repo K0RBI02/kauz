@@ -24,14 +24,28 @@ import { usePageDoc, type Props } from './usePageDoc';
  */
 
 export type LineKind = 'note' | 'decision' | 'task';
-export type LineInfo = { id: string; kind: LineKind; done: boolean; t: string | null; text: string; content: JSONContent[] };
+export type LineInfo = {
+  id: string;
+  kind: LineKind;
+  done: boolean;
+  assignee: string | null;
+  t: string | null;
+  text: string;
+  content: JSONContent[];
+};
+export type Member = { user_id: string; name: string; email: string };
+export type ProtoApi = { lines: () => LineInfo[]; append: (text: string) => void };
 
 const nowIso = () => new Date().toISOString();
 
 const ProtoDocument = Document.extend({ content: 'line+' });
 
-const Line = Node.create({
+const Line = Node.create<{ members: () => Member[] }>({
   name: 'line',
+
+  addOptions() {
+    return { members: () => [] };
+  },
   group: 'block',
   content: 'inline*',
   defining: true,
@@ -41,6 +55,11 @@ const Line = Node.create({
       id: { default: null, parseHTML: (el) => el.getAttribute('data-lid'), renderHTML: (a) => ({ 'data-lid': a.id }) },
       kind: { default: 'note', parseHTML: (el) => el.getAttribute('data-kind') ?? 'note', renderHTML: (a) => ({ 'data-kind': a.kind }) },
       t: { default: null, parseHTML: (el) => el.getAttribute('data-t'), renderHTML: (a) => ({ 'data-t': a.t }) },
+      assignee: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-assignee'),
+        renderHTML: (a) => (a.assignee ? { 'data-assignee': a.assignee } : {})
+      },
       done: {
         default: false,
         parseHTML: (el) => el.getAttribute('data-done') === 'true',
@@ -69,7 +88,7 @@ const Line = Node.create({
         return this.editor
           .chain()
           .splitBlock({ keepMarks: false })
-          .updateAttributes('line', { id: rid(), kind: 'note', t: nowIso(), done: false })
+          .updateAttributes('line', { id: rid(), kind: 'note', t: nowIso(), done: false, assignee: null })
           .run();
       }
     };
@@ -86,7 +105,22 @@ const Line = Node.create({
           state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind, done: false });
         }
       });
-    return [toKind(/^!\s$/, 'decision'), toKind(/^\[\]\s$/, 'task')];
+    // „@Name “ irgendwo in der Zeile: Aufgabe für diese Person (Name bleibt im Text stehen)
+    const mention = new InputRule({
+      find: /(?:^|\s)@([\p{L}\d._-]{2,})\s$/u,
+      handler: ({ state, match, range }) => {
+        const $pos = state.doc.resolve(range.from);
+        if ($pos.parent.type.name !== 'line') return null;
+        const q = match[1].toLowerCase();
+        const m = this.options
+          .members()
+          .find((x) => (x.name || '').toLowerCase().startsWith(q) || x.email.toLowerCase().split('@')[0].startsWith(q));
+        if (!m) return null;
+        state.tr.insertText(' ', range.to);
+        state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
+      }
+    });
+    return [toKind(/^!\s$/, 'decision'), toKind(/^\[\]\s$/, 'task'), mention];
   },
 
   addProseMirrorPlugins() {
@@ -124,13 +158,16 @@ const hm = (iso: string | null) => {
 
 const KIND_NAME: Record<LineKind, string> = { note: 'Notiz', decision: 'Beschluss', task: 'Aufgabe' };
 const PH: Record<LineKind, string> = {
-  note: 'Notiz … („!“ für Beschluss, „[]“ für Aufgabe)',
+  note: 'Notiz … („!“ Beschluss, „[]“ Aufgabe, „@Name“ Aufgabe für jemanden)',
   decision: 'Beschluss …',
   task: 'Aufgabe …'
 };
 
-function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps) {
+function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNodeViewProps) {
   const kind = node.attrs.kind as LineKind;
+  const who = node.attrs.assignee
+    ? (extension.options as { members: () => Member[] }).members().find((m) => m.user_id === node.attrs.assignee)
+    : undefined;
   const done = !!node.attrs.done;
   const editable = editor.isEditable;
   const pos = typeof getPos === 'function' ? getPos() : undefined;
@@ -141,7 +178,7 @@ function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps
     if (kind === 'note') updateAttributes({ kind: 'decision', done: false });
     else if (kind === 'decision') updateAttributes({ kind: 'task', done: false });
     else if (!done) updateAttributes({ done: true });
-    else updateAttributes({ kind: 'note', done: false });
+    else updateAttributes({ kind: 'note', done: false, assignee: null });
   };
 
   return (
@@ -164,7 +201,12 @@ function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps
             <path d="M12 3l9 9-9 9-9-9z" />
           </svg>
         )}
-        {kind === 'task' && (
+        {kind === 'task' && who && !done && (
+          <span className="pr-who" title={`Aufgabe für ${who.name || who.email}`}>
+            {(who.name || who.email).charAt(0).toUpperCase()}
+          </span>
+        )}
+        {kind === 'task' && (!who || done) && (
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="4" y="4" width="16" height="16" rx="4" />
             {done && <path d="M8.5 12.2l2.4 2.4 4.6-5" />}
@@ -183,8 +225,8 @@ function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps
   );
 }
 
-export function protoExtensions() {
-  return [ProtoDocument, Line, Text, Bold, Italic];
+export function protoExtensions(members: () => Member[] = () => []) {
+  return [ProtoDocument, Line.configure({ members }), Text, Bold, Italic];
 }
 
 /** Alle Zeilen mit Art, Text und Inhalt. */
@@ -196,6 +238,7 @@ export function linesOf(doc: { forEach: (f: (n: any) => void) => void }): LineIn
       id: n.attrs.id,
       kind: n.attrs.kind,
       done: !!n.attrs.done,
+      assignee: n.attrs.assignee ?? null,
       t: n.attrs.t,
       text: n.textContent,
       content: (n.toJSON().content ?? []) as JSONContent[]
@@ -249,7 +292,13 @@ export async function protoToDoc(opts: {
 
 // ── Editor ─────────────────────────────────────────────────────────────────
 
-export function ProtoEditor(props: Props & { onLines?: (l: LineInfo[]) => void; editorRef?: React.MutableRefObject<{ lines: () => LineInfo[] } | null> }) {
+export function ProtoEditor(
+  props: Props & {
+    onLines?: (l: LineInfo[]) => void;
+    editorRef?: React.MutableRefObject<ProtoApi | null>;
+    members?: Member[];
+  }
+) {
   const { ydoc, loaded } = usePageDoc(props);
   if (!loaded) return <div className="pr-lines" aria-busy="true" />;
   return <LoadedProto key={props.pageId} ydoc={ydoc} {...props} />;
@@ -262,17 +311,21 @@ function LoadedProto({
   workspaceId,
   userId,
   onLines,
-  editorRef
+  editorRef,
+  members
 }: Props & {
+  members?: Member[];
   ydoc: Y.Doc;
   onLines?: (l: LineInfo[]) => void;
-  editorRef?: React.MutableRefObject<{ lines: () => LineInfo[] } | null>;
+  editorRef?: React.MutableRefObject<ProtoApi | null>;
 }) {
   const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const membersRef = useRef<Member[]>(members ?? []);
+  membersRef.current = members ?? [];
   const editor = useEditor(
     {
       editable: !readOnly,
-      extensions: [...protoExtensions(), Collaboration.configure({ document: ydoc })],
+      extensions: [...protoExtensions(() => membersRef.current), Collaboration.configure({ document: ydoc })],
       editorProps: { attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' } },
       onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
       onUpdate: ({ editor, transaction }) => {
@@ -282,7 +335,7 @@ function LoadedProto({
         if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;
         clearTimeout(taskTimer.current);
         taskTimer.current = setTimeout(() => {
-          const items = lines.filter((l) => l.kind === 'task' && l.id).map((l) => ({ id: l.id, text: l.text.trim(), done: l.done }));
+          const items = lines.filter((l) => l.kind === 'task' && l.id).map((l) => ({ id: l.id, text: l.text.trim(), done: l.done, assignee: l.assignee }));
           syncTasks(pageId, workspaceId, userId, items).catch((e) => console.error('Aufgaben abgleichen', e));
         }, 800);
       }
@@ -293,7 +346,23 @@ function LoadedProto({
   useEffect(() => () => clearTimeout(taskTimer.current), []);
   useEffect(() => {
     if (!editorRef) return;
-    editorRef.current = editor ? { lines: () => linesOf(editor.state.doc) } : null;
+    editorRef.current = editor
+      ? {
+          lines: () => linesOf(editor.state.doc),
+          // Diktat: Text als neue Zeile(n) ans Ende; eine leere letzte Zeile wird gefüllt
+          append: (text: string) => {
+            const doc = editor.state.doc;
+            const last = doc.lastChild;
+            const t = nowIso();
+            const parts = text.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map((x) => x.trim()).filter(Boolean);
+            const nodes = parts.map((p) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t, done: false }, content: [{ type: 'text', text: p }] }));
+            if (!nodes.length) return;
+            const emptyLast = last && last.type.name === 'line' && last.content.size === 0;
+            const at = emptyLast ? { from: doc.content.size - last.nodeSize, to: doc.content.size } : doc.content.size;
+            editor.chain().insertContentAt(at, nodes).run();
+          }
+        }
+      : null;
   }, [editor, editorRef]);
 
   return <EditorContent editor={editor} />;
