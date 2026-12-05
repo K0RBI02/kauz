@@ -6,7 +6,7 @@ import { toast } from '../ui/hooks';
 type Status = Parameters<DictationEvents['onStatus']>[0];
 
 /** Diktat-Knopf fürs Protokoll. `autoStart`: gleich beim Öffnen loslegen (Mikro-Knopf am Handy). */
-export function Dictate({ onText, autoStart, wide }: { onText: (t: string) => void; autoStart?: boolean; wide?: boolean }) {
+export function Dictate({ onText, autoStart, wide, phone }: { onText: (t: string) => void; autoStart?: boolean; wide?: boolean; phone?: boolean }) {
   const [st, setSt] = useState<Status>({ state: 'idle' });
   const textRef = useRef(onText);
   textRef.current = onText;
@@ -55,6 +55,9 @@ export function Dictate({ onText, autoStart, wide }: { onText: (t: string) => vo
         {label}
       </button>
       {!wide && hint && <span className="hint">{hint}</span>}
+      {phone && (
+        <p className="m-rechint">{on ? 'Ich höre zu. Jeder Satz wird eine neue Zeile.' : 'Einfach drauflosreden, jeder Satz wird eine neue Zeile.'}</p>
+      )}
     </div>
   );
 }

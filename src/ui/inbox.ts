@@ -1,0 +1,145 @@
+// Eingang: was heute und morgen fällig ist, und was neu für dich ist (Startseite und Handy).
+import type { PageKind } from '../lib/pages';
+import { setDeadline, setTaskDone } from '../lib/pages';
+import { ago, useWatch } from './hooks';
+
+export type InPage = { id: string; kind: PageKind; title: string; folder: string | null; deadline: string | null; deadline_done: number };
+export type InTask = {
+  id: string;
+  text: string;
+  page_id: string;
+  kind: PageKind;
+  title: string;
+  due: string | null;
+  assignee_id: string | null;
+  created_by: string | null;
+  by_name: string | null;
+};
+export type Mention = { id: string; body: string; author_id: string; author_name: string; created_at: string; page_id: string; kind: PageKind; title: string };
+type PageRow = InPage;
+type TaskRow = InTask;
+
+/** Offene Aufgaben (für mich oder von mir ohne Person) und Erwähnungen in Kommentaren. */
+export function useInboxData(userId: string, name: string) {
+  const tasks = useWatch<InTask>(
+    `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
+     FROM tasks t JOIN pages p ON p.id = t.page_id
+     LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
+     WHERE t.done = 0 AND p.trash_at IS NULL
+       AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND t.created_by = ?))
+     ORDER BY t.due IS NULL, t.due, t.created_at`,
+    [userId, userId]
+  );
+  const first = (name || '').split(/\s/)[0].toLowerCase();
+  const mentions = useWatch<Mention>(
+    `SELECT c.id, c.body, c.author_id, c.author_name, c.created_at, c.page_id, p.kind, p.title
+     FROM comments c JOIN pages p ON p.id = c.page_id
+     WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
+       AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')
+     ORDER BY c.created_at DESC LIMIT 20`,
+    [userId, first ? `%@${first}%` : '%@\u0000%']
+  );
+  const pages = useWatch<InPage>(
+    `SELECT p.id, p.kind, p.title, f.name AS folder, p.deadline, p.deadline_done
+     FROM pages p LEFT JOIN folders f ON f.id = p.folder_id
+     WHERE p.trash_at IS NULL AND p.deadline IS NOT NULL AND p.deadline_done = 0`,
+    []
+  );
+  return { tasks, mentions, pages };
+}
+
+// ── Eingang: was heute und morgen fällig ist, und was neu für dich ist ─────
+
+/** Tage bis zum Datum (heute = 0, gestern = -1). */
+const daysTo = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = new Date(y, m - 1, d).getTime();
+  const n = new Date();
+  n.setHours(0, 0, 0, 0);
+  return Math.round((t - n.getTime()) / 864e5);
+};
+export const whenOf = (n: number) => (n < 0 ? (n === -1 ? 'seit gestern' : `seit ${-n} Tagen`) : n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`);
+
+type Feed = {
+  key: string;
+  sort: number;
+  ic: 'clock' | 'check' | 'person';
+  person?: { id: string; name: string };
+  lead: string;
+  text: string;
+  meta: string;
+  day?: number;
+  open: () => void;
+  done?: () => void;
+  doneLabel?: string;
+};
+
+export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention[], onOpen: (p: { id: string; kind: PageKind }) => void, userId: string) {
+  const folderOf = (id: string) => pages.find((p) => p.id === id)?.folder ?? 'Ohne Ordner';
+  const dated: Feed[] = [
+    ...pages
+      .filter((p) => p.deadline && !p.deadline_done)
+      .map((p) => {
+        const n = daysTo(p.deadline!);
+        return {
+          key: 'd' + p.id,
+          sort: n,
+          ic: 'clock' as const,
+          lead: 'Frist',
+          text: p.title || 'Ohne Titel',
+          meta: `${p.kind === 'proto' ? 'Ganzes Protokoll' : 'Ganzes Dokument'} · ${p.folder ?? 'Ohne Ordner'}`,
+          day: n,
+          open: () => onOpen(p),
+          done: () => setDeadline(p.id, p.deadline, true),
+          doneLabel: 'Als erledigt markieren'
+        };
+      }),
+    ...tasks
+      .filter((t) => t.due)
+      .map((t) => {
+        const n = daysTo(t.due!);
+        return {
+          key: 't' + t.id,
+          sort: n,
+          ic: 'check' as const,
+          lead: 'Termin',
+          text: t.text || 'Aufgabe ohne Text',
+          meta: `${t.title || 'Ohne Titel'} · ${folderOf(t.page_id)}`,
+          day: n,
+          open: () => onOpen({ id: t.page_id, kind: t.kind }),
+          done: () => setTaskDone(t.id, true),
+          doneLabel: 'Als erledigt markieren'
+        };
+      })
+  ].filter((x) => x.day! <= 1);
+  const fresh: Feed[] = [
+    ...tasks
+      .filter((t) => !t.due)
+      .map((t) => ({
+        key: 't' + t.id,
+        sort: -2000,
+        ic: 'check' as const,
+        lead: 'Aufgabe für dich:',
+        text: t.text || 'Aufgabe ohne Text',
+        meta: `${t.title || 'Ohne Titel'} · ${t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : t.kind === 'proto' ? 'aus dem Protokoll' : 'aus dem Dokument'}`,
+        open: () => onOpen({ id: t.page_id, kind: t.kind }),
+        done: () => setTaskDone(t.id, true),
+        doneLabel: 'Als erledigt markieren'
+      })),
+    ...mentions.map((m) => ({
+      key: 'm' + m.id,
+      sort: -1000,
+      ic: 'person' as const,
+      person: { id: m.author_id, name: m.author_name || 'Jemand' },
+      lead: (m.author_name || 'Jemand').split(/\s/)[0],
+      text: `hat dich erwähnt: „${m.body.length > 60 ? m.body.slice(0, 59) + '…' : m.body}“`,
+      meta: `${m.title || 'Ohne Titel'} · ${ago(m.created_at)}`,
+      open: () => onOpen({ id: m.page_id, kind: m.kind })
+    }))
+  ];
+  return [
+    { label: 'Heute und morgen', items: dated.sort((a, b) => a.sort - b.sort) },
+    { label: 'Neu für dich', items: fresh.sort((a, b) => a.sort - b.sort) }
+  ].filter((g) => g.items.length);
+}
+

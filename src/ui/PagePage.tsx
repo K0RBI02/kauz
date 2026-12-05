@@ -229,7 +229,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           </article>
         </div>
         {!row.trash_at && <Dock editor={editor} mode={effMode} pageId={row.id} ctx={ctx} onComment={startComment} onSearch={() => setSearchOn(true)} />}
-        {searchOn && <SearchModal onClose={() => setSearchOn(false)} />}
+        {searchOn && <SearchModal onClose={() => setSearchOn(false)} userId={userId} workspaceId={ctx.workspaceId} current={row} />}
       </>
     );
   }
@@ -344,7 +344,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           </span>
         </div>
       )}
-      {searchOn && <SearchModal onClose={() => setSearchOn(false)} />}
+      {searchOn && <SearchModal onClose={() => setSearchOn(false)} userId={userId} workspaceId={ctx.workspaceId} current={row} />}
     </>
   );
 }

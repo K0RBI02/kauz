@@ -1112,7 +1112,7 @@ export function Dock({
           </svg>
         }
       />
-      {rows.length > 0 && (
+      {mode === 'comment' && rows.length > 0 && (
         <span style={{ position: 'relative', display: 'inline-flex' }}>
           <button
             className="kb kdock-s"

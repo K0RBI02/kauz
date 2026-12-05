@@ -9,8 +9,6 @@ import {
   renameFolder,
   restorePage,
   search,
-  setDeadline,
-  setTaskDone,
   trashPage,
   type PageKind,
   type SearchHit
@@ -19,14 +17,12 @@ import { signOut } from '../lib/sync';
 import {
   IcArrow,
   IcCheck,
-  IcChev,
   IcClock,
   IcDoc,
   IcDone,
   IcFolder,
   IcInbox,
   IcMore,
-  IcOut,
   IcPlus,
   IcProto,
   IcSearch,
@@ -67,6 +63,7 @@ type TaskRow = {
 
 import type { Ctx } from './platform';
 import { initial, tone } from './people';
+import { inboxItems } from './inbox';
 
 const KIND_LABEL: Record<PageKind, string> = { doc: 'Dokument', proto: 'Protokoll' };
 
@@ -133,6 +130,8 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
   const activePeople = Array.from(new Map(active.map((a) => [a.id, a])).values());
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
+  const feed = inboxItems(pages, tasks, mentions, open, userId);
+  const feedN = feed.reduce((n, g) => n + g.items.length, 0);
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>
     open({ id: await createPage(ws, userId, kind, { folderId, title }), kind });
 
@@ -178,7 +177,7 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
 
         <div className="split">
           <section aria-live="polite" style={{ minWidth: 0 }}>
-            {route.pane === 'inbox' && <Inbox pages={pages} tasks={tasks} mentions={mentions} onOpen={open} userId={userId} />}
+            {route.pane === 'inbox' && <Inbox feed={feed} />}
             {route.pane === 'shared' && <SharedPane pages={pages.filter((p) => p.ws_owner && p.ws_owner !== userId)} onOpen={open} />}
             {route.pane === 'folder' && (
               <FolderPane
@@ -193,7 +192,7 @@ export function StartPage({ route, ctx }: { route: Extract<Route, { name: 'start
 
           <nav className="areas" aria-label="Bereiche">
             <button className="area" aria-current={route.pane === 'inbox'} onClick={() => go(href.start())}>
-              <IcInbox /> Eingang {tasks.length + mentions.length > 0 && <span className="n">{tasks.length + mentions.length}</span>}
+              <IcInbox /> <span className="nm">Eingang</span> {feedN > 0 && <span className="n" title={`${feedN} offen`}>{feedN}</span>}
             </button>
             <div className="sec">
               Ordner
@@ -248,7 +247,6 @@ function Header({
   const [sel, setSel] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const input = useRef<HTMLInputElement>(null);
-  const me = usePop();
 
   useEffect(() => {
     let alive = true;
@@ -405,32 +403,60 @@ function Header({
         )}
       </div>
 
-      <div className="me" style={{ position: 'relative' }}>
-        <button className="btn" style={{ height: 40, paddingRight: 4 }} onClick={me.toggle} aria-haspopup="menu">
-          <span className="avatar">{(name || '?').charAt(0)}</span>
-          {name}
-          <span style={{ color: 'var(--faint)' }}>
-            <IcChev />
-          </span>
-        </button>
-        <Pop state={me} label="Konto" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-          <div style={{ padding: '6px 10px 8px', fontSize: 12, color: 'var(--mute-2)' }}>{ctx.email}</div>
-          <a className="item" href="#/settings" onClick={() => me.close()}>
-            Einstellungen <span className="kbd" style={{ marginLeft: 'auto' }}>Strg ,</span>
-          </a>
-          <button
-            className="item"
-            onClick={() => {
-              me.close();
-              ctx.onDebug();
-            }}
-          >
-            Sync-Details <span className="kbd" style={{ marginLeft: 'auto' }}>Strg ⇧ D</span>
+      <div className="st-mewrap">
+        <div className="st-me">
+          <button className="st-mebtn" aria-haspopup="menu" title={ctx.email} onClick={() => go('#/settings')}>
+            <span className="avatar">{(name || '?').charAt(0)}</span>
+            {name}
+            <svg className="st-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
           </button>
-          <button className="item danger" onClick={() => signOut()}>
-            <IcOut size={16} /> Abmelden
-          </button>
-        </Pop>
+          <div role="menu" className="st-meic">
+            {(
+              [
+                ['Einstellungen', () => go('#/settings')],
+                ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
+                ['Sync-Details', () => ctx.onDebug()],
+                ['Abmelden', () => signOut()]
+              ] as const
+            ).map(([l, run]) => (
+              <span key={l} className="st-miw">
+                <button className="kb st-mi" role="menuitem" aria-label={l} onClick={run}>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {l === 'Einstellungen' && (
+                      <>
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
+                      </>
+                    )}
+                    {l === 'Tastenkürzel' && (
+                      <>
+                        <rect x="3" y="6" width="18" height="12" rx="2" />
+                        <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+                      </>
+                    )}
+                    {l === 'Sync-Details' && (
+                      <>
+                        <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
+                        <path d="M18 3v4h-4M6 21v-4h4" />
+                      </>
+                    )}
+                    {l === 'Abmelden' && (
+                      <>
+                        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
+                        <path d="M10 16l-4-4 4-4M6 12h10" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+                <span className="st-avn st-mitip" role="tooltip">
+                  {l}
+                </span>
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
     </header>
   );
@@ -573,138 +599,48 @@ function Continue({
   );
 }
 
-// ── Eingang: Fristen, Termine, Erwähnungen ─────────────────────────────────
-
-type Item =
-  | { k: 'deadline'; key: string; date: string; p: PageRow }
-  | { k: 'task'; key: string; date: string | null; t: TaskRow };
-
-function Inbox({
-  pages,
-  tasks,
-  mentions,
-  onOpen,
-  userId
-}: {
-  pages: PageRow[];
-  tasks: TaskRow[];
-  mentions: Mention[];
-  onOpen: (p: { id: string; kind: PageKind }) => void;
-  userId: string;
-}) {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const lim = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
-  const items: Item[] = [
-    ...pages.filter((p) => p.deadline && !p.deadline_done).map((p) => ({ k: 'deadline' as const, key: 'd' + p.id, date: p.deadline!, p })),
-    ...tasks.map((t) => ({ k: 'task' as const, key: 't' + t.id, date: t.due, t }))
-  ].sort((a, b) => (a.date ?? '9999') < (b.date ?? '9999') ? -1 : 1);
-  const soon = items.filter((x) => x.date && x.date <= lim);
-  const later = items.filter((x) => !x.date || x.date > lim);
-  const folderOf = (id: string) => pages.find((p) => p.id === id)?.folder;
-
-  const Row = ({ x }: { x: Item }) => {
-    const d = due(x.date);
-    if (x.k === 'deadline') {
-      return (
-        <div className="row ib-row">
-          <span className="ic" style={{ color: d?.late ? 'var(--danger)' : 'var(--mute)' }}>
-            <IcClock size={17} />
-          </span>
-          <button className="tx ib-tx" onClick={() => onOpen(x.p)}>
-            <span className="ib-t">
-              <b>Frist</b> {x.p.title || 'Ohne Titel'}
-            </span>
-            <span className="m">{[x.p.kind === 'proto' ? 'Ganzes Protokoll' : 'Ganzes Dokument', x.p.folder].filter(Boolean).join(' · ')}</span>
-          </button>
-          {d && (
-            <span className={`when${d.late ? ' late' : ''}`}>
-              <IcClock size={12} /> {d.text}
-            </span>
-          )}
-          <button
-            className="btn icon hover-only"
-            title="Als erledigt markieren"
-            aria-label={`Frist von „${x.p.title}“ als erledigt markieren`}
-            onClick={() => setDeadline(x.p.id, x.p.deadline, true)}
-            style={{ alignSelf: 'center', width: 30, height: 30, color: 'var(--mute-2)' }}
-          >
-            <IcDone />
-          </button>
-        </div>
-      );
-    }
-    const t = x.t;
-    return (
-      <div className="row ib-row">
-        <button className="ic ib-check" title="Erledigt" aria-label={`„${t.text}“ als erledigt markieren`} onClick={() => setTaskDone(t.id, true)}>
-          <IcCheck size={17} />
-        </button>
-        <button className="tx ib-tx" onClick={() => onOpen({ id: t.page_id, kind: t.kind })}>
-          <span className="ib-t">
-            {x.date && <b>Termin </b>}
-            {t.text || 'Aufgabe ohne Text'}
-          </span>
-          <span className="m">
-            {[t.title || 'Ohne Titel', folderOf(t.page_id), t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </button>
-        {d && (
-          <span className={`when${d.late ? ' late' : ''}`}>
-            <IcClock size={12} /> {d.text}
-          </span>
-        )}
-        <span aria-hidden="true" style={{ flex: 'none', width: 30 }} />
-      </div>
-    );
-  };
-
+function Inbox({ feed }: { feed: ReturnType<typeof inboxItems> }) {
+  const whenOf = (n: number) => (n < 0 ? (n === -1 ? 'seit gestern' : `seit ${-n} Tagen`) : n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`);
   return (
     <>
       <div className="pane-head">
         <h2 className="serif">Eingang</h2>
       </div>
-      {soon.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <p className="grp">Heute und morgen</p>
-          {soon.map((x) => (
-            <Row key={x.key} x={x} />
-          ))}
-        </div>
-      )}
-      {mentions.length > 0 && (
-        <div style={{ marginTop: 12 }} id="st-new">
-          <p className="grp">Neu für dich</p>
-          {mentions.map((m) => (
-            <div key={m.id} className="row ib-row">
-              <span className="ic">
-                <span className="kav22" style={{ background: tone(m.author_id).bg, color: tone(m.author_id).fg }}>
-                  {initial(m.author_name || '?')}
-                </span>
+      {feed.map((g) => (
+        <div key={g.label} style={{ marginTop: 12 }} id={g.label === 'Neu für dich' ? 'st-new' : undefined}>
+          <p className="grp">{g.label}</p>
+          {g.items.map((it) => (
+            <div key={it.key} className="row ib-row">
+              <span className="ic" style={it.ic === 'clock' && it.day! <= 1 ? { color: '#B3261E' } : undefined}>
+                {it.ic === 'clock' && <IcClock size={18} />}
+                {it.ic === 'check' && <IcCheck size={18} />}
+                {it.ic === 'person' && it.person && (
+                  <span className="ib-av" style={{ background: tone(it.person.id).bg, color: tone(it.person.id).fg }}>
+                    {initial(it.person.name)}
+                  </span>
+                )}
               </span>
-              <button className="tx ib-tx" onClick={() => onOpen({ id: m.page_id, kind: m.kind })}>
+              <button className="tx ib-tx" onClick={it.open}>
                 <span className="ib-t">
-                  <b>{(m.author_name || 'Jemand').split(/\s/)[0]}</b> hat dich erwähnt: „{m.body.length > 90 ? m.body.slice(0, 89) + '…' : m.body}“
+                  <span style={{ fontWeight: 500 }}>{it.lead}</span> {it.text}
                 </span>
-                <span className="m">
-                  {m.title || 'Ohne Titel'} · {ago(m.created_at)}
-                </span>
+                <span className="m">{it.meta}</span>
               </button>
+              {it.day !== undefined && (
+                <span className="when" style={it.day <= 1 ? { color: '#B3261E', background: '#FBE4E1' } : undefined}>
+                  <IcClock size={12} /> {whenOf(it.day)}
+                </span>
+              )}
+              {it.done && (
+                <button className="btn icon hover-only st-done" title={it.doneLabel} aria-label={it.doneLabel} onClick={it.done}>
+                  <IcDone />
+                </button>
+              )}
             </div>
           ))}
         </div>
-      )}
-      {later.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <p className="grp">Später</p>
-          {later.map((x) => (
-            <Row key={x.key} x={x} />
-          ))}
-        </div>
-      )}
-      {!items.length && !mentions.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
+      ))}
+      {!feed.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
     </>
   );
 }
