@@ -144,6 +144,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               pageId={row.id}
               workspaceId={ws}
               userId={userId}
+              userName={ctx.name}
               readOnly={readOnly}
               onLines={setLines}
               members={members}
@@ -174,7 +175,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           {banners}
           <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
           <Meta row={row} readOnly={readOnly} />
-          <Editor key={row.id} pageId={row.id} workspaceId={ws} userId={userId} readOnly={readOnly} />
+          <Editor key={row.id} pageId={row.id} workspaceId={ws} userId={userId} userName={ctx.name} readOnly={readOnly} />
         </div>
       )}
       {side === 'share' && (

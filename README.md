@@ -154,13 +154,45 @@ Die Seite holt über die Edge Function nur diese eine Seite, setzt den Inhalt im
 - **Android:** Die Spracherkennung von Android (Google). Fragt beim ersten Mal nach dem Mikrofon.
 - **Bauen:** whisper.cpp wird beim ersten Build mitkompiliert. Fedora braucht dafür `sudo dnf install cmake clang`, Windows „LLVM“ (z. B. `winget install LLVM.LLVM`) und CMake. Der erste Build dauert deshalb deutlich länger.
 
+## Live-Zusammenarbeit (Migration 003)
+
+Wer gleichzeitig in einer Seite ist, sieht die Änderungen der anderen beim Tippen und ihre Cursor mit Namen. Das läuft über Supabase Realtime (Broadcast, ein privater Kanal pro Seite). Gespeichert wird weiterhin nur über den Sync; der Live-Kanal ist ein schneller Zusatzweg und darf ausfallen.
+
+1. `backend/migrations/003_realtime.sql` im SQL-Editor ausführen. Mitglieder mit Schreibrecht dürfen senden, Betrachter sehen nur mit (ihr Cursor wird trotzdem angezeigt). Nicht freigegebene Sitzungen bekommen nichts.
+2. Supabase → Realtime → Settings: „Allow public access" ausschalten, damit nur private Kanäle gehen.
+
+## Links aus dem Browser (`fude://`)
+
+`fude://d/<id>`, `fude://p/<id>` und `fude://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Fude schon, landet der Link im offenen Fenster statt in einem zweiten.
+
+## Builds über GitHub (Windows-Installer und Android-APK)
+
+`.github/workflows/release.yml` baut Windows (`.msi`/`.exe`), Linux (`.AppImage`/`.deb`) und Android (`.apk`) und legt alles als Entwurf unter **Releases** ab.
+
+Starten: Tag pushen (`git tag v0.2.0 && git push --tags`) oder unter **Actions → Release → Run workflow**.
+
+Secrets unter **Settings → Secrets and variables → Actions**:
+
+| Secret | Pflicht | Inhalt |
+|---|---|---|
+| `VITE_SUPABASE_URL` | ja | Projekt-URL aus Supabase |
+| `VITE_SUPABASE_ANON_KEY` | ja | anon/public Key |
+| `VITE_POWERSYNC_URL` | ja | Instanz-URL aus PowerSync |
+| `ANDROID_KEYSTORE` | nein | Keystore als Base64 (`base64 -w0 fude.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | nein | Passwort des Keystores |
+| `ANDROID_KEY_ALIAS` | nein | Alias des Schlüssels |
+| `ANDROID_KEY_PASSWORD` | nein | Passwort des Schlüssels |
+
+Ohne die Android-Secrets entsteht eine Debug-APK. Die lässt sich installieren, aber spätere signierte Versionen nicht darüber. Keystore einmal anlegen:
+
+```bash
+keytool -genkey -v -keystore fude.jks -keyalg RSA -keysize 2048 -validity 10000 -alias fude
+```
+
+Windows zeigt beim unsignierten Installer „Der Computer wurde durch Windows geschützt" → **Weitere Informationen → Trotzdem ausführen**.
+
 ## Noch offen
 
 - Echte Push-Benachrichtigung bei Anmelde-Anfragen, wenn die App am Handy zu ist (FCM). Bis dahin erscheint die Anfrage, sobald Fude am Handy offen ist.
-- Links `fude://…` aus dem Browser öffnen die App noch nicht (Deep-Link-Plugin).
-- Cursor anderer Personen beim gleichzeitigen Schreiben. Änderungen kommen über den Sync, aber nicht in Echtzeit-Tippgeschwindigkeit.
+- Automatische Updates (braucht einen eigenen Signaturschlüssel).
 - Vorlagen kommen nach dem ersten echten Test.
-
-## Später: Echtzeit
-
-Echtzeit-Kollaboration mit Cursorn über einen Yjs-Provider (z. B. Hocuspocus). Weil die Inhalte schon Yjs sind, kommt nur ein Provider dazu, es gibt keine Migration.

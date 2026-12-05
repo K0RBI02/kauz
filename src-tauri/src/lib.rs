@@ -76,7 +76,20 @@ async fn disconnect<R: Runtime>(app: AppHandle<R>, handle: usize) -> Result<(), 
 pub fn run() {
     let client = http_client();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Am PC nur eine Fude-Instanz: Ein Klick auf einen fude://-Link landet im offenen Fenster.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        use tauri::Manager;
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }));
+
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -91,6 +104,12 @@ pub fn run() {
         .setup(move |app| {
             app.manage(SessionState(Arc::new(RwLock::new(None))));
             app.manage(client);
+            // fude:// unter Linux und Windows auch im Entwicklungsmodus registrieren
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let _ = app.deep_link().register_all();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![set_session, connect, disconnect])

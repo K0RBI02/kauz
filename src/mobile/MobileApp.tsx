@@ -395,7 +395,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
               <p className="hint" style={{ marginBottom: 24 }}>
                 {row.folder ? `${row.folder} · ` : ''}zuletzt bearbeitet {ago(row.updated_at)}
               </p>
-              <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} readOnly />
+              <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly />
             </div>
           </div>
         )}
@@ -464,7 +464,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
       </header>
       <main className="m-main m-proto">
-        <ProtoEditor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} readOnly={readOnly} members={members} onLines={setLines} editorRef={api} />
+        <ProtoEditor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly={readOnly} members={members} onLines={setLines} editorRef={api} />
         {readOnly && <p className="hint" style={{ marginTop: 16 }}>Besprechung beendet. Nur noch lesbar.</p>}
       </main>
       {!readOnly && (

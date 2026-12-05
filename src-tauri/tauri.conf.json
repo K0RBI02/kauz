@@ -10,12 +10,47 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Fude", "width": 1000, "height": 700 }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "title": "Fude",
+        "width": 1000,
+        "height": 700,
+        "label": "main"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Dokumente und Protokolle, offline und im Team",
+    "publisher": "K0RBI02"
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "fude"
+        ]
+      },
+      "mobile": [
+        {
+          "scheme": [
+            "fude"
+          ],
+          "appLink": false
+        }
+      ]
+    }
   }
 }

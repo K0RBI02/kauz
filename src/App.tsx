@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { listenDeepLinks } from './lib/deeplink';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
 import { configMissing, startAuthSync, type Gate } from './lib/sync';
@@ -27,6 +28,17 @@ export function App() {
       }),
     []
   );
+
+  // fude://…-Links: die Route wird gesetzt, sobald angemeldet ist, öffnet sie die Seite
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    listenDeepLinks().then((f) => (gone ? f() : (off = f)));
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
 
   if (configMissing)
     return <Center>.env fehlt – siehe README (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;

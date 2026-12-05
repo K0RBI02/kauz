@@ -5,6 +5,9 @@ import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
 import Italic from '@tiptap/extension-italic';
 import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import type { Awareness } from 'y-protocols/awareness';
+import { caretOf } from './live';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type ReactNodeViewProps } from '@tiptap/react';
 import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
@@ -299,13 +302,14 @@ export function ProtoEditor(
     members?: Member[];
   }
 ) {
-  const { ydoc, loaded } = usePageDoc(props);
+  const { ydoc, loaded, awareness } = usePageDoc(props);
   if (!loaded) return <div className="pr-lines" aria-busy="true" />;
-  return <LoadedProto key={props.pageId} ydoc={ydoc} {...props} />;
+  return <LoadedProto key={props.pageId} ydoc={ydoc} awareness={awareness} {...props} />;
 }
 
 function LoadedProto({
   ydoc,
+  awareness,
   readOnly,
   pageId,
   workspaceId,
@@ -316,6 +320,7 @@ function LoadedProto({
 }: Props & {
   members?: Member[];
   ydoc: Y.Doc;
+  awareness: Awareness;
   onLines?: (l: LineInfo[]) => void;
   editorRef?: React.MutableRefObject<ProtoApi | null>;
 }) {
@@ -325,7 +330,7 @@ function LoadedProto({
   const editor = useEditor(
     {
       editable: !readOnly,
-      extensions: [...protoExtensions(() => membersRef.current), Collaboration.configure({ document: ydoc })],
+      extensions: [...protoExtensions(() => membersRef.current), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
       editorProps: { attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' } },
       onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
       onUpdate: ({ editor, transaction }) => {

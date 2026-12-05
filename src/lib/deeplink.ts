@@ -1,0 +1,29 @@
+import { isTauri } from '@tauri-apps/api/core';
+
+/** fude://d/<id>, fude://p/<id>, fude://f/<id> → Hash-Route der App. */
+export function routeOf(url: string): string | null {
+  const m = /^fude:\/\/\/?(d|p|f)\/([a-z0-9]{16})\b/.exec(url.trim());
+  return m ? `#/${m[1]}/${m[2]}` : null;
+}
+
+/** Links aus dem Browser/anderen Apps öffnen die passende Seite. Läuft nur in der echten App. */
+export async function listenDeepLinks(): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  try {
+    const { getCurrent, onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
+    const go = (urls: string[] | null) => {
+      for (const u of urls ?? []) {
+        const r = routeOf(u);
+        if (r) {
+          location.hash = r;
+          return;
+        }
+      }
+    };
+    go(await getCurrent());
+    return await onOpenUrl(go);
+  } catch (e) {
+    console.warn('Deep-Links nicht verfügbar', e);
+    return () => {};
+  }
+}

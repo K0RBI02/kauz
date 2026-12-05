@@ -1,21 +1,24 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { caretOf } from '../editor/live';
 import { docExtensions } from '../editor/docSchema';
 import { usePageDoc, type Props } from '../editor/usePageDoc';
 
 export function Editor(props: Props) {
-  const { ydoc, loaded } = usePageDoc(props);
+  const { ydoc, loaded, awareness } = usePageDoc(props);
   if (!loaded) return <div className="kbody" aria-busy="true" />;
-  return <LoadedEditor key={props.pageId} ydoc={ydoc} readOnly={!!props.readOnly} />;
+  return <LoadedEditor key={props.pageId} ydoc={ydoc} awareness={awareness} readOnly={!!props.readOnly} />;
 }
 
-function LoadedEditor({ ydoc, readOnly }: { ydoc: Y.Doc; readOnly: boolean }) {
+function LoadedEditor({ ydoc, awareness, readOnly }: { ydoc: Y.Doc; awareness: Awareness; readOnly: boolean }) {
   const editor = useEditor(
     {
       editable: !readOnly,
-      extensions: [...docExtensions(), Collaboration.configure({ document: ydoc })],
+      extensions: [...docExtensions(), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
       editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de' } }
     },
     [ydoc, readOnly]

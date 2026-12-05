@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import * as Y from 'yjs';
 import { db } from '../lib/db';
 import { fromBase64, saveUpdate } from '../lib/pages';
+import { LIVE, useLive } from './live';
+import { configMissing } from '../lib/sync';
 
 const REMOTE = Symbol('remote');
 const FLUSH_MS = 400;
 
-export type Props = { pageId: string; workspaceId: string; userId: string; readOnly?: boolean };
+export type Props = { pageId: string; workspaceId: string; userId: string; userName?: string; readOnly?: boolean };
 
 /** Lädt das Yjs-Dokument einer Seite aus `page_updates` und hält es live synchron. */
-export function usePageDoc({ pageId, workspaceId, userId }: Props) {
+export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
   const ydoc = useMemo(() => new Y.Doc(), [pageId]);
   const [loaded, setLoaded] = useState(false);
 
@@ -54,7 +56,8 @@ export function usePageDoc({ pageId, workspaceId, userId }: Props) {
     };
 
     const onUpdate = (update: Uint8Array, origin: unknown) => {
-      if (origin === REMOTE) return;
+      // Vom Server geladen oder live von anderen: nicht noch einmal speichern
+      if (origin === REMOTE || origin === LIVE) return;
       pending.push(update);
       timer ??= setTimeout(flush, FLUSH_MS);
     };
@@ -67,8 +70,11 @@ export function usePageDoc({ pageId, workspaceId, userId }: Props) {
     };
   }, [ydoc, pageId, workspaceId, userId]);
 
+  // Live-Kanal erst, wenn der Stand geladen ist (sonst schickt "hello" einen leeren Stand)
+  const awareness = useLive(pageId, ydoc, { id: userId, name: userName ?? '' }, loaded && !configMissing);
+
   useEffect(() => () => ydoc.destroy(), [ydoc]);
 
-  return { ydoc, loaded };
+  return { ydoc, loaded, awareness };
 }
 
