@@ -103,6 +103,13 @@ pub fn run() {
         // Spracherkennung von Android
         .plugin(tauri_plugin_stt::init())
         .setup(move |app| {
+            // Ordner für die lokale Datenbank anlegen. SQLite legt keine Ordner an, und bei
+            // einer frischen Installation (z. B. Windows) gibt es ihn noch nicht.
+            if let Ok(dir) = app.path().app_data_dir() {
+                if let Err(e) = std::fs::create_dir_all(&dir) {
+                    log::error!("Datenordner {} nicht anlegbar: {e}", dir.display());
+                }
+            }
             app.manage(SessionState(Arc::new(RwLock::new(None))));
             app.manage(client);
             // fude:// unter Linux und Windows auch im Entwicklungsmodus registrieren
