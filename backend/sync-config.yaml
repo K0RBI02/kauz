@@ -5,8 +5,8 @@ config:
 
 streams:
   # Alles aus allen Workspaces, in denen der Nutzer Mitglied ist.
-  # Phase 0: wenige Notizen pro Nutzer → alles automatisch syncen.
-  # Später: note_updates pro geöffneter Notiz on-demand abonnieren.
+  # Phase 1: wenige Seiten pro Nutzer → alles automatisch syncen.
+  # Später: page_updates pro geöffneter Seite on-demand abonnieren.
   workspace_data:
     auto_subscribe: true
     with:
@@ -14,5 +14,7 @@ streams:
     queries:
       - SELECT * FROM workspaces WHERE id IN my_workspaces
       - SELECT * FROM workspace_members WHERE workspace_id IN my_workspaces
-      - SELECT * FROM notes WHERE workspace_id IN my_workspaces
-      - SELECT * FROM note_updates WHERE workspace_id IN my_workspaces
+      - SELECT * FROM folders WHERE workspace_id IN my_workspaces
+      - SELECT * FROM pages WHERE workspace_id IN my_workspaces
+      - SELECT * FROM page_updates WHERE workspace_id IN my_workspaces
+      - SELECT * FROM tasks WHERE workspace_id IN my_workspaces

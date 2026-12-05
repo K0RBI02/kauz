@@ -1,22 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import * as Y from 'yjs';
 import { db } from '../lib/db';
-import { fromBase64, saveUpdate } from '../lib/notes';
+import { fromBase64, saveUpdate } from '../lib/pages';
 
 const REMOTE = Symbol('remote');
 const FLUSH_MS = 400;
 
-type Props = { noteId: string; workspaceId: string; userId: string };
+type Props = { pageId: string; workspaceId: string; userId: string; readOnly?: boolean };
 
-/** Lädt ein Notiz-Dokument aus `note_updates` und hält es live synchron. */
-function useNoteDoc({ noteId, workspaceId, userId }: Props) {
-  const ydoc = useMemo(() => new Y.Doc(), [noteId]);
+/** Lädt das Yjs-Dokument einer Seite aus `page_updates` und hält es live synchron. */
+function usePageDoc({ pageId, workspaceId, userId }: Props) {
+  const ydoc = useMemo(() => new Y.Doc(), [pageId]);
   const [loaded, setLoaded] = useState(false);
-  // Aktueller Klartext des Editors (für die Suche). null = Editor noch nicht bereit.
-  const textRef = useRef<string | null>(null);
 
   // Eingehende Updates (lokal gespeicherte und vom Server) anwenden.
   useEffect(() => {
@@ -24,8 +22,8 @@ function useNoteDoc({ noteId, workspaceId, userId }: Props) {
     const applied = new Set<string>();
     const abort = new AbortController();
     db.watch(
-      'SELECT id, data FROM note_updates WHERE note_id = ?',
-      [noteId],
+      'SELECT id, data FROM page_updates WHERE page_id = ?',
+      [pageId],
       {
         onResult: (res) => {
           const rows = (res.rows?._array ?? []) as { id: string; data: string }[];
@@ -36,12 +34,12 @@ function useNoteDoc({ noteId, workspaceId, userId }: Props) {
           }
           setLoaded(true);
         },
-        onError: (e) => console.error('watch note_updates', e)
+        onError: (e) => console.error('watch page_updates', e)
       },
       { signal: abort.signal }
     );
     return () => abort.abort();
-  }, [noteId, ydoc]);
+  }, [pageId, ydoc]);
 
   // Lokale Änderungen sammeln und gebündelt speichern (nicht jeden Tastendruck einzeln).
   useEffect(() => {
@@ -53,7 +51,7 @@ function useNoteDoc({ noteId, workspaceId, userId }: Props) {
       if (!pending.length) return;
       const merged = Y.mergeUpdates(pending);
       pending = [];
-      saveUpdate(noteId, workspaceId, userId, merged, textRef.current).catch((e) =>
+      saveUpdate(pageId, workspaceId, userId, merged).catch((e) =>
         console.error('Speichern fehlgeschlagen', e)
       );
     };
@@ -68,46 +66,41 @@ function useNoteDoc({ noteId, workspaceId, userId }: Props) {
     return () => {
       ydoc.off('update', onUpdate);
       if (timer) clearTimeout(timer);
-      flush(); // Beim Notizwechsel nichts verlieren
+      flush(); // Beim Seitenwechsel nichts verlieren
     };
-  }, [ydoc, noteId, workspaceId, userId]);
+  }, [ydoc, pageId, workspaceId, userId]);
 
   useEffect(() => () => ydoc.destroy(), [ydoc]);
 
-  return { ydoc, loaded, textRef };
+  return { ydoc, loaded };
 }
 
 export function Editor(props: Props) {
-  const { ydoc, loaded, textRef } = useNoteDoc(props);
-  if (!loaded) return <p>Lade Notiz …</p>;
-  return <LoadedEditor key={props.noteId} ydoc={ydoc} textRef={textRef} />;
+  const { ydoc, loaded } = usePageDoc(props);
+  if (!loaded) return <p>Lade Seite …</p>;
+  return <LoadedEditor key={props.pageId} ydoc={ydoc} readOnly={!!props.readOnly} />;
 }
 
-function LoadedEditor({ ydoc, textRef }: { ydoc: Y.Doc; textRef: React.RefObject<string | null> }) {
+function LoadedEditor({ ydoc, readOnly }: { ydoc: Y.Doc; readOnly: boolean }) {
   const editor = useEditor(
     {
+      editable: !readOnly,
       extensions: [
         StarterKit.configure({ undoRedo: false }), // Undo übernimmt Yjs
         Collaboration.configure({ document: ydoc })
-      ],
-      onCreate: ({ editor }) => {
-        textRef.current = editor.getText({ blockSeparator: '\n' });
-      },
-      onUpdate: ({ editor }) => {
-        textRef.current = editor.getText({ blockSeparator: '\n' });
-      }
+      ]
     },
-    [ydoc]
+    [ydoc, readOnly]
   );
 
   return (
     <div>
-      <div>
+      {!readOnly && <div>
         <button onClick={() => editor?.chain().focus().toggleBold().run()}>B</button>{' '}
         <button onClick={() => editor?.chain().focus().toggleItalic().run()}>I</button>{' '}
         <button onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</button>{' '}
         <button onClick={() => editor?.chain().focus().toggleBulletList().run()}>• Liste</button>{' '}
-      </div>
+      </div>}
       <EditorContent editor={editor} style={{ border: '1px solid gray', minHeight: 300, padding: 4 }} />
     </div>
   );

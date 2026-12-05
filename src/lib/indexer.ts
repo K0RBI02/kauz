@@ -1,13 +1,12 @@
 import * as Y from 'yjs';
 import { db, ftsAvailable } from './db';
-import { fromBase64 } from './notes';
+import { fromBase64 } from './pages';
 
 /**
  * Hält den Suchindex aktuell – auch für Änderungen, die von anderen Geräten kommen.
  *
- * Der Klartext wird lokal aus den Yjs-Updates jeder Notiz berechnet, statt der gesyncten
- * Spalte `notes.plaintext` zu vertrauen. Die stammt nur vom Gerät, das zuletzt getippt hat,
- * und ist nach einem Offline-Merge unvollständig.
+ * Der Klartext wird lokal aus den Yjs-Updates jeder Seite berechnet. So ist er auch nach
+ * einem Offline-Merge vollständig, egal welches Gerät zuletzt getippt hat.
  */
 
 /** Text aus dem TipTap-Dokument (Collaboration speichert in der Fragment-"default"). */
@@ -40,7 +39,7 @@ export function startIndexer() {
   if (started || !ftsAvailable) return;
   started = true;
 
-  // Fingerabdruck pro Notiz: Anzahl + neuestes Update. Ändert er sich, wird neu indexiert.
+  // Fingerabdruck pro Seite: Anzahl + neuestes Update. Ändert er sich, wird neu indexiert.
   const seen = new Map<string, string>();
   let running = false;
   let again = false;
@@ -56,11 +55,11 @@ export function startIndexer() {
         const sig = `${r.c}|${r.m ?? ''}`;
         if (seen.get(r.id) === sig) continue;
         const updates = await db.getAll<{ data: string }>(
-          'SELECT data FROM note_updates WHERE note_id = ?',
+          'SELECT data FROM page_updates WHERE page_id = ?',
           [r.id]
         );
         const text = plaintextFromUpdates(updates.map((u) => u.data));
-        await db.execute('UPDATE notes_fts SET plaintext = ? WHERE id = ?', [text, r.id]);
+        await db.execute('UPDATE pages_fts SET plaintext = ? WHERE id = ?', [text, r.id]);
         seen.set(r.id, sig);
       }
     } catch (e) {
@@ -75,7 +74,7 @@ export function startIndexer() {
   };
 
   const SQL = `SELECT n.id, count(u.id) AS c, max(u.created_at) AS m
-               FROM notes n LEFT JOIN note_updates u ON u.note_id = n.id
+               FROM pages n LEFT JOIN page_updates u ON u.page_id = n.id
                GROUP BY n.id`;
   const queryAll = () => db.getAll<{ id: string; c: number; m: string | null }>(SQL);
 

@@ -4,18 +4,54 @@ import { db } from './lib/db';
 import { startIndexer } from './lib/indexer';
 import { configMissing, signOut, startAuthSync } from './lib/sync';
 import {
-  createNote,
-  deleteNote,
+  createFolder,
+  createPage,
+  deleteFolder,
+  endMeeting,
   ensureWorkspace,
-  renameNote,
+  movePage,
+  purgePage,
+  renameFolder,
+  renamePage,
+  restorePage,
   search,
+  setDeadline,
+  trashPage,
+  type PageKind,
   type SearchHit
-} from './lib/notes';
+} from './lib/pages';
 import { Login } from './components/Login';
 import { Editor } from './components/Editor';
 import { DebugPanel } from './components/DebugPanel';
 
-type NoteRow = { id: string; title: string; updated_at: string };
+type PageRow = {
+  id: string;
+  kind: PageKind;
+  title: string;
+  folder_id: string | null;
+  deadline: string | null;
+  deadline_done: number;
+  ended_at: string | null;
+  trash_at: string | null;
+  updated_at: string;
+};
+type FolderRow = { id: string; name: string; team: number; pos: number };
+
+const KIND: Record<PageKind, string> = { doc: 'Dokument', proto: 'Protokoll' };
+
+/** Live-Abfrage als React-State. */
+function useWatch<T>(sql: string, params: unknown[], enabled = true): T[] {
+  const [rows, setRows] = useState<T[]>([]);
+  const key = JSON.stringify(params);
+  useEffect(() => {
+    if (!enabled) return;
+    const abort = new AbortController();
+    db.watch(sql, params, { onResult: (r) => setRows((r.rows?._array ?? []) as T[]) }, { signal: abort.signal });
+    return () => abort.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sql, key, enabled]);
+  return rows;
+}
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -31,10 +67,10 @@ export function App() {
 function Main({ userId, email }: { userId: string; email: string }) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [wsError, setWsError] = useState('');
-  const [notes, setNotes] = useState<NoteRow[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [purgeArm, setPurgeArm] = useState<string | null>(null);
 
   useEffect(() => {
     ensureWorkspace(userId)
@@ -45,33 +81,58 @@ function Main({ userId, email }: { userId: string; email: string }) {
       .catch((e) => setWsError(String(e)));
   }, [userId]);
 
-  useEffect(() => {
-    if (!workspaceId) return;
-    const abort = new AbortController();
-    db.watch(
-      'SELECT id, title, updated_at FROM notes WHERE workspace_id = ? ORDER BY updated_at DESC',
-      [workspaceId],
-      { onResult: (r) => setNotes((r.rows?._array ?? []) as NoteRow[]) },
-      { signal: abort.signal }
-    );
-    return () => abort.abort();
-  }, [workspaceId]);
+  const ws = workspaceId ?? '';
+  const pages = useWatch<PageRow>(
+    `SELECT id, kind, title, folder_id, deadline, deadline_done, ended_at, trash_at, updated_at
+     FROM pages WHERE workspace_id = ? ORDER BY updated_at DESC`,
+    [ws],
+    !!workspaceId
+  );
+  const folders = useWatch<FolderRow>(
+    'SELECT id, name, team, pos FROM folders WHERE workspace_id = ? ORDER BY pos, name',
+    [ws],
+    !!workspaceId
+  );
 
-  // Suche neu ausführen, wenn sich Eingabe oder Notizen ändern
+  // Suche neu ausführen, wenn sich Eingabe oder Seiten ändern
   useEffect(() => {
     let alive = true;
     search(query)
       .then((h) => alive && setHits(h))
-      .catch((e) => alive && setHits([{ id: '', title: 'Suchfehler', snippet: String(e) }]));
+      .catch((e) => alive && setHits([{ id: '', kind: 'doc', title: 'Suchfehler', snippet: String(e) }]));
     return () => {
       alive = false;
     };
-  }, [query, notes]);
-
-  const currentNote = notes.find((n) => n.id === current) ?? null;
+  }, [query, pages]);
 
   if (wsError) return <p>Workspace-Fehler: {wsError}</p>;
   if (!workspaceId) return <p>Warte auf ersten Sync … (Erst-Login braucht Internet)</p>;
+
+  const live = pages.filter((p) => !p.trash_at);
+  const trash = pages.filter((p) => p.trash_at);
+  const page = pages.find((p) => p.id === current) ?? null;
+
+  const link = (p: { id: string; kind: PageKind; title: string }) => (
+    <a href="#" onClick={(e) => (e.preventDefault(), setCurrent(p.id))}>
+      {p.id === current ? <b>{p.title || '(ohne Titel)'}</b> : p.title || '(ohne Titel)'}
+    </a>
+  );
+  const list = (rows: PageRow[]) => (
+    <ul>
+      {rows.map((p) => (
+        <li key={p.id}>
+          {link(p)} <small>{KIND[p.kind]}</small>
+        </li>
+      ))}
+      {!rows.length && (
+        <li>
+          <small>leer</small>
+        </li>
+      )}
+    </ul>
+  );
+
+  const newPage = async (kind: PageKind) => setCurrent(await createPage(workspaceId, userId, kind));
 
   return (
     <div>
@@ -82,25 +143,17 @@ function Main({ userId, email }: { userId: string; email: string }) {
       <table width="100%" cellPadding={4}>
         <tbody>
           <tr>
-            <td valign="top" width="260">
-              <button onClick={async () => setCurrent(await createNote(workspaceId, userId))}>
-                + Neue Notiz
-              </button>
+            <td valign="top" width="300">
+              <button onClick={() => newPage('doc')}>+ Dokument</button>{' '}
+              <button onClick={() => newPage('proto')}>+ Protokoll</button>
               <p>
-                <input
-                  type="search"
-                  placeholder="Suchen …"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+                <input type="search" placeholder="Suchen …" value={query} onChange={(e) => setQuery(e.target.value)} />
               </p>
               {query ? (
                 <ul>
                   {hits.map((h) => (
                     <li key={h.id}>
-                      <a href="#" onClick={(e) => (e.preventDefault(), setCurrent(h.id))}>
-                        {h.title || '(ohne Titel)'}
-                      </a>
+                      {link(h)} <small>{KIND[h.kind]}</small>
                       <br />
                       <small>{h.snippet}</small>
                     </li>
@@ -108,50 +161,143 @@ function Main({ userId, email }: { userId: string; email: string }) {
                   {!hits.length && <li>Keine Treffer</li>}
                 </ul>
               ) : (
-                <ul>
-                  {notes.map((n) => (
-                    <li key={n.id}>
-                      <a href="#" onClick={(e) => (e.preventDefault(), setCurrent(n.id))}>
-                        {n.id === current ? <b>{n.title || '(ohne Titel)'}</b> : n.title || '(ohne Titel)'}
-                      </a>
-                    </li>
+                <>
+                  <h4>Zuletzt bearbeitet</h4>
+                  {list(live.filter((p) => !p.folder_id).slice(0, 10))}
+                  {folders.map((f) => (
+                    <details key={f.id} open>
+                      <summary>
+                        {f.name} <small>{f.team ? 'Team' : 'privat'}</small>{' '}
+                        <button
+                          onClick={() => {
+                            const n = prompt('Ordner umbenennen', f.name);
+                            if (n) renameFolder(f.id, n);
+                          }}
+                        >
+                          ✎
+                        </button>{' '}
+                        <button
+                          onClick={() => confirm(`Ordner „${f.name}“ löschen? Die Seiten bleiben erhalten.`) && deleteFolder(f.id)}
+                        >
+                          ×
+                        </button>
+                      </summary>
+                      {list(live.filter((p) => p.folder_id === f.id))}
+                    </details>
                   ))}
-                  {!notes.length && <li>Noch keine Notizen</li>}
-                </ul>
+                  <p>
+                    <button
+                      onClick={() => {
+                        const n = prompt('Name des neuen Ordners');
+                        if (n) createFolder(workspaceId, userId, n, confirm('Teamordner? (OK = Team, Abbrechen = privat)'));
+                      }}
+                    >
+                      + Ordner
+                    </button>
+                  </p>
+                  <details>
+                    <summary>Papierkorb ({trash.length})</summary>
+                    <ul>
+                      {trash.map((p) => (
+                        <li key={p.id}>
+                          {p.title || '(ohne Titel)'} <button onClick={() => restorePage(p.id)}>Wiederherstellen</button>{' '}
+                          {purgeArm === p.id ? (
+                            <button
+                              onClick={async () => {
+                                setPurgeArm(null);
+                                if (current === p.id) setCurrent(null);
+                                await purgePage(p.id);
+                              }}
+                            >
+                              Wirklich endgültig löschen
+                            </button>
+                          ) : (
+                            <button onClick={() => setPurgeArm(p.id)}>Endgültig löschen</button>
+                          )}
+                        </li>
+                      ))}
+                      {!trash.length && (
+                        <li>
+                          <small>leer</small>
+                        </li>
+                      )}
+                    </ul>
+                  </details>
+                </>
               )}
             </td>
             <td valign="top">
-              {currentNote ? (
+              {page ? (
                 <>
                   <p>
+                    <small>
+                      {KIND[page.kind]} · <code>{page.id}</code>
+                      {page.trash_at && ' · im Papierkorb'}
+                      {page.ended_at && ' · Besprechung beendet'}
+                    </small>
+                  </p>
+                  <p>
                     <input
-                      key={currentNote.id}
+                      key={page.id}
                       size={40}
-                      defaultValue={currentNote.title}
-                      onBlur={(e) => e.target.value !== currentNote.title && renameNote(currentNote.id, e.target.value)}
+                      defaultValue={page.title}
+                      disabled={!!page.trash_at}
+                      onBlur={(e) => e.target.value !== page.title && renamePage(page.id, e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                     />{' '}
-                    <button
-                      onClick={async () => {
-                        if (!confirm(`„${currentNote.title}“ löschen?`)) return;
-                        await deleteNote(currentNote.id);
-                        setCurrent(null);
-                      }}
+                    <select
+                      value={page.folder_id ?? ''}
+                      disabled={!!page.trash_at}
+                      onChange={(e) => movePage(page.id, e.target.value || null)}
                     >
-                      Löschen
-                    </button>
+                      <option value="">Kein Ordner</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>{' '}
+                    Frist{' '}
+                    <input
+                      type="date"
+                      value={page.deadline ?? ''}
+                      disabled={!!page.trash_at}
+                      onChange={(e) => setDeadline(page.id, e.target.value || null, !!page.deadline_done)}
+                    />{' '}
+                    {page.deadline && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!page.deadline_done}
+                          onChange={(e) => setDeadline(page.id, page.deadline, e.target.checked)}
+                        />{' '}
+                        erledigt
+                      </label>
+                    )}{' '}
+                    {page.kind === 'proto' && !page.ended_at && !page.trash_at && (
+                      <button onClick={() => confirm('Besprechung beenden? Danach ist das Protokoll nur noch lesbar.') && endMeeting(page.id)}>
+                        Besprechung beenden
+                      </button>
+                    )}{' '}
+                    {!page.trash_at && <button onClick={() => trashPage(page.id)}>In den Papierkorb</button>}
                   </p>
-                  <Editor key={currentNote.id} noteId={currentNote.id} workspaceId={workspaceId} userId={userId} />
+                  <Editor
+                    key={page.id}
+                    pageId={page.id}
+                    workspaceId={workspaceId}
+                    userId={userId}
+                    readOnly={!!page.trash_at || !!page.ended_at}
+                  />
                 </>
               ) : (
-                <p>Notiz auswählen oder anlegen.</p>
+                <p>Seite auswählen oder anlegen.</p>
               )}
             </td>
           </tr>
         </tbody>
       </table>
 
-      <DebugPanel userId={userId} workspaceId={workspaceId} noteId={current} />
+      <DebugPanel userId={userId} workspaceId={workspaceId} pageId={current} />
     </div>
   );
 }

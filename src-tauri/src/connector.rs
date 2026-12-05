@@ -12,7 +12,14 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Runtime};
 
 /// Tabellen, die hochgeladen werden dürfen. Alles andere wird verworfen.
-const UPLOAD_TABLES: &[&str] = &["workspaces", "workspace_members", "notes", "note_updates"];
+const UPLOAD_TABLES: &[&str] = &[
+    "workspaces",
+    "workspace_members",
+    "folders",
+    "pages",
+    "page_updates",
+    "tasks",
+];
 
 /// Wird von JavaScript nach jedem Login und Token-Refresh gesetzt.
 #[derive(Clone, Deserialize)]

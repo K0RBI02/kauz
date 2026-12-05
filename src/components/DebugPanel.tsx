@@ -3,9 +3,9 @@ import type { SyncStatus } from '@powersync/common';
 import { listen } from '@tauri-apps/api/event';
 import { db } from '../lib/db';
 import { connect, disconnect } from '../lib/sync';
-import { compactNote } from '../lib/notes';
+import { compactPage } from '../lib/pages';
 
-type Props = { userId: string; workspaceId: string | null; noteId: string | null };
+type Props = { userId: string; workspaceId: string | null; pageId: string | null };
 
 /** Fehler aus Rust kommen teils als Objekt an – lesbar machen statt [object Object]. */
 function fmt(e: unknown): string {
@@ -18,11 +18,11 @@ function fmt(e: unknown): string {
   }
 }
 
-type Stats = { queue: number; noteUpdates: number; noteBytes: number; notes: number };
+type Stats = { queue: number; pageUpdates: number; pageBytes: number; pages: number; trash: number };
 
-export function DebugPanel({ userId, workspaceId, noteId }: Props) {
+export function DebugPanel({ userId, workspaceId, pageId }: Props) {
   const [status, setStatus] = useState<SyncStatus>(db.currentStatus);
-  const [stats, setStats] = useState<Stats>({ queue: 0, noteUpdates: 0, noteBytes: 0, notes: 0 });
+  const [stats, setStats] = useState<Stats>({ queue: 0, pageUpdates: 0, pageBytes: 0, pages: 0, trash: 0 });
   const [msg, setMsg] = useState('');
 
   const [rejected, setRejected] = useState<string[]>([]);
@@ -45,14 +45,17 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
     const tick = async () => {
       try {
         const q = await db.getUploadQueueStats();
-        const n = await db.get<{ c: number }>('SELECT count(*) AS c FROM notes');
-        const u = noteId
+        const n = await db.get<{ c: number; t: number }>(
+          'SELECT count(*) AS c, count(trash_at) AS t FROM pages'
+        );
+        const u = pageId
           ? await db.get<{ c: number; b: number }>(
-              'SELECT count(*) AS c, coalesce(sum(length(data)), 0) AS b FROM note_updates WHERE note_id = ?',
-              [noteId]
+              'SELECT count(*) AS c, coalesce(sum(length(data)), 0) AS b FROM page_updates WHERE page_id = ?',
+              [pageId]
             )
           : { c: 0, b: 0 };
-        if (alive) setStats({ queue: q.count, notes: n.c, noteUpdates: u.c, noteBytes: Math.round((u.b * 3) / 4) });
+        if (alive)
+          setStats({ queue: q.count, pages: n.c, trash: n.t, pageUpdates: u.c, pageBytes: Math.round((u.b * 3) / 4) });
       } catch (e) {
         console.warn(e);
       }
@@ -63,7 +66,7 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
       alive = false;
       clearInterval(t);
     };
-  }, [noteId]);
+  }, [pageId]);
 
   const run = (label: string, fn: () => Promise<unknown>) => async () => {
     setMsg(`${label} …`);
@@ -86,8 +89,8 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
           <tr><td>Letzter Sync</td><td>{status.lastSyncedAt?.toLocaleTimeString() ?? '–'}</td></tr>
           <tr><td>Lädt runter / hoch</td><td>{flow.downloading ? 'ja' : 'nein'} / {flow.uploading ? 'ja' : 'nein'}</td></tr>
           <tr><td>Upload-Warteschlange</td><td>{stats.queue}</td></tr>
-          <tr><td>Notizen lokal</td><td>{stats.notes}</td></tr>
-          <tr><td>Yjs-Updates dieser Notiz</td><td>{noteId ? `${stats.noteUpdates} (${stats.noteBytes} Bytes)` : '–'}</td></tr>
+          <tr><td>Seiten lokal</td><td>{stats.pages} (davon {stats.trash} im Papierkorb)</td></tr>
+          <tr><td>Yjs-Updates dieser Seite</td><td>{pageId ? `${stats.pageUpdates} (${stats.pageBytes} Bytes)` : '–'}</td></tr>
           {flow.downloadError && <tr><td>Download-Fehler</td><td>{fmt(flow.downloadError)}</td></tr>}
           {flow.uploadError && <tr><td>Upload-Fehler</td><td>{fmt(flow.uploadError)}</td></tr>}
           {rejected.map((r, i) => (
@@ -100,8 +103,8 @@ export function DebugPanel({ userId, workspaceId, noteId }: Props) {
       <button onClick={run('Trennen', disconnect)}>Offline gehen</button>{' '}
       <button onClick={run('Verbinden', connect)}>Online gehen</button>{' '}
       <button
-        disabled={!noteId || !workspaceId}
-        onClick={run('Zusammenführen', () => compactNote(noteId!, workspaceId!, userId))}
+        disabled={!pageId || !workspaceId}
+        onClick={run('Zusammenführen', () => compactPage(pageId!, workspaceId!, userId))}
       >
         Updates zusammenführen
       </button>
