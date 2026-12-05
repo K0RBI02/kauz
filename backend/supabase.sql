@@ -1,4 +1,4 @@
--- Kladde – Supabase-Schema (Phase 1)
+-- Fude – Supabase-Schema (Phase 0)
 -- Im Supabase-Dashboard unter "SQL Editor" komplett ausführen.
 -- IDs erzeugt der Client (uuid), damit offline angelegte Zeilen sofort eine feste ID haben.
 
@@ -6,7 +6,7 @@
 
 create table public.workspaces (
   id          uuid primary key,
-  name        text not null default 'Meine Kladde',
+  name        text not null default 'Meine Notizen',
   owner_id    uuid not null references auth.users on delete cascade,
   created_at  timestamptz not null default now()
 );
@@ -76,7 +76,7 @@ create policy ws_update on public.workspaces for update
 create policy ws_delete on public.workspaces for delete
   using (owner_id = auth.uid());
 
--- workspace_members: Phase 1 trägt nur der Owner sich selbst ein.
+-- workspace_members: Bis Phase 2 trägt nur der Owner sich selbst ein.
 -- Einladungen (Phase 2) kommen später über eine eigene Policy/Funktion.
 -- Eigene Zeile immer sichtbar: Uploads sind Upserts (INSERT … ON CONFLICT DO UPDATE),
 -- und Postgres prüft dabei auch die SELECT-Policy für die neue Zeile.

@@ -20,7 +20,7 @@ export async function ensureWorkspace(userId: string): Promise<string> {
   await db.writeTransaction(async (tx) => {
     await tx.execute('INSERT INTO workspaces (id, name, owner_id, created_at) VALUES (?, ?, ?, ?)', [
       ws,
-      'Meine Kladde',
+      'Meine Notizen',
       userId,
       now()
     ]);

@@ -1,4 +1,4 @@
-//! Kladde – Tauri-Backend.
+//! Fude – Tauri-Backend.
 //!
 //! JavaScript meldet sich bei Supabase an und reicht die Session per `set_session` an Rust
 //! weiter. Rust verbindet die lokale PowerSync-Datenbank mit dem PowerSync-Service
@@ -92,5 +92,5 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![set_session, connect, disconnect])
         .run(tauri::generate_context!())
-        .expect("Fehler beim Starten von Kladde");
+        .expect("Fehler beim Starten von Fude");
 }

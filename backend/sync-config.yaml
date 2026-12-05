@@ -1,11 +1,11 @@
-# Kladde – PowerSync Sync Streams
+# Fude – PowerSync Sync Streams
 # Im PowerSync-Dashboard unter "Sync Streams" einfügen und deployen.
 config:
   edition: 3
 
 streams:
   # Alles aus allen Workspaces, in denen der Nutzer Mitglied ist.
-  # Phase 1: wenige Notizen pro Nutzer → alles automatisch syncen.
+  # Phase 0: wenige Notizen pro Nutzer → alles automatisch syncen.
   # Später: note_updates pro geöffneter Notiz on-demand abonnieren.
   workspace_data:
     auto_subscribe: true

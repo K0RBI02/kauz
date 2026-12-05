@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kladde – Einrichtung auf Fedora.
+# Fude – Einrichtung auf Fedora.
 #   ./scripts/setup-fedora.sh            Desktop (Linux)
 #   ./scripts/setup-fedora.sh --android  zusätzlich Android vorbereiten
 set -euo pipefail

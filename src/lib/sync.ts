@@ -64,7 +64,7 @@ export function startAuthSync(onSession: (s: Session | null) => void) {
   });
 
   // Rust meldet abgelehnte Tokens → Session erneuern, `onAuthStateChange` reicht sie weiter.
-  listen('kladde://token-invalid', () => {
+  listen('fude://token-invalid', () => {
     supabase.auth.refreshSession().catch((e) => console.warn('Refresh fehlgeschlagen', e));
   });
 }

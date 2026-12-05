@@ -1,8 +1,8 @@
-# Kladde
+# Fude
 
-Local-first Notiz-App für Windows, Linux und Android. Arbeitstitel.
+Local-first Notiz-App für Windows, Linux und Android. Domain: getfude.app.
 
-**Stand: Durchstich (Phase 1).** Bewusst ohne Design. Getestet wird nur, ob der Offline-Sync zwischen Geräten hält.
+**Stand: Durchstich (Phase 0).** Bewusst ohne Design. Getestet wird nur, ob der Offline-Sync zwischen Geräten hält.
 
 ## Stack
 
@@ -16,7 +16,7 @@ Local-first Notiz-App für Windows, Linux und Android. Arbeitstitel.
 
 ### Datenmodell
 
-- `workspaces` und `workspace_members`: Teilen ist schon vorgesehen, in Phase 1 bist du allein im Workspace.
+- `workspaces` und `workspace_members`: Teilen ist schon vorgesehen, bis Phase 2 bist du allein im Workspace.
 - `notes`: Titel, Metadaten und `plaintext`. Die Suche nutzt das nicht: Jedes Gerät berechnet den Suchtext lokal aus den Yjs-Updates, damit auch nach einem Offline-Merge alles gefunden wird.
 - `note_updates`: Yjs-Updates, die nur angehängt und nie geändert werden. Der Inhalt einer Notiz ergibt sich aus allen ihren Updates zusammen. Darum können zwei Geräte offline an derselben Notiz schreiben, und beim Sync geht nichts verloren.
 
@@ -94,11 +94,15 @@ npm run tauri dev
 
 Das **Debug-Panel** zeigt den Verbindungsstatus, die Upload-Warteschlange, den Zeitpunkt des letzten Syncs und Fehler. Außerdem zeigt es, wie viele Yjs-Updates eine Notiz hat. **Updates zusammenführen** fasst sie zu einem einzigen Update zusammen. Das ist sicher, auch wenn parallel ein anderes Gerät schreibt.
 
-## Bekannte Grenzen (Phase 1)
+## Bekannte Grenzen (Phase 0)
 
 - Das PowerSync-Tauri-SDK ist **Alpha**. Breaking Changes sind möglich.
 - Alle Notizen werden komplett gesynct. Bei vielen Notizen kommt später das Nachladen pro Notiz.
 - Wenn der Server einen Upload ablehnt (4xx, z. B. wegen RLS), wird die Änderung verworfen, damit die Warteschlange nicht hängen bleibt. Das steht im Log.
+
+## Umbenennung von Kladde zu Fude
+
+App-ID (`dev.k0rbi02.fude`) und Datenbankdatei (`fude.db`) sind neu. Die App startet deshalb mit einer leeren lokalen Datenbank und holt alles neu vom Server. Vor dem Update einmal online gehen, damit nichts in der Upload-Warteschlange hängt. Am Handy wird Fude als neue App installiert; die alte Kladde-App kann danach weg.
 
 ## Phase 2
 

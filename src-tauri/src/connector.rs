@@ -59,7 +59,7 @@ impl<R: Runtime> Authenticator for SupabaseAuthenticator<R> {
 
     fn invalidate_credentials(&self) {
         // Das Frontend erneuert daraufhin die Supabase-Session und ruft `set_session` auf.
-        let _ = self.app.emit("kladde://token-invalid", ());
+        let _ = self.app.emit("fude://token-invalid", ());
     }
 }
 
@@ -129,7 +129,7 @@ impl<R: Runtime> SupabaseUploader<R> {
         // nicht dauerhaft hängt. Der Server-Stand gewinnt beim nächsten Sync.
         let msg = format!("Upload verworfen ({status}) {} {}: {text}", entry.table, entry.id);
         log::error!("{msg}");
-        let _ = self.app.emit("kladde://upload-rejected", msg);
+        let _ = self.app.emit("fude://upload-rejected", msg);
         Ok(())
     }
 }

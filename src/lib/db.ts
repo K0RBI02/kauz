@@ -48,7 +48,7 @@ export type NoteRecord = Database['notes'];
 
 export const db = new PowerSyncTauriDatabase({
   schema: AppSchema,
-  database: { dbFilename: 'kladde.db', dbLocationAsync: appDataDir }
+  database: { dbFilename: 'fude.db', dbLocationAsync: appDataDir }
 });
 
 export let ftsAvailable = false;

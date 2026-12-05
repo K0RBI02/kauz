@@ -1,1 +1,1 @@
-fn main(){ kladde_lib::run() }
+fn main(){ fude_lib::run() }

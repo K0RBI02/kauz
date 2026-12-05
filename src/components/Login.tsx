@@ -22,7 +22,7 @@ export function Login() {
 
   return (
     <form onSubmit={(e) => (e.preventDefault(), signIn())}>
-      <h1>Kladde</h1>
+      <h1>Fude</h1>
       <p>
         <label>
           E-Mail<br />

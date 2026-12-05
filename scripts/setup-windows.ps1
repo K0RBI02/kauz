@@ -1,4 +1,4 @@
-# Kladde – Einrichtung auf Windows 10/11.
+# Fude – Einrichtung auf Windows 10/11.
 # Start (PowerShell im Projektordner):
 #   powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 $ErrorActionPreference = 'Stop'
