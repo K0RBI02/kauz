@@ -2,7 +2,9 @@
 
 Local-first Notiz-App für Windows, Linux und Android. Domain: getfude.app.
 
-**Stand: Phase 1, Schritt 1 – Datenmodell.** Seiten (Dokumente und Protokolle), Ordner, Papierkorb und Aufgaben liegen jetzt so in der Datenbank, wie der Bauplan es vorsieht. Die Oberfläche ist noch die schlichte Test-Oberfläche; das Design aus dem Prototyp kommt als Nächstes.
+**Stand: Phase 1, Schritt 2 – Startseite und Dokument im Design des Prototyps.** Seiten (Dokumente und Protokolle), Ordner, Papierkorb und Aufgaben liegen so in der Datenbank, wie der Bauplan es vorsieht. Das Protokoll hat noch keinen eigenen Editor (Beschlüsse, Checklisten, Diktat kommen als Nächstes).
+
+Die Sync-Details (früher Debug-Panel) öffnest du mit **Strg+Shift+D** oder über das Menü oben rechts.
 
 ## Stack
 
@@ -93,7 +95,7 @@ npm run tauri dev
 
 1. Auf Laptop und Handy mit demselben Account anmelden.
 2. Auf dem Laptop ein Dokument anlegen. Sie sollte nach wenigen Sekunden auf dem Handy auftauchen.
-3. Im Debug-Panel auf beiden Geräten **Offline gehen** drücken.
+3. In den Sync-Details (Strg+Shift+D) auf beiden Geräten **Offline gehen** drücken.
 4. Auf beiden Geräten dasselbe Dokument an verschiedenen Stellen bearbeiten.
 5. Auf beiden Geräten **Online gehen** drücken. Danach müssen beide Änderungen auf beiden Geräten zu sehen sein.
 6. Die Suche nach einem Wort aus der Änderung des anderen Geräts sollte das Dokument finden.

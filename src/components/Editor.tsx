@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
+import { BubbleMenu } from '@tiptap/react/menus';
+import { Placeholder } from '@tiptap/extensions';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import * as Y from 'yjs';
@@ -77,7 +79,7 @@ function usePageDoc({ pageId, workspaceId, userId }: Props) {
 
 export function Editor(props: Props) {
   const { ydoc, loaded } = usePageDoc(props);
-  if (!loaded) return <p>Lade Seite …</p>;
+  if (!loaded) return <div className="kbody" aria-busy="true" />;
   return <LoadedEditor key={props.pageId} ydoc={ydoc} readOnly={!!props.readOnly} />;
 }
 
@@ -86,22 +88,52 @@ function LoadedEditor({ ydoc, readOnly }: { ydoc: Y.Doc; readOnly: boolean }) {
     {
       editable: !readOnly,
       extensions: [
-        StarterKit.configure({ undoRedo: false }), // Undo übernimmt Yjs
-        Collaboration.configure({ document: ydoc })
-      ]
+        StarterKit.configure({ undoRedo: false, heading: { levels: [2, 3] } }), // Undo übernimmt Yjs
+        Collaboration.configure({ document: ydoc }),
+        Placeholder.configure({ placeholder: 'Hier schreiben …' })
+      ],
+      editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de' } }
     },
     [ydoc, readOnly]
   );
 
+  if (!editor) return null;
+  const B = ({ on, label, title, run }: { on: boolean; label: string; title: string; run: () => void }) => (
+    <button type="button" aria-pressed={on} title={title} onMouseDown={(e) => e.preventDefault()} onClick={run}>
+      {label}
+    </button>
+  );
   return (
-    <div>
-      {!readOnly && <div>
-        <button onClick={() => editor?.chain().focus().toggleBold().run()}>B</button>{' '}
-        <button onClick={() => editor?.chain().focus().toggleItalic().run()}>I</button>{' '}
-        <button onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</button>{' '}
-        <button onClick={() => editor?.chain().focus().toggleBulletList().run()}>• Liste</button>{' '}
-      </div>}
-      <EditorContent editor={editor} style={{ border: '1px solid gray', minHeight: 300, padding: 4 }} />
-    </div>
+    <>
+      {!readOnly && (
+        <BubbleMenu editor={editor} options={{ placement: 'top' }}>
+          <div className="fmt">
+            <B on={editor.isActive('bold')} label="B" title="Fett (Strg B)" run={() => editor.chain().focus().toggleBold().run()} />
+            <B on={editor.isActive('italic')} label="I" title="Kursiv (Strg I)" run={() => editor.chain().focus().toggleItalic().run()} />
+            <B
+              on={editor.isActive('heading', { level: 2 })}
+              label="Ü1"
+              title="Überschrift"
+              run={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            />
+            <B
+              on={editor.isActive('heading', { level: 3 })}
+              label="Ü2"
+              title="Zwischenüberschrift"
+              run={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+            />
+            <B on={editor.isActive('bulletList')} label="•" title="Liste" run={() => editor.chain().focus().toggleBulletList().run()} />
+            <B
+              on={editor.isActive('orderedList')}
+              label="1."
+              title="Nummerierte Liste"
+              run={() => editor.chain().focus().toggleOrderedList().run()}
+            />
+            <B on={editor.isActive('blockquote')} label="„“" title="Zitat" run={() => editor.chain().focus().toggleBlockquote().run()} />
+          </div>
+        </BubbleMenu>
+      )}
+      <EditorContent editor={editor} />
+    </>
   );
 }

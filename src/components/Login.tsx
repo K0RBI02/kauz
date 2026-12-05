@@ -20,31 +20,35 @@ export function Login() {
     else setMsg('');
   };
 
+  const busy = msg.endsWith('…');
   return (
-    <form onSubmit={(e) => (e.preventDefault(), signIn())}>
-      <h1>Fude</h1>
-      <p>
-        <label>
-          E-Mail<br />
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+    <div className="login">
+      <form onSubmit={(e) => (e.preventDefault(), signIn())}>
+        <span className="wordmark" style={{ fontSize: 40, marginBottom: 12 }}>
+          Fude
+        </span>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--mute)' }}>
+          E-Mail
+          <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         </label>
-      </p>
-      <p>
-        <label>
-          Passwort<br />
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--mute)' }}>
+          Passwort
           <input
+            className="field"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
           />
         </label>
-      </p>
-      <button type="submit">Anmelden</button>{' '}
-      <button type="button" onClick={signUp}>
-        Konto anlegen
-      </button>
-      <p>{msg}</p>
-    </form>
+        <button className="btn dark" type="submit" disabled={busy} style={{ height: 44, justifyContent: 'center', marginTop: 8 }}>
+          Anmelden
+        </button>
+        <button className="btn" type="button" disabled={busy} onClick={signUp} style={{ justifyContent: 'center' }}>
+          Konto anlegen
+        </button>
+        {msg && <p className={msg.startsWith('Fehler') ? 'err' : ''} style={{ margin: 0, fontSize: 13 }}>{msg}</p>}
+      </form>
+    </div>
   );
 }
