@@ -426,6 +426,14 @@ select a.session_id, m.workspace_id, a.user_id
 from public.approved_sessions a join public.workspace_members m on m.user_id = a.user_id
 on conflict do nothing;
 
+-- ── Interne Tabellen sperren ───────────────────────────────────────────────
+-- Nur die Funktionen oben (security definer) dürfen hier lesen und schreiben.
+-- RLS ohne Policy = für anon/authenticated kein Zugriff über die API.
+alter table public.approved_sessions enable row level security;
+alter table public.session_gate      enable row level security;
+alter table public.used_share_ids    enable row level security;
+revoke all on public.approved_sessions, public.session_gate, public.used_share_ids from anon, authenticated;
+
 -- ── PowerSync ──────────────────────────────────────────────────────────────
 
 grant select on public.profiles, public.session_gate, public.shares, public.comments, public.auth_reqs,
