@@ -2,6 +2,9 @@ import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { Placeholder } from '@tiptap/extensions';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
+import TextAlign from '@tiptap/extension-text-align';
+import Highlight from '@tiptap/extension-highlight';
 
 /** Erweiterungen des Dokument-Editors (ohne Collaboration, die hängt am jeweiligen Y.Doc). */
 export function docExtensions() {
@@ -9,7 +12,13 @@ export function docExtensions() {
     StarterKit.configure({ undoRedo: false, heading: { levels: [2, 3] } }), // Undo übernimmt Yjs
     TaskList,
     TaskItem.configure({ nested: true }),
-    Placeholder.configure({ placeholder: 'Hier schreiben …' })
+    Table.configure({ resizable: false, HTMLAttributes: { class: 'ktable' } }),
+    TableRow,
+    TableHeader,
+    TableCell,
+    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    Highlight,
+    Placeholder.configure({ placeholder: 'Schreiben …' })
   ];
 }
 

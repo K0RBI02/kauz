@@ -183,6 +183,14 @@ async function isTeam(tx: { get: <T>(sql: string, p?: unknown[]) => Promise<T> }
   return w.kind === 'team';
 }
 
+/** Erstelldatum ändern (nur Inhaber*in). Die Uhrzeit bleibt erhalten. */
+export async function setCreated(id: string, date: string, prev: string) {
+  const t = new Date(prev);
+  const [y, m, d] = date.split('-').map(Number);
+  t.setFullYear(y, m - 1, d);
+  await db.execute('UPDATE pages SET created_at = ? WHERE id = ?', [t.toISOString(), id]);
+}
+
 export async function setDeadline(id: string, deadline: string | null, done = false) {
   await db.execute('UPDATE pages SET deadline = ?, deadline_done = ? WHERE id = ?', [deadline, done ? 1 : 0, id]);
 }

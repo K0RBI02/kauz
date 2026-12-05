@@ -1,13 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, useDuration, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
-import { endMeeting, movePage, renamePage, restorePage, setDeadline, trashPage, type PageKind } from '../lib/pages';
+import { addComment, endMeeting, movePage, resolveComment, renamePage, restorePage, setDeadline, trashPage, type PageKind } from '../lib/pages';
 import { IcBack, IcClock, IcCloudOff, IcDone, IcFolder, IcMore, IcSync, IcTrash, KindIcon } from './icons';
 import { ago, due, go, href, Pop, toast, usePop, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SharePanel } from './SharePanel';
 import { Comments } from './Comments';
+import { SearchModal } from './SearchModal';
+import {
+  anchorOf,
+  AuthorsChip,
+  CommentLayer,
+  CreatedChip,
+  DeadlineChip,
+  Dock,
+  FolderCrumb,
+  ModeMenu,
+  Outline,
+  SaveState,
+  ShareMenu,
+  type Mode
+} from './DocChrome';
 import { IcComment, IcLink, IcPrint } from './icons';
 
 type Row = {
@@ -17,6 +33,7 @@ type Row = {
   my_role: string | null;
   kind: PageKind;
   title: string;
+  owner_id: string;
   folder_id: string | null;
   folder: string | null;
   from_page_id: string | null;
@@ -36,7 +53,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
             (SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS my_role,
-            p.kind, p.title, p.folder_id, f.name AS folder, p.from_page_id,
+            p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
             p.deadline, p.deadline_done, p.ended_at, p.trash_at, p.created_at, p.updated_at
      FROM pages p
@@ -62,6 +79,24 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<LineInfo[]>([]);
   const protoApi = useRef<ProtoApi | null>(null);
+  const [mode, setMode] = useState<Mode>('edit');
+  const [editor, setEditor] = useState<TEditor | null>(null);
+  const onReady = useCallback((e: TEditor | null) => setEditor(e), []);
+  const [searchOn, setSearchOn] = useState(false);
+  const [compose, setCompose] = useState<string | null>(null);
+
+  // Strg K: Suche über der Seite
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOn(true);
+      }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+  useEffect(() => setMode('edit'), [id]);
 
   useEffect(() => {
     // Seite kurz nicht gefunden = evtl. noch nicht gesynct; erst nach einer Weile „gibt es nicht“ zeigen.
@@ -114,6 +149,97 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       )}
     </>
   );
+
+  if (row.kind === 'doc') {
+    const canEdit = !readOnly;
+    const effMode: Mode = canEdit ? mode : mode === 'edit' ? 'comment' : mode;
+    const isOwner = row.owner_id === userId;
+    const startComment = () => {
+      if (!editor) return;
+      const { $from } = editor.state.selection;
+      const pos = $from.depth > 0 ? $from.before(1) : 0;
+      const el = editor.view.nodeDOM(pos) as HTMLElement | null;
+      const a = el && el.nodeType === 1 ? anchorOf(el) : '';
+      if (!a) {
+        toast('Klick erst in einen Absatz, dann auf „Kommentieren“.');
+        return;
+      }
+      setCompose(a);
+    };
+    return (
+      <>
+        <header className="khdr">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <a className="kb khome" href={back} aria-label="Zurück" title="Zurück (Alt ←)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+            </a>
+            <span className="kcrumb">
+              <FolderCrumb page={row} ctx={ctx} canEdit={canEdit} />
+              <span aria-hidden="true">/</span>
+              <span className="kcrumb-t">{row.title || 'Ohne Titel'}</span>
+            </span>
+            <SaveState />
+          </div>
+          {!row.trash_at && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <ModeMenu mode={effMode} setMode={setMode} canEdit={canEdit} />
+              <ShareMenu page={row} ctx={ctx} canEdit={canEdit} isOwner={row.my_role === 'owner'} />
+            </div>
+          )}
+        </header>
+        <div className="kpage">
+          <article
+            className={`kart${effMode === 'comment' ? ' kcm-mode' : ''}`}
+            onClick={(e) => {
+              if (effMode !== 'comment' || !editor) return;
+              const t = (e.target as HTMLElement).closest('.kbody > *');
+              if (t && t.parentElement === editor.view.dom) setCompose(anchorOf(t));
+            }}
+          >
+            {effMode !== 'read' && (
+              <CommentLayer
+                editor={editor}
+                pageId={row.id}
+                ctx={ctx}
+                compose={compose}
+                setCompose={setCompose}
+                onAdd={(body, a) => addComment(row.id, userId, ctx.name, body, a)}
+                onResolve={(cid) => resolveComment(cid, true)}
+              />
+            )}
+            <Outline
+              editor={editor}
+              source={row.from_page_id && row.from_kind === 'proto' ? { href: href.page('proto', row.from_page_id), title: row.from_title || 'Protokoll' } : null}
+            />
+            <div className="kcol">
+              {banners}
+              <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly || effMode !== 'edit'} kind={row.kind} />
+              <div className="kmeta">
+                <CreatedChip id={row.id} created={row.created_at} isOwner={isOwner && canEdit} />
+                <AuthorsChip pageId={row.id} ownerId={row.owner_id} ctx={ctx} />
+                <DeadlineChip id={row.id} deadline={row.deadline} done={!!row.deadline_done} canEdit={canEdit && effMode === 'edit'} />
+              </div>
+              <div className="kdocbody">
+                <Editor
+                  key={row.id}
+                  pageId={row.id}
+                  workspaceId={ws}
+                  userId={userId}
+                  userName={ctx.name}
+                  readOnly={readOnly || effMode !== 'edit'}
+                  onReady={onReady}
+                />
+              </div>
+            </div>
+          </article>
+        </div>
+        {!row.trash_at && <Dock editor={editor} mode={effMode} pageId={row.id} ctx={ctx} onComment={startComment} onSearch={() => setSearchOn(true)} />}
+        {searchOn && <SearchModal onClose={() => setSearchOn(false)} />}
+      </>
+    );
+  }
 
   return (
     <>
@@ -170,14 +296,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             </div>
           )}
         </div>
-      ) : (
-        <div className="pg">
-          {banners}
-          <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
-          <Meta row={row} readOnly={readOnly} />
-          <Editor key={row.id} pageId={row.id} workspaceId={ws} userId={userId} userName={ctx.name} readOnly={readOnly} />
-        </div>
-      )}
+      ) : null}
       {side === 'share' && (
         <SharePanel pageId={row.id} userId={userId} canEdit={!viewer} onClose={() => setSide('none')} />
       )}

@@ -1,0 +1,1152 @@
+// Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Editor } from '@tiptap/react';
+import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
+import { invite, setRole } from '../lib/team';
+import { getCfg, SHARE_BASE } from './cfg';
+import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
+import { initial, tone } from './people';
+import type { Ctx } from './platform';
+
+// ── kleine Bausteine ───────────────────────────────────────────────────────
+
+const svg = (sw = 1.8, size = 16) => ({
+  width: size,
+  height: size,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: sw,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true
+});
+
+/** Popover mit Ein- und Ausblenden wie im Prototyp (Klasse .kpop). */
+function KPop({
+  state,
+  children,
+  style,
+  role = 'dialog',
+  label
+}: {
+  state: ReturnType<typeof usePop>;
+  children: ReactNode;
+  style: CSSProperties;
+  role?: string;
+  label: string;
+}) {
+  useEffect(() => {
+    if (!state.open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && state.close();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [state.open, state.close]);
+  if (!state.open) return null;
+  return (
+    <>
+      <div className="scrim" onClick={state.close} aria-hidden="true" />
+      <div className="kpop" role={role} aria-label={label} data-closing={state.closing} style={style}>
+        {children}
+      </div>
+    </>
+  );
+}
+
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Monatskalender (Mo–So), wie im Prototyp für Erstelldatum und Frist. */
+function Calendar({ value, onPick, min }: { value: string | null; onPick: (d: string) => void; min?: string }) {
+  const start = value ? new Date(value + 'T00:00:00') : new Date();
+  const [m, setM] = useState(new Date(start.getFullYear(), start.getMonth(), 1));
+  const today = ymd(new Date());
+  const first = (m.getDay() + 6) % 7;
+  const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  const title = m.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const nav = (step: number) => setM(new Date(m.getFullYear(), m.getMonth() + step, 1));
+  return (
+    <div className="kcal">
+      <div className="kcal-head">
+        <button className="kb kcal-nav" onClick={() => nav(-1)} aria-label="Vorheriger Monat">
+          <svg {...svg(2, 14)}>
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+        </button>
+        <span>{title}</span>
+        <button className="kb kcal-nav" onClick={() => nav(1)} aria-label="Nächster Monat">
+          <svg {...svg(2, 14)}>
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+      <div className="kcal-grid">
+        {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => (
+          <span key={w} className="kcal-wd">
+            {w}
+          </span>
+        ))}
+        {cells.map((d, i) => {
+          if (!d) return <span key={i} />;
+          const v = ymd(new Date(m.getFullYear(), m.getMonth(), d));
+          const sel = v === value;
+          const off = !!min && v < min;
+          return (
+            <button
+              key={i}
+              className="kcd"
+              disabled={off}
+              aria-pressed={sel}
+              aria-label={new Date(v + 'T00:00:00').toLocaleDateString('de-DE', { dateStyle: 'full' })}
+              onClick={() => onPick(v)}
+              style={{
+                background: sel ? '#1F1E1D' : 'transparent',
+                color: sel ? '#FFFFFF' : off ? '#C9C5BF' : '#1F1E1D',
+                boxShadow: !sel && v === today ? 'inset 0 0 0 1px #C9C5BF' : 'none',
+                fontWeight: sel || v === today ? 600 : 400
+              }}
+            >
+              {d}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const IcX = () => (
+  <svg {...svg(2, 14)}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+
+// ── Kopfzeile ──────────────────────────────────────────────────────────────
+
+export function SaveState() {
+  const s = useSyncStatus();
+  return (
+    <span className="ksave" title={s.kind === 'off' ? 'Keine Verbindung' : s.kind === 'sync' ? 'Wird synchronisiert' : 'Alles gespeichert'}>
+      {s.kind === 'ok' && (
+        <svg {...svg()}>
+          <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.5 4.5 0 0 1-.5 9.5z" />
+          <path d="M9.5 13l2 2 3.5-3.5" />
+        </svg>
+      )}
+      {s.kind === 'sync' && (
+        <svg className="kspin" {...svg()}>
+          <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
+          <path d="M18 3v4h-4M6 21v-4h4" />
+        </svg>
+      )}
+      {s.kind === 'off' && (
+        <svg {...svg()}>
+          <path d="M7 18a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 2.1-3.3M11 5.1A6 6 0 0 1 18 8.5a4.5 4.5 0 0 1 1.9 8.4" />
+          <path d="M3 3l18 18" />
+        </svg>
+      )}
+      {s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : 'Offline'}
+    </span>
+  );
+}
+
+/** Ordner im Pfad: Klick öffnet „Verschieben“ und „In den Papierkorb“. */
+export function FolderCrumb({
+  page,
+  ctx,
+  canEdit
+}: {
+  page: { id: string; title: string; folder: string | null; folder_id: string | null };
+  ctx: Ctx;
+  canEdit: boolean;
+}) {
+  const pop = usePop();
+  const folders = useWatch<{ id: string; name: string; team: string | null }>(
+    `SELECT f.id, f.name, CASE WHEN w.kind = 'team' THEN w.name END AS team
+     FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
+     JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = ? AND m.role <> 'viewer'
+     ORDER BY team IS NOT NULL, team, f.pos, f.name`,
+    [ctx.userId]
+  );
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }}>
+      <button className="kl kcrumb-f" onClick={pop.toggle} aria-haspopup="menu" title="Ordner">
+        {page.folder ?? 'Start'}
+      </button>
+      <KPop state={pop} role="menu" label="Ordner" style={{ left: 0, top: 'calc(100% + 6px)', width: 260, padding: 6 }}>
+        {folders.map((f) => (
+          <button
+            key={f.id}
+            className="ki kmi"
+            role="menuitemradio"
+            aria-checked={page.folder_id === f.id}
+            disabled={!canEdit}
+            onClick={() => (pop.close(), movePage(page.id, f.id, ctx.workspaceId))}
+          >
+            <svg {...svg(1.7)}>
+              <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+            </svg>
+            <span style={{ flex: 1, minWidth: 0 }}>{f.name || 'Ohne Namen'}</span>
+            {f.team && <span style={{ fontSize: 12, color: '#8A867F' }}>{f.team}</span>}
+            {page.folder_id === f.id && (
+              <svg {...svg(2.2)}>
+                <path d="M5 12l5 5 9-10" />
+              </svg>
+            )}
+          </button>
+        ))}
+        <a className="ki kmi" href={page.folder_id ? href.folder(page.folder_id) : href.start()} onClick={pop.close}>
+          <svg {...svg(1.8)}>
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+          Zum Ordner
+        </a>
+        {canEdit && (
+          <>
+            <span className="kmi-sep" />
+            <button
+              className="ki kmi"
+              style={{ color: '#B3261E' }}
+              onClick={async () => {
+                pop.close();
+                await trashPage(page.id);
+                go(page.folder_id ? href.folder(page.folder_id) : href.start());
+                toast(`„${page.title || 'Ohne Titel'}“ liegt im Papierkorb.`, { label: 'Rückgängig', run: () => restorePage(page.id) });
+              }}
+            >
+              <svg {...svg(1.7)}>
+                <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
+              </svg>
+              In den Papierkorb
+            </button>
+          </>
+        )}
+      </KPop>
+    </span>
+  );
+}
+
+export type Mode = 'edit' | 'comment' | 'read';
+const MODES: Record<Mode, { label: string; hint: string; d: string[] }> = {
+  edit: { label: 'Bearbeiten', hint: 'Direkt ändern, alle sehen es sofort', d: ['M4 20h4L19 9l-4-4L4 16z'] },
+  comment: {
+    label: 'Kommentieren',
+    hint: 'Text bleibt gesperrt. Abschnitt anklicken und kommentieren',
+    d: ['M5 5h14v10H10l-5 4z', 'M9 10h6M12 7v6']
+  },
+  read: {
+    label: 'Lesen',
+    hint: 'Nichts kann versehentlich verändert werden',
+    d: ['M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z', 'M12 6.5v13']
+  }
+};
+const ModeIc = ({ m, size = 15 }: { m: Mode; size?: number }) => (
+  <svg {...svg(1.8, size)}>
+    {MODES[m].d.map((d) => (
+      <path key={d} d={d} />
+    ))}
+  </svg>
+);
+
+export function ModeMenu({ mode, setMode, canEdit }: { mode: Mode; setMode: (m: Mode) => void; canEdit: boolean }) {
+  const pop = usePop();
+  const opts: Mode[] = canEdit ? ['edit', 'comment', 'read'] : ['comment', 'read'];
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="kb khbtn" onClick={pop.toggle} aria-haspopup="menu" aria-expanded={pop.open}>
+        <ModeIc m={mode} />
+        {MODES[mode].label}
+        <svg {...svg(2.2, 11)}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      <KPop state={pop} role="menu" label="Modus" style={{ right: 0, top: 'calc(100% + 6px)', width: 300, padding: 6, gap: 4 }}>
+        {opts.map((o) => (
+          <button
+            key={o}
+            className="ki kmode"
+            role="menuitemradio"
+            aria-checked={o === mode}
+            style={{ background: o === mode ? '#EDEBE8' : 'transparent' }}
+            onClick={() => {
+              (document.activeElement as HTMLElement | null)?.blur?.();
+              setMode(o);
+              pop.close();
+            }}
+          >
+            <span className="kmode-ic">
+              <ModeIc m={o} />
+            </span>
+            <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{MODES[o].label}</span>
+              <span style={{ fontSize: 12, color: '#6B6863' }}>{MODES[o].hint}</span>
+            </span>
+            {o === mode && (
+              <svg {...svg(2.2)} stroke="#1F1E1D" style={{ marginLeft: 'auto', alignSelf: 'center', flex: 'none' }}>
+                <path d="M5 12l5 5 9-10" />
+              </svg>
+            )}
+          </button>
+        ))}
+      </KPop>
+    </div>
+  );
+}
+
+type Share = { id: string; exp: string | null; role: string | null; created_at: string };
+type Member = { id: string; user_id: string; name: string; email: string; role: string };
+
+/** Schwarzer „Teilen“-Knopf mit Status (privat / Team / öffentlich) und Popover Teilen | Export. */
+export function ShareMenu({
+  page,
+  ctx,
+  canEdit,
+  isOwner
+}: {
+  page: { id: string; workspace_id: string; ws_kind: string | null };
+  ctx: Ctx;
+  canEdit: boolean;
+  isOwner: boolean;
+}) {
+  const pop = usePop();
+  const [tab, setTab] = useState<'share' | 'export'>('share');
+  const [share] = useWatch<Share>('SELECT id, exp, role, created_at FROM shares WHERE page_id = ? ORDER BY created_at DESC LIMIT 1', [page.id]);
+  const members = useWatch<Member>(
+    'SELECT id, user_id, name, email, role FROM workspace_members WHERE workspace_id = ? ORDER BY role, name',
+    [page.workspace_id]
+  );
+  const [person, setPerson] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [renewed, setRenewed] = useState(false);
+  const [mode, setLinkMode] = useState<string>(() => String(getCfg().linkDays ?? '7'));
+  const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 ? 'team' : 'private';
+  const visHint = { private: 'Privat: nur du', team: 'Geteilt mit Personen oder Gruppen', public: 'Öffentlicher Link ist aktiv' }[vis];
+  const me = members.find((m) => m.user_id === ctx.userId);
+  const others = members.filter((m) => m.user_id !== ctx.userId);
+  const link = share ? SHARE_BASE + share.id : '';
+
+  useEffect(() => {
+    if (!share) return;
+    setLinkMode(share.exp === null ? 'never' : mode === 'never' ? '7' : mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [share?.id, share?.exp]);
+
+  const expOf = (k: string, date?: string) =>
+    k === 'never' ? expiryFor('never') : k === 'date' ? (date ? expiryFor({ date }) : expiryFor({ days: 7 })) : expiryFor({ days: Number(k) });
+  const pickMode = (k: string) => {
+    setLinkMode(k);
+    if (share && k !== 'date') updateShare(share.id, { exp: expOf(k) });
+  };
+
+  const add = async () => {
+    const e = person.trim();
+    if (!e) return;
+    if (page.ws_kind !== 'team') {
+      toast('Leg die Seite in einen Teamordner, dann kannst du Personen dazuholen.');
+      return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) {
+      toast('Bitte eine E-Mail-Adresse eingeben.');
+      return;
+    }
+    await invite(page.workspace_id, e, 'editor');
+    setPerson('');
+    toast(`${e} ist eingeladen und sieht die Seite nach der Anmeldung.`);
+  };
+
+  const exp = share?.exp ? Date.parse(share.exp) : null;
+  const expNote = !share
+    ? ''
+    : !exp
+      ? 'Gilt unbegrenzt.'
+      : exp < Date.now()
+        ? 'Abgelaufen. Erneuere den Link für einen neuen.'
+        : `Gilt bis einschließlich ${new Date(exp - 1).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}.`;
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="kd khbtn kshare" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open} title={visHint}>
+        <span style={{ display: 'flex' }} role="img" aria-label={`Status: ${visHint}`}>
+          {vis === 'private' && (
+            <svg {...svg(1.8)}>
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+          )}
+          {vis === 'team' && (
+            <svg {...svg(1.8)}>
+              <circle cx="9" cy="7" r="3.2" />
+              <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+              <circle cx="18" cy="8" r="2.7" />
+              <path d="M17 13.6A5.6 5.6 0 0 1 23.5 20" />
+            </svg>
+          )}
+          {vis === 'public' && (
+            <svg {...svg(1.8)}>
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+            </svg>
+          )}
+        </span>
+        Teilen
+      </button>
+      <KPop state={pop} label="Teilen und Export" style={{ right: 0, top: 'calc(100% + 8px)', width: 380, borderRadius: 14, overflow: 'hidden', padding: 0 }}>
+        <div role="tablist" aria-label="Teilen oder Export" className="ktabs">
+          <span className="kpill" aria-hidden="true" style={{ left: tab === 'share' ? 4 : '50%' }} />
+          {(['share', 'export'] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} style={{ color: tab === t ? '#1F1E1D' : '#6B6863' }}>
+              {t === 'share' ? 'Teilen' : 'Export'}
+            </button>
+          ))}
+        </div>
+        {tab === 'share' ? (
+          <div style={{ padding: '14px 16px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                className="kin"
+                value={person}
+                onChange={(e) => setPerson(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && add()}
+                disabled={!isOwner}
+                placeholder="Personen oder Gruppen hinzufügen …"
+                aria-label="Personen oder Gruppen hinzufügen"
+              />
+              <button className="kd ksmall" onClick={add} disabled={!isOwner}>
+                Hinzufügen
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div className="kperson">
+                <span className="kav30" style={{ background: tone(ctx.userId, ctx.userId).bg, color: tone(ctx.userId, ctx.userId).fg }}>
+                  {initial(ctx.name)}
+                </span>
+                <span className="kperson-n">
+                  <span>{ctx.name} (du)</span>
+                  <span>{me?.role === 'owner' ? 'Verwaltet diesen Bereich' : me?.role === 'viewer' ? 'Kann lesen und kommentieren' : 'Kann bearbeiten'}</span>
+                </span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{me?.role === 'owner' ? 'Inhaber' : ''}</span>
+              </div>
+              {others.map((m) => {
+                const t = tone(m.user_id, ctx.userId);
+                return (
+                  <div key={m.id} className="kperson" style={{ borderTop: '1px solid #F0EEEB' }}>
+                    <span className="kav30" style={{ background: t.bg, color: t.fg }}>
+                      {initial(m.name || m.email)}
+                    </span>
+                    <span className="kperson-n">
+                      <span>{m.name || m.email}</span>
+                      <span>{m.email}</span>
+                    </span>
+                    {m.role === 'owner' ? (
+                      <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>Inhaber</span>
+                    ) : (
+                      <select
+                        className="ksel"
+                        value={m.role === 'viewer' ? 'comment' : 'edit'}
+                        disabled={!isOwner}
+                        onChange={(e) => setRole(m.id, e.target.value === 'edit' ? 'editor' : 'viewer')}
+                        aria-label={`Rechte für ${m.name || m.email}`}
+                      >
+                        <option value="comment">kann kommentieren</option>
+                        <option value="edit">kann bearbeiten</option>
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {page.ws_kind !== 'team' && others.length === 0 && (
+              <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>Privat: nur du. In einem Teamordner sieht dein Team die Seite.</p>
+            )}
+          </div>
+        ) : (
+          <div style={{ padding: '10px 8px 14px', display: 'flex', flexDirection: 'column' }}>
+            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => window.print(), 150))}>
+              <svg {...svg(1.7, 18)}>
+                <path d="M6 3h8l4 4v14H6z" />
+                <path d="M14 3v4h4M12 11v6M9.5 14.5L12 17l2.5-2.5" />
+              </svg>
+              <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
+                Als PDF herunterladen<span style={{ fontSize: 12, color: '#6B6863' }}>Im Druckfenster „Als PDF speichern“ wählen</span>
+              </span>
+            </button>
+            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => window.print(), 150))}>
+              <svg {...svg(1.7, 18)}>
+                <path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+                <path d="M7 14h10v7H7z" />
+              </svg>
+              Drucken
+            </button>
+            <div className="kpub">
+              <label className="kpub-row">
+                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
+                  Öffentlicher Link<span style={{ fontSize: 12, color: '#6B6863' }}>Jeder mit dem Link kann das Dokument öffnen</span>
+                </span>
+                <button
+                  className="k-sw"
+                  type="button"
+                  role="switch"
+                  aria-checked={!!share}
+                  aria-label="Öffentlicher Link"
+                  disabled={!canEdit}
+                  onClick={async () => {
+                    if (share) {
+                      await deleteShare(share.id);
+                      toast('Link abgeschaltet. Die alte Adresse funktioniert nicht mehr.');
+                    } else {
+                      await createShare(page.id, ctx.userId, expOf(mode === 'date' ? '7' : mode));
+                    }
+                    setRenewed(false);
+                  }}
+                />
+              </label>
+              {share && (
+                <>
+                  <div className="klinkbox">
+                    <span className="klink" title="Öffentlicher Link zu diesem Dokument">
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <span style={{ color: '#8A867F' }}>{SHARE_BASE.replace(/^https?:\/\//, '')}</span>
+                        {share.id}
+                      </span>
+                    </span>
+                    <button
+                      className="kb kicon36"
+                      disabled={!canEdit}
+                      title="Neuen Link erzeugen, der alte funktioniert dann nicht mehr"
+                      aria-label="Link erneuern"
+                      onClick={async () => {
+                        await renewShare(share.id, ctx.userId);
+                        setRenewed(true);
+                        setCopied(false);
+                      }}
+                    >
+                      <svg {...svg(1.8)}>
+                        <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
+                        <path d="M18 3v4h-4M6 21v-4h4" />
+                      </svg>
+                    </button>
+                    <button
+                      className="kd ksmall"
+                      style={{ minHeight: 36 }}
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(link);
+                        setCopied(true);
+                      }}
+                    >
+                      {copied ? 'Kopiert' : 'Kopieren'}
+                    </button>
+                  </div>
+                  <label className="kpub-line">
+                    Wer den Link hat, kann
+                    <select
+                      className="ksel bordered"
+                      value={share.role ?? 'read'}
+                      disabled={!canEdit}
+                      onChange={(e) => updateShare(share.id, { role: e.target.value })}
+                      aria-label="Rechte für den Link"
+                    >
+                      <option value="read">nur lesen, ohne Konto</option>
+                      <option value="comment">kommentieren, mit Konto</option>
+                      <option value="edit">bearbeiten, mit Konto</option>
+                    </select>
+                  </label>
+                  <div className="kpub-line">
+                    Gültig
+                    <div role="radiogroup" aria-label="Wie lange der Link gilt" className="kseg">
+                      {[
+                        ['7', '7 Tage'],
+                        ['30', '30 Tage'],
+                        ['date', 'Datum'],
+                        ['never', 'Unbegrenzt']
+                      ].map(([k, l]) => (
+                        <button key={k} role="radio" aria-checked={mode === k} disabled={!canEdit} onClick={() => pickMode(k)}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {mode === 'date' && (
+                    <label className="kpub-line">
+                      Bis einschließlich
+                      <input
+                        type="date"
+                        className="kin"
+                        style={{ flex: 'none', width: 'auto' }}
+                        min={ymd(new Date())}
+                        disabled={!canEdit}
+                        onChange={(e) => e.target.value && updateShare(share.id, { exp: expOf('date', e.target.value) })}
+                        aria-label="Link gilt bis"
+                      />
+                    </label>
+                  )}
+                  <p style={{ margin: 0, fontSize: 12, color: exp && exp < Date.now() ? '#B3261E' : '#55524E', fontWeight: exp && exp < Date.now() ? 600 : 400 }}>
+                    {expNote}
+                  </p>
+                  <p style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: '#6B6863' }}>
+                    Ausschalten oder Erneuern macht den bisherigen Link ungültig. {renewed ? 'Neuer Link ist aktiv.' : ''}
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </KPop>
+    </div>
+  );
+}
+
+// ── Titelzeile: Erstellt, Beteiligte, Frist ────────────────────────────────
+
+export function CreatedChip({ id, created, isOwner }: { id: string; created: string; isOwner: boolean }) {
+  const pop = usePop();
+  const d = new Date(created);
+  const label = d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }}>
+      <button
+        className="kb kchip"
+        onClick={pop.toggle}
+        disabled={!isOwner}
+        title={isOwner ? 'Erstelldatum ändern' : `Erstellt am ${label}`}
+        aria-haspopup="dialog"
+        aria-expanded={pop.open}
+      >
+        <span style={{ color: '#8A867F' }}>Erstellt</span> {label}
+      </button>
+      <KPop state={pop} label="Erstelldatum ändern" style={{ left: 0, top: 'calc(100% + 6px)', width: 284, padding: 12, gap: 10, zIndex: 30 }}>
+        <span className="kpop-t">Erstelldatum · nur Inhaber*in</span>
+        <button className="kb kpop-x" onClick={pop.close} aria-label="Schließen" title="Schließen">
+          <IcX />
+        </button>
+        <Calendar
+          value={ymd(d)}
+          onPick={(v) => {
+            setCreated(id, v, created);
+            pop.close();
+          }}
+        />
+      </KPop>
+    </span>
+  );
+}
+
+export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId: string; ctx: Ctx }) {
+  const rows = useWatch<{ user_id: string; name: string | null }>(
+    `SELECT a.user_id, coalesce(nullif(m.name, ''), m.email) AS name FROM
+       (SELECT ? AS user_id, 0 AS o UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL) a
+     LEFT JOIN workspace_members m ON m.user_id = a.user_id
+       AND m.workspace_id = (SELECT workspace_id FROM pages WHERE id = ?)
+     GROUP BY a.user_id ORDER BY min(a.o)`,
+    [ownerId, pageId, pageId]
+  );
+  const list = rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.name || 'Jemand' }));
+  if (!list.length) return null;
+  const top = list.slice(0, 3);
+  const more = list.length - 3;
+  const names = top.map((x) => x.name).join(', ') + (more > 0 ? ` + ${more} ${more === 1 ? 'Person' : 'Personen'}` : '');
+  return (
+    <span className="kauth" tabIndex={0} aria-label={`Beteiligt: ${list.map((x) => x.name).join(', ')}`}>
+      <span style={{ display: 'flex' }}>
+        {top.map((x, i) => {
+          const t = tone(x.id, ctx.userId);
+          return (
+            <span key={x.id} title={x.name} className="kav20" style={{ marginLeft: i ? -6 : 0, background: t.bg, color: t.fg }}>
+              {initial(x.name)}
+            </span>
+          );
+        })}
+        {more > 0 && (
+          <span className="kav20" style={{ marginLeft: -6, padding: '0 5px', minWidth: 20, background: '#E4E1DD', color: '#3F3C39' }}>
+            +{more}
+          </span>
+        )}
+      </span>
+      <span className="knames">{names}</span>
+    </span>
+  );
+}
+
+export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; deadline: string | null; done: boolean; canEdit: boolean }) {
+  const pop = usePop();
+  let chip: { label: string; rest: string; bg: string; ink: string; clock: boolean } | null = null;
+  if (deadline) {
+    const d = new Date(deadline + 'T00:00:00');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((d.getTime() - today.getTime()) / 864e5);
+    const lab = 'Frist ' + d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+    if (done) chip = { label: lab, rest: 'erledigt', bg: '#F4F3F1', ink: '#8A867F', clock: false };
+    else if (days < 0) {
+      const n = -days;
+      chip = {
+        label: n <= 5 ? `Überfällig seit ${n} ${n === 1 ? 'Tag' : 'Tagen'}` : `Überfällig seit ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })}`,
+        rest: '',
+        bg: '#F7D5D0',
+        ink: '#8E2B1E',
+        clock: true
+      };
+    } else if (days <= 1) chip = { label: lab, rest: days === 1 ? 'morgen' : 'heute', bg: '#FBE4E1', ink: '#55524E', clock: true };
+    else chip = { label: lab, rest: `noch ${days} Tage`, bg: '#F4F3F1', ink: '#55524E', clock: true };
+  }
+  if (!chip && !canEdit) return null;
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }}>
+      {chip ? (
+        <button
+          className="kb kchip"
+          onClick={pop.toggle}
+          disabled={!canEdit}
+          aria-haspopup="dialog"
+          aria-expanded={pop.open}
+          style={{ background: chip.bg, color: chip.ink, cursor: canEdit ? 'pointer' : 'default' }}
+        >
+          {chip.clock ? (
+            <svg {...svg(1.8, 14)}>
+              <circle cx="12" cy="13" r="8" />
+              <path d="M12 9v4l2.5 1.5M9 2h6" />
+            </svg>
+          ) : (
+            <svg {...svg(2.2, 14)}>
+              <path d="M5 12l5 5 9-10" />
+            </svg>
+          )}
+          <span style={{ textDecoration: done ? 'line-through' : undefined }}>{chip.label}</span>
+          {chip.rest && <span style={{ opacity: 0.75 }}>· {chip.rest}</span>}
+        </button>
+      ) : (
+        <button className="kb kchip-add" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open} aria-label="Frist hinzufügen">
+          <svg {...svg(2, 12)}>
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Frist
+        </button>
+      )}
+      <KPop state={pop} label="Frist festlegen" style={{ left: 0, top: 'calc(100% + 6px)', width: 284, padding: 12, gap: 10, zIndex: 30 }}>
+        <span className="kpop-t">Frist für dieses Dokument</span>
+        <button className="kb kpop-x" onClick={pop.close} aria-label="Schließen" title="Schließen">
+          <IcX />
+        </button>
+        <Calendar value={deadline} onPick={(v) => setDeadline(id, v, false)} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+          <button className="kb ktext" onClick={() => (setDeadline(id, null, false), pop.close())}>
+            Keine Frist
+          </button>
+          <button
+            className="kd ksmall"
+            disabled={!deadline}
+            onClick={() => (setDeadline(id, deadline, !done), pop.close())}
+          >
+            {done ? 'Wieder offen' : 'Erledigt'}
+          </button>
+        </div>
+      </KPop>
+    </span>
+  );
+}
+
+// ── Inhaltsverzeichnis rechts ──────────────────────────────────────────────
+
+type Head = { id: number; text: string; el: HTMLElement };
+
+export function Outline({ editor, source }: { editor: Editor | null; source?: { href: string; title: string } | null }) {
+  const [heads, setHeads] = useState<Head[]>([]);
+  const [act, setAct] = useState(0);
+  useEffect(() => {
+    if (!editor) return;
+    const read = () => {
+      const els = Array.from(editor.view.dom.querySelectorAll(':scope > h2')) as HTMLElement[];
+      setHeads(els.map((el, i) => ({ id: i, text: el.textContent?.trim() || 'Ohne Titel', el })).filter((h) => h.text));
+    };
+    read();
+    editor.on('update', read);
+    return () => {
+      editor.off('update', read);
+    };
+  }, [editor]);
+  useEffect(() => {
+    const on = () => {
+      const y = 140;
+      let cur = 0;
+      heads.forEach((h, i) => {
+        if (h.el.getBoundingClientRect().top - y <= 0) cur = i;
+      });
+      setAct(cur);
+    };
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [heads]);
+  if (heads.length < 2 && !source) return null;
+  const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return (
+    <div className="kol-wrap">
+      <nav className="knp kol-nav" aria-label="Abschnitte">
+        {heads.length >= 2 &&
+          heads.map((h, i) => {
+            const on = i === act;
+            return (
+              <a
+                key={h.id}
+                className="kl kol"
+                href="#"
+                aria-current={on}
+                title={h.text}
+                style={{ color: on ? '#1F1E1D' : '#8A867F' }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  const hd = document.querySelector('.khdr');
+                  const off = (hd ? hd.getBoundingClientRect().height : 64) + 24;
+                  window.scrollTo({ top: Math.max(0, h.el.getBoundingClientRect().top + window.scrollY - off), behavior: calm() ? 'auto' : 'smooth' });
+                  setAct(i);
+                }}
+              >
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.text}</span>
+                <span className="kolbar" style={{ width: on ? 18 : 10, background: on ? '#1F1E1D' : '#C9C5BF' }} />
+              </a>
+            );
+          })}
+        {source && (
+          <>
+            {heads.length >= 2 && <span aria-hidden="true" style={{ width: 24, height: 1, background: '#E8E6E3', margin: '2px 0' }} />}
+            <a className="kl kol" href={source.href} title={`Ausgearbeitet aus: ${source.title}`} style={{ gap: 6, color: '#6B6863' }}>
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Protokoll</span>
+              <svg {...svg(1.8, 13)} style={{ flex: 'none' }}>
+                <path d="M5 4h14v11l-5 5H5z" />
+                <path d="M14 20v-5h5M9 9h6M9 13h3" />
+              </svg>
+            </a>
+          </>
+        )}
+      </nav>
+    </div>
+  );
+}
+
+// ── Kommentare am Rand ─────────────────────────────────────────────────────
+
+type Cm = { id: string; anchor: string | null; body: string; author_id: string; author_name: string; created_at: string; resolved_at: string | null };
+
+/** Anker eines Absatzes: sein Textanfang. Robust genug, solange niemand den Anfang umschreibt. */
+export const anchorOf = (el: Element) => (el.textContent ?? '').trim().slice(0, 60);
+
+function blockFor(editor: Editor, anchor: string): HTMLElement | null {
+  const kids = Array.from(editor.view.dom.children) as HTMLElement[];
+  return kids.find((k) => anchor && anchorOf(k) === anchor) ?? kids.find((k) => anchor && anchorOf(k).startsWith(anchor.slice(0, 24))) ?? null;
+}
+
+export function CommentLayer({
+  editor,
+  pageId,
+  ctx,
+  compose,
+  setCompose,
+  onAdd,
+  onResolve
+}: {
+  editor: Editor | null;
+  pageId: string;
+  ctx: Ctx;
+  compose: string | null;
+  setCompose: (a: string | null) => void;
+  onAdd: (body: string, anchor: string) => void;
+  onResolve: (id: string) => void;
+}) {
+  const rows = useWatch<Cm>(
+    'SELECT id, anchor, body, author_id, author_name, created_at, resolved_at FROM comments WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at',
+    [pageId]
+  );
+  const [, bump] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editor) return;
+    const r = () => bump((x) => x + 1);
+    editor.on('update', r);
+    window.addEventListener('resize', r);
+    const t = setInterval(r, 1500);
+    return () => {
+      editor.off('update', r);
+      window.removeEventListener('resize', r);
+      clearInterval(t);
+    };
+  }, [editor]);
+  useEffect(() => setDraft(''), [compose]);
+
+  const groups = useMemo(() => {
+    const g = new Map<string, Cm[]>();
+    rows.filter((r) => r.anchor).forEach((r) => g.set(r.anchor!, [...(g.get(r.anchor!) ?? []), r]));
+    if (compose && !g.has(compose)) g.set(compose, []);
+    return g;
+  }, [rows, compose]);
+
+  if (!editor) return null;
+  const base = host.current?.getBoundingClientRect().top ?? 0;
+  const items = Array.from(groups.entries())
+    .map(([a, list]) => {
+      const el = blockFor(editor, a);
+      return el ? { a, list, top: el.getBoundingClientRect().top - base } : null;
+    })
+    .filter(Boolean) as { a: string; list: Cm[]; top: number }[];
+
+  return (
+    <div ref={host} className="kcmlayer knp">
+      {items.map(({ a, list, top }) => {
+        const first = list[0];
+        const showCard = open === a || compose === a;
+        const t = first ? tone(first.author_id, ctx.userId) : tone(ctx.userId, ctx.userId);
+        const others = Array.from(new Set(list.slice(1).map((c) => c.author_id))).filter((x) => x !== first?.author_id);
+        const me = list.some((c) => /@(alle|all)\b/i.test(c.body ?? '') || (!!ctx.name && (c.body ?? '').includes('@' + ctx.name.split(/\s/)[0])));
+        return (
+          <div key={a} style={{ position: 'absolute', right: 22, top, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+            <button
+              className="kbub"
+              onClick={() => (first ? setOpen(open === a ? null : a) : setCompose(null))}
+              aria-label={first ? `Kommentar von ${first.author_name}` : 'Neuer Kommentar'}
+              aria-expanded={showCard}
+              style={{ background: t.bg, color: t.fg }}
+            >
+              {first ? initial(first.author_name || '?') : initial(ctx.name)}
+              {me && <span className="kbub-at">@</span>}
+            </button>
+            {others.map((o, i) => {
+              const c = list.find((x) => x.author_id === o)!;
+              const ot = tone(o, ctx.userId);
+              return (
+                <span key={o} title={c.author_name} className="kav24" style={{ zIndex: 2 - i, background: ot.bg, color: ot.fg }}>
+                  {initial(c.author_name || '?')}
+                </span>
+              );
+            })}
+            {showCard && (
+              <div className="kpop kcmcard" onClick={(e) => e.stopPropagation()}>
+                {list.map((c, i) => {
+                  const ct = tone(c.author_id, ctx.userId);
+                  return (
+                    <div key={c.id} style={i ? { paddingTop: 10, borderTop: '1px solid #F0EEEB' } : undefined}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                        <span className="kav22" style={{ background: ct.bg, color: ct.fg }}>
+                          {initial(c.author_name || '?')}
+                        </span>
+                        <strong style={{ color: '#1F1E1D', fontWeight: 600 }}>{c.author_name || 'Jemand'}</strong>
+                        <span style={{ color: '#6B6863' }}>· {when(c.created_at)}</span>
+                      </div>
+                      <p style={{ margin: '6px 0 0', fontSize: 14, whiteSpace: 'pre-wrap' }}>{c.body}</p>
+                    </div>
+                  );
+                })}
+                <textarea
+                  className="kin"
+                  autoFocus={compose === a}
+                  rows={2}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={first ? 'Antworten …' : 'Kommentar zu diesem Absatz'}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim()) {
+                      onAdd(draft.trim(), a);
+                      setDraft('');
+                      setCompose(null);
+                    }
+                    if (e.key === 'Escape') (setCompose(null), setOpen(null));
+                  }}
+                  style={{ resize: 'none' }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  {first ? (
+                    <button
+                      className="kb ktext"
+                      onClick={() => {
+                        list.forEach((c) => onResolve(c.id));
+                        setOpen(null);
+                      }}
+                    >
+                      Erledigt
+                    </button>
+                  ) : (
+                    <button className="kb ktext" onClick={() => setCompose(null)}>
+                      Abbrechen
+                    </button>
+                  )}
+                  <button
+                    className="kd ksmall"
+                    disabled={!draft.trim()}
+                    onClick={() => {
+                      onAdd(draft.trim(), a);
+                      setDraft('');
+                      setCompose(null);
+                    }}
+                  >
+                    {first ? 'Antworten' : 'Kommentieren'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function when(iso: string) {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return 'gerade eben';
+  if (s < 3600) return `vor ${Math.floor(s / 60)} Min.`;
+  if (s < 86400) return `vor ${Math.floor(s / 3600)} Std.`;
+  return new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+}
+
+// ── Schwebende Leiste unten ────────────────────────────────────────────────
+
+export function Dock({
+  editor,
+  mode,
+  pageId,
+  ctx,
+  onComment,
+  onSearch
+}: {
+  editor: Editor | null;
+  mode: Mode;
+  pageId: string;
+  ctx: Ctx;
+  onComment: () => void;
+  onSearch: () => void;
+}) {
+  const list = usePop();
+  const [tab, setTab] = useState<'all' | 'me'>('all');
+  const rows = useWatch<Cm>(
+    'SELECT id, anchor, body, author_id, author_name, created_at, resolved_at FROM comments WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at DESC',
+    [pageId]
+  );
+  const first = (ctx.name || '').split(/\s/)[0];
+  const forMe = rows.filter((r) => r.author_id !== ctx.userId && (/@(alle|all)\b/i.test(r.body ?? '') || (!!first && (r.body ?? '').includes('@' + first))));
+  const shown = tab === 'me' ? forMe : rows;
+  const canEdit = mode === 'edit';
+  const B = ({ label, d, run, extra }: { label: string; d: ReactNode; run: () => void; extra?: string }) => (
+    <button className="kb kdock-b" aria-label={label} title={extra ?? label} onMouseDown={(e) => e.preventDefault()} onClick={run}>
+      {d}
+    </button>
+  );
+  if (mode === 'read')
+    return (
+      <div className="knp kdock">
+        <button className="kb kdock-s" onClick={onSearch} aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+          <svg {...svg(1.8)}>
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+          Suche<span className="kdock-k">Strg K</span>
+        </button>
+      </div>
+    );
+  return (
+    <div className="knp kdock">
+      {canEdit && editor && (
+        <>
+          <B
+            label="Tabelle einfügen"
+            run={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+            d={
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+                <path d="M3.5 10h17M3.5 15h17M10 4.5v15" />
+              </svg>
+            }
+          />
+          <B
+            label="Checkliste einfügen"
+            run={() => editor.chain().focus().toggleTaskList().run()}
+            d={
+              <svg {...svg(1.7, 18)}>
+                <path d="M4 7l2 2 3-4M13 7h7M4 16l2 2 3-4M13 16h7" />
+              </svg>
+            }
+          />
+        </>
+      )}
+      <B
+        label="Kommentieren"
+        run={onComment}
+        d={
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 5h14v10H10l-5 4z" />
+          </svg>
+        }
+      />
+      {rows.length > 0 && (
+        <span style={{ position: 'relative', display: 'inline-flex' }}>
+          <button
+            className="kb kdock-s"
+            onClick={list.toggle}
+            aria-haspopup="dialog"
+            aria-expanded={list.open}
+            aria-label="Kommentar-Übersicht"
+            title="Kommentar-Übersicht"
+            style={{ background: list.open ? '#F4F3F1' : 'transparent' }}
+          >
+            <svg {...svg(1.7, 18)}>
+              <path d="M5 5h14v10H10l-5 4z" />
+              <path d="M9 9h6M9 12h4" />
+            </svg>
+            {forMe.length > 0 ? <span className="kdock-at">@{forMe.length}</span> : <span style={{ fontSize: 13 }}>{rows.length}</span>}
+          </button>
+          <KPop
+            state={list}
+            label="Kommentar-Übersicht"
+            style={{ left: '50%', bottom: 'calc(100% + 14px)', top: 'auto', transform: 'translateX(-50%)', width: 360, maxHeight: '52vh', overflowY: 'auto', padding: 8, gap: 4 }}
+          >
+            <div role="tablist" aria-label="Kommentare filtern" className="ktabs" style={{ margin: 0 }}>
+              <span className="kpill" aria-hidden="true" style={{ left: tab === 'all' ? 4 : '50%' }} />
+              <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')} style={{ color: tab === 'all' ? '#1F1E1D' : '#6B6863' }}>
+                Alle
+              </button>
+              <button role="tab" aria-selected={tab === 'me'} onClick={() => setTab('me')} style={{ color: tab === 'me' ? '#1F1E1D' : '#6B6863' }}>
+                @ dich
+              </button>
+            </div>
+            {!shown.length && <p style={{ margin: '8px 6px', fontSize: 13, color: '#6B6863' }}>{tab === 'me' ? 'Niemand hat dich erwähnt.' : 'Keine offenen Kommentare.'}</p>}
+            {shown.map((c) => {
+              const t = tone(c.author_id, ctx.userId);
+              const isMe = forMe.includes(c);
+              return (
+                <button
+                  key={c.id}
+                  className="ki kcmrow"
+                  onClick={() => {
+                    list.close();
+                    if (!editor || !c.anchor) return;
+                    const el = blockFor(editor, c.anchor);
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                >
+                  <span className="kav26" style={{ background: t.bg, color: t.fg }}>
+                    {initial(c.author_name || '?')}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                      <strong style={{ fontWeight: 600, color: '#1F1E1D' }}>{c.author_name || 'Jemand'}</strong>
+                      <span style={{ color: '#8A867F' }}>· {when(c.created_at)}</span>
+                      {isMe && <span className="kat-me">@ dich</span>}
+                    </span>
+                    <span className="kclamp">{c.body}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </KPop>
+        </span>
+      )}
+      <span style={{ width: 1, height: 22, background: '#E8E6E3', margin: '0 6px' }} />
+      <button className="kb kdock-s" onClick={onSearch} aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+        <svg {...svg(1.8)}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+        Suche<span className="kdock-k">Strg K</span>
+      </button>
+    </div>
+  );
+}
