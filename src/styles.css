@@ -3237,3 +3237,188 @@ nav.areas {
   color: #1f4f99;
   background: #eaf1fa;
 }
+
+/* Diagramm im Dokument */
+.kchart {
+  position: relative;
+  margin: 18px 0 10px;
+  padding: 4px 0 0;
+  font-size: 14px;
+  user-select: none;
+}
+.kchart-empty {
+  padding: 14px 16px;
+  border: 1px dashed #d8d4ce;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #6b6863;
+}
+.kchart.sel {
+  outline: 2px solid #c9ddf2;
+  outline-offset: 8px;
+  border-radius: 6px;
+}
+.kchart-tools {
+  position: absolute;
+  top: -6px;
+  right: -44px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.kchart:hover .kchart-tools,
+.kchart.sel .kchart-tools {
+  opacity: 1;
+}
+.kchart-cfg {
+  top: 28px;
+  right: -44px;
+  width: 300px;
+  padding: 14px;
+  gap: 10px;
+  z-index: 31;
+}
+.kchart-col {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.kchart-rows {
+  display: flex;
+  flex-direction: column;
+}
+.kchart-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  column-gap: 18px;
+  align-items: center;
+  min-height: 56px;
+}
+.kchart-lab {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 0;
+}
+.kchart-lab b {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f1e1d;
+  overflow-wrap: anywhere;
+}
+.kchart-lab span {
+  font-size: 12px;
+  color: #6b6863;
+}
+.kchart-bar {
+  position: relative;
+  height: 26px;
+  background: #f4f3f1;
+}
+.kchart-grid {
+  position: absolute;
+  top: -15px;
+  bottom: -15px;
+  width: 1px;
+  background: #e8e6e3;
+  z-index: 0;
+}
+.kchart-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  transition: width 0.3s ease, left 0.3s ease;
+}
+.kchart-val {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  line-height: 26px;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kchart-val b {
+  font-weight: 600;
+}
+.kchart-axis {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  column-gap: 18px;
+  margin-top: 6px;
+}
+.kchart-ticks {
+  position: relative;
+  height: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #8a867f;
+}
+.kchart-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.kchart-ticks span:first-child {
+  transform: none;
+}
+.kchart-ticks span:last-child {
+  transform: translateX(-100%);
+}
+.kchart-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 12px;
+  color: #6b6863;
+}
+.kchart-legend {
+  display: flex;
+  gap: 16px;
+  color: #1f1e1d;
+}
+.kchart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kchart-legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.ktname {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+  font-size: 12px;
+  color: #6b6863;
+}
+.kname {
+  width: 130px;
+  border: 1px solid #e8e6e3;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: #1f1e1d;
+  outline: none;
+}
+.kname:focus {
+  border-color: #2e62b8;
+  box-shadow: 0 0 0 3px rgba(46, 98, 184, 0.15);
+}
+@media print {
+  .kchart-tools {
+    display: none !important;
+  }
+}

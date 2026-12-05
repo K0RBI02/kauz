@@ -5,6 +5,17 @@ import { Placeholder } from '@tiptap/extensions';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import Highlight from '@tiptap/extension-highlight';
+import { Chart } from './chart';
+
+/** Tabelle mit Namen (Quelle für Diagramme). */
+const NamedTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      name: { default: '', parseHTML: (el) => el.getAttribute('data-name') ?? '', renderHTML: (a) => (a.name ? { 'data-name': a.name } : {}) }
+    };
+  }
+});
 
 /** Erweiterungen des Dokument-Editors (ohne Collaboration, die hängt am jeweiligen Y.Doc). */
 export function docExtensions() {
@@ -12,12 +23,13 @@ export function docExtensions() {
     StarterKit.configure({ undoRedo: false, heading: { levels: [2, 3] } }), // Undo übernimmt Yjs
     TaskList,
     TaskItem.configure({ nested: true }),
-    Table.configure({ resizable: false, HTMLAttributes: { class: 'ktable' } }),
+    NamedTable.configure({ resizable: false, HTMLAttributes: { class: 'ktable' } }),
     TableRow,
     TableHeader,
     TableCell,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Highlight,
+    Chart,
     Placeholder.configure({ placeholder: 'Schreiben …' })
   ];
 }

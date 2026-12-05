@@ -1082,6 +1082,17 @@ export function Dock({
             }
           />
           <B
+            label="Diagramm einfügen"
+            run={() => {
+              if (!editor.chain().focus().insertChart().run()) toast('Leg zuerst eine Tabelle an. Das Diagramm holt sich die Werte von dort.');
+            }}
+            d={
+              <svg {...svg(1.7, 18)}>
+                <path d="M5 20V11M12 20V5M19 20v-6" />
+              </svg>
+            }
+          />
+          <B
             label="Checkliste einfügen"
             run={() => editor.chain().focus().toggleTaskList().run()}
             d={

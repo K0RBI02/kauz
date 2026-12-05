@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { caretOf } from '../editor/live';
 import { docExtensions } from '../editor/docSchema';
 import { usePageDoc, type Props } from '../editor/usePageDoc';
+import { currentTableName, setTableName, tablesOf } from '../editor/chart';
 
 type EProps = Props & { onReady?: (e: TEditor | null) => void };
 
@@ -84,7 +85,7 @@ function FmtBar({ editor }: { editor: TEditor }) {
   const L = { p: 'Text', h2: 'Titel', h3: 'Überschrift' } as const;
   const on = (x: boolean) => ({ background: x ? 'rgba(255,255,255,0.18)' : 'transparent' });
   return (
-    <BubbleMenu editor={editor} options={{ placement: 'top', offset: 10 }} shouldShow={({ editor: e, from, to }) => from !== to && e.isEditable}>
+    <BubbleMenu editor={editor} options={{ placement: 'top', offset: 10 }} shouldShow={({ editor: e, from, to, state }) => from !== to && e.isEditable && !('node' in state.selection)}>
       <div className="kfmt" role="toolbar" aria-label="Formatierung" onMouseLeave={() => setMenu(false)}>
         {!s.inTable && (
           <>
@@ -187,6 +188,7 @@ function TableBar({ editor }: { editor: TEditor }) {
       }}
     >
       <div className="ktblbar">
+        <TableName editor={editor} />
         <button className="kb" onMouseDown={(e) => (e.preventDefault(), editor.chain().focus().addRowAfter().run())}>
           + Zeile
         </button>
@@ -205,5 +207,48 @@ function TableBar({ editor }: { editor: TEditor }) {
         </button>
       </div>
     </BubbleMenu>
+  );
+}
+
+function TableName({ editor }: { editor: TEditor }) {
+  const cur = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      const n = currentTableName(e);
+      if (n) return n;
+      // Ohne Namen: so, wie Diagramme sie nennen („Tabelle 2“)
+      const { $from } = e.state.selection;
+      let idx = 0;
+      let found = 0;
+      e.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'table') return true;
+        idx++;
+        if (pos < $from.pos && pos + node.nodeSize > $from.pos) found = idx;
+        return false;
+      });
+      return found ? `Tabelle ${found}` : '';
+    }
+  });
+  const [draft, setDraft] = useState<string | null>(null);
+  void tablesOf;
+  return (
+    <label className="ktname">
+      Tabellenname
+      <input
+        className="kname"
+        value={draft ?? cur}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== null && draft.trim() && draft.trim() !== cur) setTableName(editor, draft);
+          setDraft(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') (setDraft(null), (e.target as HTMLInputElement).blur());
+        }}
+        aria-label="Tabellenname für Diagramme"
+        title="So heißt die Tabelle als Quelle für Diagramme"
+      />
+    </label>
   );
 }
