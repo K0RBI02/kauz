@@ -19,7 +19,20 @@ export async function ensureWorkspace(userId: string): Promise<string> {
      ORDER BY w.created_at LIMIT 1`,
     [userId, userId]
   );
-  if (existing) return existing.id;
+  if (existing) {
+    // Seiten ohne Ordner (ältere Versionen, alte Kladde-Notizen) in „Privat" einsortieren
+    let f = await defaultFolder(existing.id);
+    if (!f) {
+      // Arbeitsbereich aus der Kladde-Zeit hat noch keinen Ordner
+      f = await newId('folders');
+      await db.execute(
+        'INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)',
+        [f, existing.id, 'Privat', userId, now()]
+      );
+    }
+    if (f) await db.execute('UPDATE pages SET folder_id = ? WHERE workspace_id = ? AND folder_id IS NULL', [f, existing.id]);
+    return existing.id;
+  }
 
   const ws = uuid();
   const folder = await newId('folders');
@@ -98,6 +111,15 @@ export async function deleteFolder(id: string) {
 
 // ── Seiten ─────────────────────────────────────────────────────────────────
 
+/** Erster Ordner eines Arbeitsbereichs (im eigenen Bereich „Privat"). */
+async function defaultFolder(workspaceId: string): Promise<string | null> {
+  const f = await db.getOptional<{ id: string }>(
+    'SELECT id FROM folders WHERE workspace_id = ? ORDER BY pos, created_at LIMIT 1',
+    [workspaceId]
+  );
+  return f?.id ?? null;
+}
+
 export async function createPage(
   workspaceId: string,
   userId: string,
@@ -106,6 +128,8 @@ export async function createPage(
 ) {
   const id = await newId('pages');
   const t = now();
+  // Ohne Ordner landet die Seite im ersten Ordner des Arbeitsbereichs (bei dir: „Privat")
+  opts = { ...opts, folderId: opts.folderId ?? (await defaultFolder(workspaceId)) };
   if (opts.folderId) {
     const f = await db.getOptional<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [opts.folderId]);
     if (f) workspaceId = f.workspace_id;
