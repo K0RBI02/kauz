@@ -144,7 +144,7 @@ Wenn dein Supabase-Projekt noch `notes` und `note_updates` hat:
 
 ## Öffentliche Links (getfude.app/s/…)
 
-Die Leseseite ist eine einzelne statische Seite in `web/`: `s.html` (und als Kopie `404.html`, damit GitHub Pages auch `/s/<id>` ausliefert) plus `config.js`. In `config.js` die Supabase-URL der Funktion und den anon-Key eintragen und den Ordner z. B. über GitHub Pages mit der Domain getfude.app veröffentlichen.
+Die Leseseite ist eine einzelne statische Seite in `web/`: `s.html` (und als Kopie `404.html`, damit GitHub Pages auch `/s/<id>` ausliefert), `sheet.js` (Rechenkern für Tabellen und Diagramme, erzeugt mit `npm run build:web`) plus `config.js`. In `config.js` die Supabase-URL der Funktion und den anon-Key eintragen und den Ordner z. B. über GitHub Pages mit der Domain getfude.app veröffentlichen.
 
 Die Seite holt über die Edge Function nur diese eine Seite, setzt den Inhalt im Browser zusammen und zeigt ihn nur zum Lesen. Ungültige, abgelaufene und gelöschte Links bekommen alle dieselbe Antwort.
 

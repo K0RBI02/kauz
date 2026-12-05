@@ -1,13 +1,15 @@
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TaskList } from '@tiptap/extension-list';
+import { ChecklistChips, DocTaskItem } from './checklist';
 import { Placeholder } from '@tiptap/extensions';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import Highlight from '@tiptap/extension-highlight';
 import { Chart } from './chart';
+import { Sheet } from './sheet';
 
-/** Tabelle mit Namen (Quelle für Diagramme). */
+/** Alte einfache Tabelle (nur noch zum Lesen und Umbauen in ein Tabellen-Modul). */
 const NamedTable = Table.extend({
   addAttributes() {
     return {
@@ -22,13 +24,15 @@ export function docExtensions() {
   return [
     StarterKit.configure({ undoRedo: false, heading: { levels: [2, 3] } }), // Undo übernimmt Yjs
     TaskList,
-    TaskItem.configure({ nested: true }),
+    DocTaskItem.configure({ nested: true }),
+    ChecklistChips,
     NamedTable.configure({ resizable: false, HTMLAttributes: { class: 'ktable' } }),
     TableRow,
     TableHeader,
     TableCell,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Highlight,
+    Sheet,
     Chart,
     Placeholder.configure({ placeholder: 'Schreiben …' })
   ];

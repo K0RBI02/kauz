@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, useEditorState, type Editor as TEditor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -8,14 +8,17 @@ import * as Y from 'yjs';
 import { caretOf } from '../editor/live';
 import { docExtensions } from '../editor/docSchema';
 import { usePageDoc, type Props } from '../editor/usePageDoc';
-import { currentTableName, setTableName, tablesOf } from '../editor/chart';
+import { migrateDoc } from '../editor/migrate';
+import { ChecklistLayer, docTasks, type Person } from '../editor/checklist';
+import { syncTasks } from '../lib/pages';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 
-type EProps = Props & { onReady?: (e: TEditor | null) => void };
+type EProps = Props & { onReady?: (e: TEditor | null) => void; people?: Person[] };
 
 export function Editor(props: EProps) {
   const { ydoc, loaded, awareness } = usePageDoc(props);
   if (!loaded) return <div className="kbody" aria-busy="true" />;
-  return <LoadedEditor key={props.pageId} ydoc={ydoc} awareness={awareness} readOnly={!!props.readOnly} onReady={props.onReady} />;
+  return <LoadedEditor key={props.pageId} ydoc={ydoc} awareness={awareness} readOnly={!!props.readOnly} onReady={props.onReady} people={props.people} ids={props} />;
 }
 
 const ALIGNS = [
@@ -29,23 +32,52 @@ function LoadedEditor({
   ydoc,
   awareness,
   readOnly,
-  onReady
+  onReady,
+  people,
+  ids
 }: {
   ydoc: Y.Doc;
   awareness: Awareness;
   readOnly: boolean;
   onReady?: (e: TEditor | null) => void;
+  people?: Person[];
+  ids: Props;
 }) {
+  const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const idsRef = useRef(ids);
+  idsRef.current = ids;
   const editor = useEditor(
     {
       editable: !readOnly,
       extensions: [...docExtensions(), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
-      editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de' } }
+      editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de' } },
+      onUpdate: ({ editor: e, transaction }) => {
+        // Checklisten-Punkte mit Person/Termin als Aufgaben ablegen (nur eigene Änderungen)
+        if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;
+        clearTimeout(taskTimer.current);
+        taskTimer.current = setTimeout(() => {
+          const { pageId, workspaceId, userId } = idsRef.current;
+          syncTasks(pageId, workspaceId, userId, docTasks(e.state.doc)).catch((err) => console.error('Aufgaben abgleichen', err));
+        }, 800);
+      }
     },
     [ydoc]
   );
+  useEffect(() => () => clearTimeout(taskTimer.current), []);
   useEffect(() => {
     if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
+  }, [editor, readOnly]);
+  // Ältere Dokumente einmal ins neue Format bringen (Tabellen, Diagramme)
+  useEffect(() => {
+    if (!editor || readOnly) return;
+    const t = setTimeout(() => {
+      try {
+        migrateDoc(editor);
+      } catch (e) {
+        console.error('Umbau alter Tabellen', e);
+      }
+    }, 300);
+    return () => clearTimeout(t);
   }, [editor, readOnly]);
   useEffect(() => {
     onReady?.(editor);
@@ -56,8 +88,8 @@ function LoadedEditor({
   return (
     <>
       {!readOnly && <FmtBar editor={editor} />}
-      {!readOnly && <TableBar editor={editor} />}
       <EditorContent editor={editor} />
+      {!readOnly && <ChecklistLayer editor={editor} people={people ?? []} me={ids.userId} />}
     </>
   );
 }
@@ -164,91 +196,5 @@ function FmtBar({ editor }: { editor: TEditor }) {
         </button>
       </div>
     </BubbleMenu>
-  );
-}
-
-/** Unter einer Tabelle: „+ Zeile“, „+ Spalte“ und Löschen, solange der Cursor in der Tabelle steht. */
-function TableBar({ editor }: { editor: TEditor }) {
-  return (
-    <BubbleMenu
-      editor={editor}
-      pluginKey="tableBar"
-      options={{ placement: 'bottom-start', offset: 8 }}
-      shouldShow={({ editor: e, from, to }) => e.isEditable && e.isActive('table') && from === to}
-      getReferencedVirtualElement={() => {
-        const { $from } = editor.state.selection;
-        for (let d = $from.depth; d > 0; d--) {
-          if ($from.node(d).type.name === 'table') {
-            const dom = editor.view.nodeDOM($from.before(d)) as HTMLElement | null;
-            const el = dom?.closest?.('.tableWrapper') ?? dom;
-            if (el) return { getBoundingClientRect: () => el.getBoundingClientRect(), getClientRects: () => el.getClientRects() };
-          }
-        }
-        return null;
-      }}
-    >
-      <div className="ktblbar">
-        <TableName editor={editor} />
-        <button className="kb" onMouseDown={(e) => (e.preventDefault(), editor.chain().focus().addRowAfter().run())}>
-          + Zeile
-        </button>
-        <button className="kb" onMouseDown={(e) => (e.preventDefault(), editor.chain().focus().addColumnAfter().run())}>
-          + Spalte
-        </button>
-        <span style={{ flex: 1 }} />
-        <button className="kb" onMouseDown={(e) => (e.preventDefault(), editor.chain().focus().deleteRow().run())}>
-          Zeile löschen
-        </button>
-        <button className="kb" onMouseDown={(e) => (e.preventDefault(), editor.chain().focus().deleteColumn().run())}>
-          Spalte löschen
-        </button>
-        <button className="kb" style={{ color: '#B3261E' }} onMouseDown={(e) => (e.preventDefault(), editor.chain().focus().deleteTable().run())}>
-          Tabelle löschen
-        </button>
-      </div>
-    </BubbleMenu>
-  );
-}
-
-function TableName({ editor }: { editor: TEditor }) {
-  const cur = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      const n = currentTableName(e);
-      if (n) return n;
-      // Ohne Namen: so, wie Diagramme sie nennen („Tabelle 2“)
-      const { $from } = e.state.selection;
-      let idx = 0;
-      let found = 0;
-      e.state.doc.descendants((node, pos) => {
-        if (node.type.name !== 'table') return true;
-        idx++;
-        if (pos < $from.pos && pos + node.nodeSize > $from.pos) found = idx;
-        return false;
-      });
-      return found ? `Tabelle ${found}` : '';
-    }
-  });
-  const [draft, setDraft] = useState<string | null>(null);
-  void tablesOf;
-  return (
-    <label className="ktname">
-      Tabellenname
-      <input
-        className="kname"
-        value={draft ?? cur}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== null && draft.trim() && draft.trim() !== cur) setTableName(editor, draft);
-          setDraft(null);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          if (e.key === 'Escape') (setDraft(null), (e.target as HTMLInputElement).blur());
-        }}
-        aria-label="Tabellenname für Diagramme"
-        title="So heißt die Tabelle als Quelle für Diagramme"
-      />
-    </label>
   );
 }

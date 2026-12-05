@@ -1,289 +1,12 @@
-// Diagramm im Dokument: Balken, die ihre Werte live aus einer Tabelle im selben Dokument holen.
+// Diagramm als Modul im Dokument, wie im Prototyp: waagerechte Balken, jeder mit Titel, Untertitel,
+// Wert (dunkel) und optional „bis“ (hell). Werte sind Zahlen oder Formeln auf Tabellen („=Flächen!D2/Flächen!C2“).
+// Einstellungen: + Balken, Skala, Reihenfolge, Legende; Rechtsklick auf einen Balken: In Tabelle zeigen, Farbe.
 import { useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
-import { NodeViewWrapper, ReactNodeViewRenderer, useEditorState, type ReactNodeViewProps } from '@tiptap/react';
-import type { Node as PMNode } from '@tiptap/pm/model';
-
-export type TableData = { name: string; head: string[]; rows: string[][] };
-
-const COLORS = ['#2E62B8', '#DCE6F4', '#2F7D4F', '#C98A1E', '#8A4FB3', '#B3261E'];
-const LIGHT = new Set(['#DCE6F4']);
-
-/** Alle Tabellen im Dokument, in Reihenfolge. Ohne Namen heißen sie „Tabelle 1“, „Tabelle 2“ … */
-export function tablesOf(doc: PMNode): TableData[] {
-  const out: TableData[] = [];
-  doc.descendants((n) => {
-    if (n.type.name !== 'table') return true;
-    const rows: string[][] = [];
-    n.forEach((row) => {
-      const cells: string[] = [];
-      row.forEach((c) => cells.push(c.textContent.trim()));
-      rows.push(cells);
-    });
-    out.push({ name: (n.attrs.name as string) || `Tabelle ${out.length + 1}`, head: rows[0] ?? [], rows: rows.slice(1) });
-    return false;
-  });
-  return out;
-}
-
-/** „1.060“, „62,5 %“, „420 m²“ → Zahl. Nicht lesbar → null. */
-export function num(s: string): number | null {
-  let t = s.replace(/[\s %€$]|m²|m2/gi, '');
-  if (!t) return null;
-  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
-  else t = t.replace(',', '.');
-  const v = Number(t);
-  return Number.isFinite(v) ? v : null;
-}
-
-const fmt = (v: number, pct: boolean) =>
-  pct ? `${v.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %` : v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
-
-const isTotal = (label: string) => /^(gesamt|summe|total|insgesamt)\b/i.test(label);
-
-function niceMax(v: number) {
-  if (v <= 0) return 1;
-  const p = Math.pow(10, Math.floor(Math.log10(v)));
-  const m = v / p;
-  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
-}
-
-type Attrs = { table: string; label: number; values: string; ref: number; colors: string };
-
-function ChartView({ node, editor, updateAttributes, selected, deleteNode }: ReactNodeViewProps) {
-  const a = node.attrs as Attrs;
-  const tables = useEditorState({ editor, selector: ({ editor: e }) => tablesOf(e.state.doc) });
-  const [cfg, setCfg] = useState(false);
-  const values: number[] = safeArr(a.values);
-  const colors: string[] = safeArr(a.colors);
-  const t = tables.find((x) => x.name === a.table) ?? tables[0];
-  const editable = editor.isEditable;
-
-  if (!t) {
-    return (
-      <NodeViewWrapper className="kchart kchart-empty" contentEditable={false} data-drag-handle>
-        Für das Diagramm fehlt eine Tabelle. Leg eine an, dann holt es sich die Werte von dort.
-        {editable && (
-          <button className="kb ktext" onClick={deleteNode} style={{ marginLeft: 8 }}>
-            Entfernen
-          </button>
-        )}
-      </NodeViewWrapper>
-    );
-  }
-
-  const pct = a.ref >= 0 && a.ref < t.head.length;
-  // Die Bezugsspalte selbst ist kein Balken
-  const cols = values.filter((c) => c >= 0 && c < t.head.length && c !== a.label && !(pct && c === a.ref));
-  const data = t.rows
-    .filter((r) => r[a.label] && !isTotal(r[a.label]))
-    .map((r) => {
-      const base = pct ? num(r[a.ref] ?? '') : null;
-      const vals = cols.map((c) => {
-        const v = num(r[c] ?? '') ?? 0;
-        return pct ? (base ? (v / base) * 100 : 0) : v;
-      });
-      const sub = pct && base !== null ? `${t.head[a.ref]}: ${r[a.ref]}` : '';
-      return { label: r[a.label], sub, vals };
-    });
-  const totals = data.map((d) => d.vals.reduce((x, y) => x + y, 0));
-  const max = pct ? 100 : niceMax(Math.max(0, ...totals));
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
-  const color = (i: number) => colors[i] || COLORS[i % COLORS.length];
-
-  return (
-    <NodeViewWrapper className={`kchart${selected ? ' sel' : ''}`} contentEditable={false} data-drag-handle>
-      {editable && (
-        <div className="kchart-tools">
-          <button className="kb kicon36" title="Diagramm einstellen" aria-label="Diagramm einstellen" aria-expanded={cfg} onClick={() => setCfg(!cfg)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-              <circle cx="16" cy="7" r="2" />
-              <circle cx="10" cy="17" r="2" />
-            </svg>
-          </button>
-          <button className="kb kicon36" title="Diagramm entfernen" aria-label="Diagramm entfernen" onClick={deleteNode}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </div>
-      )}
-      {cfg && editable && (
-        <>
-          <div className="scrim" onClick={() => setCfg(false)} aria-hidden="true" />
-          <div className="kpop kchart-cfg" role="dialog" aria-label="Diagramm einstellen">
-            <label className="kpub-line">
-              Tabelle
-              <select
-                className="ksel bordered"
-                value={t.name}
-                onChange={(e) => {
-                  const nt = tables.find((x) => x.name === e.target.value)!;
-                  updateAttributes({ table: nt.name, label: 0, values: JSON.stringify(numericCols(nt)), ref: -1 });
-                }}
-              >
-                {tables.map((x) => (
-                  <option key={x.name} value={x.name}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="kpub-line">
-              Beschriftung
-              <select className="ksel bordered" value={a.label} onChange={(e) => updateAttributes({ label: Number(e.target.value) })}>
-                {t.head.map((h, i) => (
-                  <option key={i} value={i}>
-                    {h || `Spalte ${i + 1}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="kpub-line" style={{ alignItems: 'flex-start' }}>
-              Balken
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
-                {t.head.map((h, i) =>
-                  i === a.label ? null : (
-                    <label key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#1F1E1D' }}>
-                      {values.includes(i) && (
-                        <input
-                          type="color"
-                          className="kchart-col"
-                          value={color(cols.indexOf(i))}
-                          onChange={(e) => {
-                            const next = [...colors];
-                            next[cols.indexOf(i)] = e.target.value.toUpperCase();
-                            updateAttributes({ colors: JSON.stringify(next) });
-                          }}
-                          aria-label={`Farbe für ${h}`}
-                        />
-                      )}
-                      {h || `Spalte ${i + 1}`}
-                      <input
-                        type="checkbox"
-                        checked={values.includes(i)}
-                        onChange={(e) =>
-                          updateAttributes({
-                            values: JSON.stringify(e.target.checked ? [...values, i].sort((x, y) => x - y) : values.filter((x) => x !== i))
-                          })
-                        }
-                      />
-                    </label>
-                  )
-                )}
-              </div>
-            </div>
-            <label className="kpub-line">
-              Skala
-              <select className="ksel bordered" value={a.ref} onChange={(e) => updateAttributes({ ref: Number(e.target.value) })}>
-                <option value={-1}>Werte</option>
-                {t.head.map((h, i) =>
-                  i === a.label ? null : (
-                    <option key={i} value={i}>
-                      in % von {h || `Spalte ${i + 1}`}
-                    </option>
-                  )
-                )}
-              </select>
-            </label>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button className="kd ksmall" onClick={() => setCfg(false)}>
-                Fertig
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-      {!cols.length ? (
-        <p style={{ margin: 0, fontSize: 13, color: '#6B6863' }}>Wähl über das Einstellungs-Symbol aus, welche Spalten als Balken erscheinen.</p>
-      ) : (
-        <>
-          <div className="kchart-rows">
-            {data.map((d, ri) => {
-              let acc = 0;
-              return (
-                <div key={ri} className="kchart-row">
-                  <div className="kchart-lab">
-                    <b>{d.label}</b>
-                    {d.sub && <span>{d.sub}</span>}
-                  </div>
-                  <div className="kchart-bar">
-                    {ticks.slice(1, -1).map((tk) => (
-                      <span key={tk} className="kchart-grid" style={{ left: `${(tk / max) * 100}%` }} />
-                    ))}
-                    {d.vals.map((v, i) => {
-                      const left = acc;
-                      acc += v;
-                      return (
-                        <span
-                          key={i}
-                          className="kchart-seg"
-                          title={`${t.head[cols[i]]}: ${fmt(v, pct)}`}
-                          style={{ left: `${Math.min(100, (left / max) * 100)}%`, width: `${Math.max(0, Math.min(100 - (left / max) * 100, (v / max) * 100))}%`, background: color(i) }}
-                        />
-                      );
-                    })}
-                    <span
-                      className="kchart-val"
-                      style={{
-                        left: `${Math.min(100, (acc / max) * 100)}%`,
-                        transform: (acc / max) * 100 > 78 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)',
-                        color: (acc / max) * 100 > 78 && !LIGHT.has(color(d.vals.length - 1)) ? '#fff' : '#1F1E1D'
-                      }}
-                    >
-                      <b>{fmt(d.vals[0] ?? 0, pct)}</b>
-                      {d.vals.length > 1 && <span style={{ opacity: 0.8 }}> bis {fmt(acc, pct)}</span>}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="kchart-axis">
-            <span />
-            <div className="kchart-ticks">
-              {ticks.map((tk) => (
-                <span key={tk} style={{ left: `${(tk / max) * 100}%` }}>
-                  {fmt(tk, pct)}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="kchart-foot">
-            <span className="kchart-legend">
-              {cols.map((c, i) => (
-                <span key={c}>
-                  <i style={{ background: color(i) }} />
-                  {t.head[c]}
-                </span>
-              ))}
-            </span>
-            <span>
-              Quelle: „{t.name}“, Spalten {[...(pct ? [a.ref] : []), ...cols].map((c) => t.head[c]).join(', ')}
-            </span>
-          </div>
-        </>
-      )}
-    </NodeViewWrapper>
-  );
-}
-
-function safeArr<T = number>(s: string): T[] {
-  try {
-    const v = JSON.parse(s || '[]');
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Spalten, in denen (fast) nur Zahlen stehen – ohne die erste (Beschriftung). */
-export function numericCols(t: TableData): number[] {
-  return t.head
-    .map((_, i) => i)
-    .filter((i) => i > 0 && t.rows.filter((r) => !isTotal(r[0] ?? '')).some((r) => num(r[i] ?? '') !== null));
-}
+import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
+import { colIdx, de, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
+import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useRegistry } from './modules';
+import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -291,72 +14,558 @@ declare module '@tiptap/core' {
   }
 }
 
+export type Bar = { id: string; title: string; sub: string; v1: string; v2: string; color: number };
+export type Spec = { bars: Bar[]; scale: 'pct' | 'auto'; sort: 'table' | 'desc' | 'asc'; legend: boolean; lg1: string; lg2: string; note: string };
+
+const BARCOL: [string, string, string][] = [
+  ['Blau', '#2E62B8', '#DDE8F4'],
+  ['Grün', '#3E9B62', '#D5EBDD'],
+  ['Amber', '#C98A1E', '#F3E3C3'],
+  ['Lila', '#8A5CC2', '#E6DCF3'],
+  ['Rot', '#C0504D', '#F3D9D8'],
+  ['Grau', '#55524E', '#E4E2DF']
+];
+
+const blankBar = (): Bar => ({ id: 'b' + rid(), title: '', sub: '', v1: '', v2: '', color: 0 });
+
+export function parseSpec(s: unknown): Spec | null {
+  if (typeof s !== 'string' || !s) return null;
+  try {
+    const o = JSON.parse(s);
+    return {
+      bars: Array.isArray(o.bars) ? o.bars : [],
+      scale: o.scale === 'auto' ? 'auto' : 'pct',
+      sort: o.sort === 'desc' || o.sort === 'asc' ? o.sort : 'table',
+      legend: o.legend !== false,
+      lg1: o.lg1 ?? 'Wert',
+      lg2: o.lg2 ?? 'Zusatz',
+      note: o.note ?? ''
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Neues Diagramm: wenn es schon eine Tabelle gibt, ein Balken je Zeile (Titel aus Spalte A, Wert aus Spalte B). */
+export function defaultSpec(editor: Editor): Spec {
+  let grid: ReturnType<typeof parseGrid> = null;
+  editor.state.doc.descendants((n) => {
+    if (!grid && n.type.name === 'sheet') grid = parseGrid(n.attrs.grid as string);
+    return !grid;
+  });
+  const g = grid as ReturnType<typeof parseGrid>;
+  if (!g || g.cols.length < 2) return { bars: [blankBar()], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
+  const vc = Math.max(1, g.cols.findIndex((c, i) => i > 0 && c.fmt !== 'text'));
+  const T = g.name + '!';
+  return {
+    bars: g.rows.map((r, ri) => ({ id: 'b' + rid(), title: `=${T}A${ri + 2}`, sub: '', v1: `=${T}${LET(vc)}${ri + 2}`, v2: '', color: 0 })),
+    scale: g.cols[vc].fmt === 'percent' ? 'pct' : 'auto',
+    sort: 'table',
+    legend: true,
+    lg1: g.cols[vc].name || 'Wert',
+    lg2: 'Zusatz',
+    note: `Quelle: „${g.name}“`
+  };
+}
+
+const okN = (v: number | null): v is number => v != null && !isNaN(v);
+const clamp = (x: number) => Math.max(0, Math.min(100, x));
+
+function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
+  const spec = parseSpec(node.attrs.spec) ?? { bars: [], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
+  const { reg, names } = useRegistry(editor);
+  const editable = editor.isEditable;
+  const [cfg, setCfg] = useState(false);
+  const [openBar, setOpenBar] = useState<string | null>(null);
+  const [field, setField] = useState<string | null>(null);
+  const fx = useActiveFx(editor);
+  const menu = useCtxMenu<{ id: string }>();
+
+  const save = (patch: Partial<Spec>) => {
+    const p = getPos();
+    if (p == null || !editor.isEditable) return;
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(p, 'spec', JSON.stringify({ ...spec, ...patch })));
+  };
+  const setBar = (id: string, patch: Partial<Bar>) => save({ bars: spec.bars.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+
+  const auto = spec.scale === 'auto';
+  const vals = spec.bars.map((b) => ({ a: fxNum(b.v1, reg), b: fxNum(b.v2, reg) }));
+  const maxV = auto ? Math.max(0, ...vals.map((v) => Math.max(okN(v.a) ? v.a : 0, okN(v.b) ? v.b : 0))) : 1;
+  const toPct = (v: number | null) => (!okN(v) || maxV <= 0 ? 0 : clamp((v / maxV) * 100));
+  const fmtV = (v: number) => (auto ? de(v, 2) : pct(v * 100));
+
+  const firstRef = (b: Bar) => {
+    const m = /(?:([A-Za-zÄÖÜäöüß_][A-Za-z0-9ÄÖÜäöüß_]*)!)?([A-Za-z])(\d+)/.exec(String(b.v1 || '').trim().startsWith('=') ? b.v1 : '');
+    const T = m ? reg.byName(m[1]) : null;
+    if (!T || !m) return null;
+    const r = +m[3];
+    return r >= 2 && r <= T.nR + 1 ? { rowK: T.rowsK[r - 2], name: T.name, ri: r - 2 } : null;
+  };
+
+  const rows0 = spec.bars.map((b, i) => {
+    const bc = BARCOL[b.color || 0] ?? BARCOL[0];
+    const v = vals[i];
+    const a = toPct(v.a);
+    const bb = okN(v.b) ? Math.max(a, toPct(v.b)) : a;
+    const has = okN(v.a);
+    const err = v.a != null && isNaN(v.a);
+    const inside = bb > 78;
+    const name = fxText(b.title, reg) || 'Ohne Titel';
+    const sub = fxText(b.sub, reg);
+    return {
+      b,
+      fr: firstRef(b),
+      sortA: has ? v.a! : -Infinity,
+      sortB: okN(v.b) ? v.b : has ? v.a! : -Infinity,
+      c1: bc[1],
+      c2: bc[2],
+      name,
+      sub,
+      darkW: a,
+      lightW: bb - a,
+      inside,
+      bb,
+      a,
+      v1: err ? '#FEHLER' : has ? fmtV(v.a!) : '–',
+      v2: has && okN(v.b) && bb > a ? ' bis ' + fmtV(v.b) : '',
+      aria: name + ': ' + (has ? fmtV(v.a!) + (okN(v.b) && bb > a ? ', bis ' + fmtV(v.b) : '') : 'kein Wert')
+    };
+  });
+  const rows = cfg || spec.sort === 'table' ? rows0 : rows0.slice().sort((x, y) => (spec.sort === 'desc' ? y.sortA - x.sortA || y.sortB - x.sortB : x.sortA - y.sortA || x.sortB - y.sortB));
+  const axis = auto ? [0, 0.25, 0.5, 0.75, 1].map((f) => de(maxV * f, maxV * f < 10 ? 1 : 0)) : ['0 %', '25 %', '50 %', '75 %', '100 %'];
+  const hasAdd = vals.some((v) => okN(v.b));
+  const dot = BARCOL[spec.bars[0]?.color ?? 0] ?? BARCOL[0];
+  const defName = names[0] ?? 'Tabelle1';
+
+  const toggleCfg = () => {
+    if (!editable && !cfg) return;
+    setCfg(!cfg);
+    setOpenBar(null);
+    setField(null);
+  };
+  const addBar = () => {
+    const b = blankBar();
+    save({ bars: [...spec.bars, b] });
+    setOpenBar(b.id);
+  };
+
+  const field$ = (b: Bar, key: 'title' | 'sub' | 'v1' | 'v2', label: string, ph: string) => {
+    const id = b.id + ':' + key;
+    const raw = String(b[key] ?? '');
+    const isF = raw.trim().startsWith('=');
+    const foc = field === id;
+    const scan = foc && isF && fx && fx.el === document.activeElement ? refScan(raw, fx.caret, () => false) : null;
+    const track = (el: HTMLInputElement) =>
+      trackFx(editor, el, null, (t) => {
+        const s = el.selectionStart ?? el.value.length;
+        const e2 = el.selectionEnd ?? s;
+        setBar(b.id, { [key]: el.value.slice(0, s) + t + el.value.slice(e2) });
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(s + t.length, s + t.length);
+          track(el);
+        });
+      });
+    return (
+      <label key={key} className="kfx-l">
+        {label}
+        <span style={{ position: 'relative', display: 'block' }}>
+          <input
+            className="kfx"
+            type="text"
+            value={raw}
+            placeholder={ph}
+            spellCheck={false}
+            onChange={(e) => {
+              setBar(b.id, { [key]: e.target.value });
+              track(e.target);
+            }}
+            onFocus={(e) => {
+              setField(id);
+              track(e.currentTarget);
+            }}
+            onSelect={(e) => track(e.currentTarget)}
+            onBlur={(e) => {
+              setField(null);
+              if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
+            }}
+            style={{ fontFamily: isF ? 'var(--mono)' : 'inherit', fontSize: isF ? 12 : 13, color: scan ? 'transparent' : '#1F1E1D' }}
+          />
+          {scan && (
+            <span aria-hidden="true" className="kfxov">
+              <span style={{ fontSize: 12 }}>
+                {scan.segs.map((s, i) => (
+                  <span key={i} style={{ color: s.ink }}>
+                    {s.t}
+                  </span>
+                ))}
+              </span>
+            </span>
+          )}
+        </span>
+      </label>
+    );
+  };
+
+  const cfgBtn = (
+    <button className="kb" onClick={toggleCfg} aria-label="Diagramm einstellen" title="Diagramm einstellen" aria-expanded={cfg}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="10" cy="17" r="2" />
+      </svg>
+    </button>
+  );
+
+  const scales: [Spec['scale'], string][] = [
+    ['pct', '0–100 %'],
+    ['auto', 'Bis größter Wert']
+  ];
+  const sorts: [Spec['sort'], string][] = [
+    ['table', 'Wie angelegt'],
+    ['desc', 'Höchste zuerst'],
+    ['asc', 'Niedrigste zuerst']
+  ];
+  const Check = () => (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12l5 5L19 7" />
+    </svg>
+  );
+  const Sw = () => (
+    <span aria-hidden="true" className="kchsw" style={{ background: spec.legend ? '#1F1E1D' : '#DCD9D4' }}>
+      <span style={{ left: spec.legend ? 16 : 2 }} />
+    </span>
+  );
+
+  const bx = menu.m ? rows0.find((r) => r.b.id === menu.m!.id) : null;
+
+  return (
+    <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="chart" contentEditable={false}>
+      {editable && <ModBar label="Diagramm" editor={editor} getPos={getPos} onRemove={deleteNode} extra={cfgBtn} />}
+      {bx && menu.m && (
+        <div className="kpop kctx" role="menu" aria-label="Balken" style={{ position: 'fixed', left: menu.m.x, top: menu.m.y, width: 230 }}>
+          <span className="kctx-t">{bx.name}</span>
+          {bx.fr && (
+            <button
+              className="ki"
+              role="menuitem"
+              onClick={() => {
+                const fr = bx.fr!;
+                menu.close();
+                flashRow(fr.name, fr.rowK);
+                const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
+                if (el) {
+                  const hd = document.querySelector('.khdr');
+                  const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
+                  window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
+                }
+              }}
+            >
+              In Tabelle zeigen
+            </button>
+          )}
+          <button
+            className="ki"
+            role="menuitem"
+            onClick={() => {
+              const id = menu.m!.id;
+              menu.close();
+              setCfg(true);
+              setOpenBar(id);
+            }}
+          >
+            Balken bearbeiten
+          </button>
+          <span aria-hidden="true" className="kctx-sep" />
+          <span style={{ display: 'flex', gap: 8, padding: '6px 10px' }}>
+            {BARCOL.map(([l, c1], i) => (
+              <button
+                key={l}
+                onClick={() => {
+                  setBar(bx.b.id, { color: i });
+                  menu.close();
+                }}
+                aria-label={'Balken ' + l}
+                title={'Balken ' + l}
+                className="kdotbtn"
+                style={{ background: c1, boxShadow: (bx.b.color || 0) === i ? `0 0 0 2px #FFFFFF, 0 0 0 4px ${c1}` : 'none' }}
+              />
+            ))}
+          </span>
+        </div>
+      )}
+      <figure className={cfg ? 'kfig kcfg' : 'kfig'}>
+        {cfg && editable && (
+          <div className="kside knp">
+            <div className="kside-in">
+              <span className="kside-h">Diagramm</span>
+              <p>Balken anklicken, um Titel, Werte und Farbe einzustellen.</p>
+              <button className="ki" onClick={addBar}>
+                + Balken
+              </button>
+              <span aria-hidden="true" className="kside-sep" />
+              <span className="kside-h">Skala</span>
+              {scales.map(([v, l]) => (
+                <button key={v} className="ki kside-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#EDEBE8' : 'transparent' }}>
+                  {l}
+                  {spec.scale === v && <Check />}
+                </button>
+              ))}
+              <span aria-hidden="true" className="kside-sep" />
+              <span className="kside-h">Reihenfolge</span>
+              {sorts.map(([v, l]) => (
+                <button key={v} className="ki kside-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#EDEBE8' : 'transparent' }}>
+                  {l}
+                  {spec.sort === v && <Check />}
+                </button>
+              ))}
+              <span aria-hidden="true" className="kside-sep" />
+              <button className="kside-o" role="switch" aria-checked={spec.legend} onClick={() => save({ legend: !spec.legend })}>
+                Legende
+                <Sw />
+              </button>
+              <button className="kd kside-done" onClick={toggleCfg}>
+                Fertig
+              </button>
+            </div>
+          </div>
+        )}
+        <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
+            <div aria-hidden="true" className="kgridl">
+              <span style={{ borderLeft: '1px solid #CFCBC5' }} />
+              <span style={{ borderLeft: '1px solid #DCD9D4' }} />
+              <span style={{ borderLeft: '1px solid #DCD9D4' }} />
+              <span style={{ borderLeft: '1px solid #DCD9D4', borderRight: '1px solid #CFCBC5' }} />
+            </div>
+            {rows.map((r) => {
+              const sel = cfg && openBar === r.b.id;
+              return (
+                <div key={r.b.id}>
+                  <div
+                    className="kcrow"
+                    onContextMenu={(e) => editable && menu.open(e, { id: r.b.id }, 240, 200)}
+                    onClick={(e) => {
+                      if (!cfg) return;
+                      e.stopPropagation();
+                      setOpenBar(openBar === r.b.id ? null : r.b.id);
+                    }}
+                    style={{
+                      zIndex: sel ? 3 : 1,
+                      opacity: cfg && !sel ? 0.5 : 1,
+                      background: sel ? '#F7F6F4' : 'transparent',
+                      borderRadius: sel ? '8px 8px 0 0' : 8,
+                      cursor: cfg ? 'pointer' : 'default',
+                      boxShadow: 'none'
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: '#1F1E1D' }}>{r.name}</span>
+                      <span style={{ fontSize: 12, color: '#6B6863' }}>{r.sub}</span>
+                    </div>
+                    <span role="img" aria-label={r.aria} className="ktrack">
+                      <span className="kbar" style={{ width: r.darkW + '%', background: r.c1 }} />
+                      <span className="kbar" style={{ width: r.lightW + '%', background: r.c2 }} />
+                      <span
+                        className="kblab"
+                        style={{
+                          left: r.inside ? 'auto' : `calc(${r.bb}% + 10px)`,
+                          right: r.inside ? `calc(${100 - r.a}% + 8px)` : 'auto',
+                          color: r.inside ? '#FFFFFF' : '#1F1E1D',
+                          textAlign: r.inside ? 'right' : 'left'
+                        }}
+                      >
+                        <strong style={{ fontWeight: 600 }}>{r.v1}</strong>
+                        <span style={{ opacity: 0.75 }}>{r.v2}</span>
+                      </span>
+                    </span>
+                  </div>
+                  {sel && (
+                    <div className="kbarcfg" onClick={(e) => e.stopPropagation()}>
+                      <div className="kbarcfg-f">
+                        {field$(r.b, 'title', 'Titel', `Text oder =${defName}!A2`)}
+                        {field$(r.b, 'sub', 'Untertitel', 'optional')}
+                        {field$(r.b, 'v1', 'Wert (dunkel)', auto ? `z. B. 25 oder =${defName}!B2` : `z. B. 62,5 % oder =${defName}!B2/${defName}!C2`)}
+                        {field$(r.b, 'v2', 'bis (hell)', 'optional')}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 16px' }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#55524E' }}>
+                          Farbe
+                          <span style={{ display: 'flex', gap: 8 }}>
+                            {BARCOL.map(([l, c1], ci) => (
+                              <button
+                                key={l}
+                                onClick={() => setBar(r.b.id, { color: ci })}
+                                aria-label={'Farbe ' + l}
+                                title={l}
+                                className="kdotbtn"
+                                style={{ width: 18, height: 18, background: c1, boxShadow: (r.b.color || 0) === ci ? `0 0 0 2px #FFFFFF, 0 0 0 4px ${c1}` : 'none' }}
+                              />
+                            ))}
+                          </span>
+                        </span>
+                        <button
+                          className="kb"
+                          onClick={() => {
+                            save({ bars: spec.bars.filter((x) => x.id !== r.b.id) });
+                            setOpenBar(null);
+                          }}
+                          style={{ marginLeft: 'auto', padding: '6px 8px', fontSize: 12, color: '#A33A2B', borderRadius: 8 }}
+                        >
+                          Balken entfernen
+                        </button>
+                      </div>
+                      <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
+                        Zahl oder Formel mit „=“. Während du eine Formel schreibst, fügt ein Klick auf eine Tabellenzelle ihren Bezug ein, z. B.{' '}
+                        <span style={{ fontFamily: 'var(--mono)' }}>{defName}!D3</span>.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!rows.length && <p style={{ margin: '12px 0', fontSize: 13, color: '#6B6863' }}>Noch keine Balken.</p>}
+            <div aria-hidden="true" className="kgridl" style={{ zIndex: 2 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} style={{ borderLeft: '1px solid rgba(255,255,255,0.45)', borderRight: i === 3 ? '1px solid rgba(255,255,255,0.45)' : undefined }} />
+              ))}
+            </div>
+          </div>
+          <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr)', columnGap: 18, marginTop: 6 }}>
+            <span />
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--mono)', fontSize: 11, color: '#6B6863' }}>
+              {axis.map((t, i) => (
+                <span key={i}>{t}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+        {cfg && editable && (
+          <div className="knp kbelow" onClick={(e) => e.stopPropagation()}>
+            <button className="kb" onClick={addBar} style={{ padding: '6px 8px', borderRadius: 8, fontSize: 13 }}>
+              + Balken
+            </button>
+            <span aria-hidden="true" className="kbelow-sep" />
+            <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {scales.map(([v, l]) => (
+                <button key={v} className="ki kbelow-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#EDEBE8' : 'transparent' }}>
+                  {l}
+                </button>
+              ))}
+            </span>
+            <span aria-hidden="true" className="kbelow-sep" />
+            <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              {sorts.map(([v, l]) => (
+                <button key={v} className="ki kbelow-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#EDEBE8' : 'transparent' }}>
+                  {l}
+                </button>
+              ))}
+            </span>
+            <span aria-hidden="true" className="kbelow-sep" />
+            <button className="kbelow-sw" role="switch" aria-checked={spec.legend} onClick={() => save({ legend: !spec.legend })}>
+              Legende
+              <Sw />
+            </button>
+            <button className="kd" onClick={toggleCfg} style={{ marginLeft: 'auto', minHeight: 32, borderRadius: 8, padding: '0 14px', fontSize: 13, fontWeight: 600 }}>
+              Fertig
+            </button>
+          </div>
+        )}
+        <div className="kmodfoot" style={{ marginTop: 14 }}>
+          {spec.legend && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: '#55524E' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span aria-hidden="true" className="klegdot" style={{ background: dot[1] }} />
+                {cfg && editable ? <input className="klegin" value={spec.lg1} onChange={(e) => save({ lg1: e.target.value })} aria-label="Beschriftung dunkel" /> : spec.lg1}
+              </span>
+              {hasAdd && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <span aria-hidden="true" className="klegdot" style={{ background: dot[2] }} />
+                  {cfg && editable ? <input className="klegin" value={spec.lg2} onChange={(e) => save({ lg2: e.target.value })} aria-label="Beschriftung hell" /> : spec.lg2}
+                </span>
+              )}
+            </div>
+          )}
+          <Note value={spec.note} editable={editable} onSave={(v) => save({ note: v })} placeholder="Quelle: …" />
+        </div>
+      </figure>
+    </NodeViewWrapper>
+  );
+}
+
+// ── Umzug alter Inhalte ─────────────────────────────────────────────────────
+
+type OldAttrs = { table: string; label: number; values: string; ref: number };
+
+/** Diagramm im alten Format (Tabelle + Spalten) in Balken mit Formeln umrechnen. */
+export function specFromOld(a: OldAttrs, reg: Registry, tableNames: string[]): Spec {
+  const T = reg.byName(a.table) ?? reg.byName(tableNames[0]);
+  const vals: number[] = (() => {
+    try {
+      return JSON.parse(a.values || '[]');
+    } catch {
+      return [];
+    }
+  })();
+  if (!T) return { bars: [blankBar()], scale: 'auto', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
+  const N = T.name + '!';
+  const pctMode = a.ref >= 0;
+  const c1 = vals[0] ?? 1;
+  const c2 = vals[1];
+  const v = (c: number, r: number) => (pctMode ? `=${N}${LET(c)}${r}/${N}${LET(a.ref)}${r}` : `=${N}${LET(c)}${r}`);
+  const bars: Bar[] = [];
+  for (let r = 2; r <= T.nR + 1; r++) {
+    if (/^(gesamt|summe|total|insgesamt)\b/i.test(T.rawAt(a.label ?? 0, r))) continue;
+    bars.push({
+      id: 'b' + rid(),
+      title: `=${N}${LET(a.label ?? 0)}${r}`,
+      sub: '',
+      v1: v(c1, r),
+      v2: c2 != null ? (pctMode ? `=(${N}${LET(c1)}${r}+${N}${LET(c2)}${r})/${N}${LET(a.ref)}${r}` : `=${N}${LET(c1)}${r}+${N}${LET(c2)}${r}`) : '',
+      color: 0
+    });
+  }
+  return { bars, scale: pctMode ? 'pct' : 'auto', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: `Quelle: „${T.name}“` };
+}
+void colIdx;
+
 export const Chart = Node.create({
   name: 'chart',
   group: 'block',
   atom: true,
-  draggable: true,
+  draggable: false,
   selectable: true,
   addAttributes() {
+    const js = (k: string, d: string | number) => ({
+      default: d,
+      parseHTML: (el: HTMLElement) => el.getAttribute('data-' + k) ?? d,
+      renderHTML: (a: Record<string, unknown>) => ({ ['data-' + k]: a[k] })
+    });
     return {
-      table: { default: '' },
-      label: { default: 0 },
-      values: { default: '[]' },
-      ref: { default: -1 },
-      colors: { default: '[]' }
+      spec: js('spec', ''),
+      // altes Format, nur noch zum Umrechnen
+      table: js('table', ''),
+      label: { ...js('label', 0), parseHTML: (el: HTMLElement) => Number(el.getAttribute('data-label') ?? 0) },
+      values: js('values', '[]'),
+      ref: { ...js('ref', -1), parseHTML: (el: HTMLElement) => Number(el.getAttribute('data-ref') ?? -1) },
+      colors: js('colors', '[]')
     };
   },
   parseHTML() {
-    return [{ tag: 'figure[data-chart]' }];
+    return [{ tag: 'div[data-chart]' }];
   },
   renderHTML({ HTMLAttributes }) {
-    return ['figure', mergeAttributes(HTMLAttributes, { 'data-chart': '' })];
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-chart': '' })];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(ChartView);
+    return ReactNodeViewRenderer(ChartView, { stopEvent: ({ event }) => !(event.type.startsWith('drag') || event.type === 'drop') });
   },
   addCommands() {
     return {
       insertChart:
         () =>
-        ({ editor, chain }) => {
-          const ts = tablesOf(editor.state.doc);
-          const t = ts[ts.length - 1];
-          if (!t) return false;
-          return chain()
-            .insertContent({ type: 'chart', attrs: { table: t.name, label: 0, values: JSON.stringify(numericCols(t)), ref: -1 } })
-            .run();
-        }
+        ({ editor, commands }) =>
+          commands.insertContent([{ type: this.name, attrs: { spec: JSON.stringify(defaultSpec(editor)) } }, { type: 'paragraph' }])
     };
   }
 });
-
-/** Tabellenname setzen (für die Quelle von Diagrammen). */
-export function setTableName(editor: Editor, name: string) {
-  const { $from } = editor.state.selection;
-  for (let d = $from.depth; d > 0; d--) {
-    const n = $from.node(d);
-    if (n.type.name === 'table') {
-      const pos = $from.before(d);
-      const old = (n.attrs.name as string) || '';
-      const tr = editor.state.tr.setNodeMarkup(pos, undefined, { ...n.attrs, name: name.trim() });
-      // Diagramme, die auf den alten Namen zeigen, mitnehmen
-      if (old) {
-        tr.doc.descendants((c, p) => {
-          if (c.type.name === 'chart' && c.attrs.table === old) tr.setNodeMarkup(p, undefined, { ...c.attrs, table: name.trim() });
-        });
-      }
-      editor.view.dispatch(tr);
-      return;
-    }
-  }
-}
-
-export function currentTableName(editor: Editor): string {
-  const { $from } = editor.state.selection;
-  for (let d = $from.depth; d > 0; d--) {
-    const n = $from.node(d);
-    if (n.type.name === 'table') return (n.attrs.name as string) || '';
-  }
-  return '';
-}

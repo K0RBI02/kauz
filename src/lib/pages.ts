@@ -266,15 +266,15 @@ export async function search(input: string): Promise<SearchHit[]> {
 
 // ── Aufgaben ───────────────────────────────────────────────────────────────
 
-export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null };
+export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null; due?: string | null };
 
 /**
  * Gleicht die Aufgaben-Tabelle mit den Checklisten-Punkten eines Protokolls ab.
  * Die ID eines Punkts ist seine 16-stellige ID im Dokument.
  */
 export async function syncTasks(pageId: string, workspaceId: string, userId: string, items: TaskItem[]) {
-  const rows = await db.getAll<{ id: string; text: string; done: number; assignee_id: string | null }>(
-    'SELECT id, text, done, assignee_id FROM tasks WHERE page_id = ?',
+  const rows = await db.getAll<{ id: string; text: string; done: number; assignee_id: string | null; due: string | null }>(
+    'SELECT id, text, done, assignee_id, due FROM tasks WHERE page_id = ?',
     [pageId]
   );
   const have = new Map(rows.map((r) => [r.id, r]));
@@ -282,25 +282,33 @@ export async function syncTasks(pageId: string, workspaceId: string, userId: str
   const t = now();
   const changes = items.filter((i) => {
     const r = have.get(i.id);
-    return !r || r.text !== i.text || !!r.done !== i.done || (r.assignee_id ?? null) !== (i.assignee ?? null);
+    return (
+      !r ||
+      r.text !== i.text ||
+      !!r.done !== i.done ||
+      (r.assignee_id ?? null) !== (i.assignee ?? null) ||
+      (i.due !== undefined && (r.due ?? null) !== (i.due ?? null))
+    );
   });
   const gone = rows.filter((r) => !keep.has(r.id));
   if (!changes.length && !gone.length) return;
   await db.writeTransaction(async (tx) => {
     for (const i of changes) {
       if (have.has(i.id)) {
-        await tx.execute('UPDATE tasks SET text = ?, done = ?, assignee_id = ?, updated_at = ? WHERE id = ?', [
+        await tx.execute('UPDATE tasks SET text = ?, done = ?, assignee_id = ?, due = coalesce(?, due), updated_at = ? WHERE id = ?', [
           i.text,
           i.done ? 1 : 0,
           i.assignee ?? null,
+          i.due === undefined ? null : i.due,
           t,
           i.id
         ]);
+        if (i.due === null) await tx.execute('UPDATE tasks SET due = NULL WHERE id = ?', [i.id]);
       } else {
         await tx.execute(
-          `INSERT INTO tasks (id, page_id, workspace_id, text, done, assignee_id, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [i.id, pageId, workspaceId, i.text, i.done ? 1 : 0, i.assignee ?? null, userId, t, t]
+          `INSERT INTO tasks (id, page_id, workspace_id, text, done, assignee_id, due, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [i.id, pageId, workspaceId, i.text, i.done ? 1 : 0, i.assignee ?? null, i.due ?? null, userId, t, t]
         );
       }
     }

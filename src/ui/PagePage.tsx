@@ -200,6 +200,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                 setCompose={setCompose}
                 onAdd={(body, a) => addComment(row.id, userId, ctx.name, body, a)}
                 onResolve={(cid) => resolveComment(cid, true)}
+                people={members}
               />
             )}
             <Outline
@@ -223,6 +224,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   userName={ctx.name}
                   readOnly={readOnly || effMode !== 'edit'}
                   onReady={onReady}
+                  people={members}
                 />
               </div>
             </div>

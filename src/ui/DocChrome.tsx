@@ -56,7 +56,7 @@ function KPop({
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Monatskalender (Mo–So), wie im Prototyp für Erstelldatum und Frist. */
-function Calendar({ value, onPick, min }: { value: string | null; onPick: (d: string) => void; min?: string }) {
+export function Calendar({ value, onPick, min }: { value: string | null; onPick: (d: string) => void; min?: string }) {
   const start = value ? new Date(value + 'T00:00:00') : new Date();
   const [m, setM] = useState(new Date(start.getFullYear(), start.getMonth(), 1));
   const today = ymd(new Date());
@@ -867,11 +867,13 @@ export function CommentLayer({
   compose,
   setCompose,
   onAdd,
-  onResolve
+  onResolve,
+  people = []
 }: {
   editor: Editor | null;
   pageId: string;
   ctx: Ctx;
+  people?: { user_id: string; name: string; email: string }[];
   compose: string | null;
   setCompose: (a: string | null) => void;
   onAdd: (body: string, anchor: string) => void;
@@ -961,22 +963,23 @@ export function CommentLayer({
                     </div>
                   );
                 })}
-                <textarea
-                  className="kin"
+                <MentionArea
+                  people={people}
+                  me={ctx.userId}
                   autoFocus={compose === a}
-                  rows={2}
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder={first ? 'Antworten …' : 'Kommentar zu diesem Absatz'}
+                  onChange={setDraft}
+                  placeholder={first ? 'Antworten … (Enter)' : 'Was würdest du ändern? @ erwähnt jemanden'}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && draft.trim()) {
+                    const send = first ? e.key === 'Enter' && !e.shiftKey : e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+                    if (send && draft.trim()) {
+                      e.preventDefault();
                       onAdd(draft.trim(), a);
                       setDraft('');
                       setCompose(null);
                     }
                     if (e.key === 'Escape') (setCompose(null), setOpen(null));
                   }}
-                  style={{ resize: 'none' }}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   {first ? (
@@ -1073,7 +1076,7 @@ export function Dock({
         <>
           <B
             label="Tabelle einfügen"
-            run={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
+            run={() => editor.chain().focus().insertSheet().run()}
             d={
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                 <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
@@ -1083,9 +1086,7 @@ export function Dock({
           />
           <B
             label="Diagramm einfügen"
-            run={() => {
-              if (!editor.chain().focus().insertChart().run()) toast('Leg zuerst eine Tabelle an. Das Diagramm holt sich die Werte von dort.');
-            }}
+            run={() => editor.chain().focus().insertChart().run()}
             d={
               <svg {...svg(1.7, 18)}>
                 <path d="M5 20V11M12 20V5M19 20v-6" />
@@ -1184,5 +1185,114 @@ export function Dock({
         Suche<span className="kdock-k">Strg K</span>
       </button>
     </div>
+  );
+}
+
+
+/** Textfeld mit @-Erwähnen: Auswahlliste der Leute im Team (wie im Prototyp). */
+function MentionArea({
+  people,
+  me,
+  value,
+  onChange,
+  placeholder,
+  autoFocus,
+  onKeyDown
+}: {
+  people: { user_id: string; name: string; email: string }[];
+  me: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  autoFocus?: boolean;
+  onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+}) {
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const [q, setQ] = useState<{ q: string; at: number } | null>(null);
+  const [i, setI] = useState(0);
+  const all = [...people.filter((p) => p.user_id !== me), { user_id: 'alle', name: 'alle', email: '' }];
+  const opts = q ? all.filter((p) => (p.name || p.email).toLowerCase().startsWith(q.q.toLowerCase())).slice(0, 6) : [];
+  const scan = (el: HTMLTextAreaElement) => {
+    const c = el.selectionStart ?? el.value.length;
+    const m = /(^|\s)@([A-Za-zÄÖÜäöüß]*)$/.exec(el.value.slice(0, c));
+    setQ(m ? { q: m[2], at: c - m[2].length - 1 } : null);
+    setI(0);
+  };
+  const pick = (p: { name: string; email: string }) => {
+    const el = ta.current;
+    if (!el || !q) return;
+    const c = el.selectionStart ?? el.value.length;
+    const nm = (p.name || p.email).split(/\s/)[0];
+    const nv = value.slice(0, q.at) + '@' + nm + ' ' + value.slice(c);
+    onChange(nv);
+    setQ(null);
+    const pos = q.at + nm.length + 2;
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(pos, pos);
+    });
+  };
+  return (
+    <span style={{ position: 'relative', display: 'block' }}>
+      <textarea
+        ref={ta}
+        className="kin"
+        autoFocus={autoFocus}
+        rows={2}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          scan(e.target);
+        }}
+        onClick={(e) => scan(e.currentTarget)}
+        placeholder={placeholder}
+        style={{ resize: 'none' }}
+        onKeyDown={(e) => {
+          if (opts.length) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setI((x) => (x + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length);
+              return;
+            }
+            if (e.key === 'Enter' || e.key === 'Tab') {
+              e.preventDefault();
+              pick(opts[i]);
+              return;
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setQ(null);
+              return;
+            }
+          }
+          onKeyDown(e);
+        }}
+      />
+      {opts.length > 0 && (
+        <div role="listbox" aria-label="Erwähnen" className="kment">
+          {opts.map((p, k) => {
+            const t = p.user_id === 'alle' ? { bg: '#EDEBE8', fg: '#3F3C39' } : tone(p.user_id, me);
+            return (
+              <button
+                key={p.user_id}
+                role="option"
+                aria-selected={k === i}
+                className="ki"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(p);
+                }}
+                style={{ background: k === i ? '#F4F3F1' : undefined }}
+              >
+                <span className="kchk-av" style={{ background: t.bg, color: t.fg }}>
+                  {p.user_id === 'alle' ? '@' : initial(p.name || p.email)}
+                </span>
+                {p.user_id === 'alle' ? 'alle' : (p.name || p.email).split(/\s/)[0]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </span>
   );
 }
