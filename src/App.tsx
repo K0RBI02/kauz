@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { listenDeepLinks } from './lib/deeplink';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
-import { configMissing, startAuthSync, type Gate } from './lib/sync';
+import { configMissing, connect, signOut, startAuthSync, syncInfo, type Gate } from './lib/sync';
+import { db } from './lib/db';
 import { emptyTrash, ensureWorkspace } from './lib/pages';
 import { Login } from './components/Login';
 import { CodeScreen } from './components/CodeScreen';
@@ -93,7 +94,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
   }, []);
 
   if (wsError) return <Center>Workspace-Fehler: {wsError}</Center>;
-  if (!workspaceId) return <Center>Warte auf den ersten Abgleich … (beim ersten Anmelden braucht es Internet)</Center>;
+  if (!workspaceId) return <WaitSync />;
 
   const ctx = { userId, email, name, workspaceId, onDebug: () => setDebug(true) };
   if (isMobile()) return <MobileApp ctx={ctx} />;
@@ -122,5 +123,45 @@ function Main({ userId, email }: { userId: string; email: string }) {
       <Shortcuts />
       <Toaster />
     </>
+  );
+}
+
+/** Erster Abgleich: nach ein paar Sekunden zeigen, woran es hängt, statt nur zu warten. */
+function WaitSync() {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    const i = setInterval(() => setT((x) => x + 1), 1000);
+    return () => clearInterval(i);
+  }, []);
+  const st = db.currentStatus;
+  const df = st.dataFlowStatus;
+  const errs = [syncInfo.error, df?.downloadError?.message, df?.uploadError?.message].filter(Boolean);
+  return (
+    <div className="login" style={{ color: 'var(--mute-2)', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
+      <div>Warte auf den ersten Abgleich … (beim ersten Anmelden braucht es Internet)</div>
+      {(t >= 8 || errs.length > 0) && (
+        <div style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 560, userSelect: 'text' }}>
+          <div>Schritt: {syncInfo.step}</div>
+          <div>PowerSync: {syncInfo.host}</div>
+          <div>
+            Verbindung: {st.connected ? 'steht' : st.connecting ? 'wird aufgebaut' : 'keine'}
+            {st.hasSynced ? ' · schon einmal abgeglichen' : ''}
+          </div>
+          {errs.map((e) => (
+            <div key={e} style={{ color: 'var(--danger, #b3261e)' }}>
+              Fehler: {e}
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 10 }}>
+            <button type="button" className="btn" onClick={() => connect().catch(() => {})}>
+              Erneut verbinden
+            </button>
+            <button type="button" className="btn" onClick={() => signOut().then(() => location.reload())}>
+              Abmelden
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

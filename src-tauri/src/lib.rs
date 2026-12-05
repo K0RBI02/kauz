@@ -53,6 +53,7 @@ async fn connect<R: Runtime>(
         .database_from_javascript_handle(handle)
         .map_err(|e| e.to_string())?;
 
+    log::info!("Verbinde mit PowerSync: {endpoint}");
     let auth = SupabaseAuthenticator::new(app.clone(), state.0.clone());
     let uploader = SupabaseUploader::new(app.clone(), database.clone(), state.0.clone(), client.inner().clone());
 

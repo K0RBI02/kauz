@@ -29,10 +29,40 @@ async function pushSession(session: Session | null) {
   });
 }
 
+/** Letzter Fehler beim Verbinden – der Warte-Bildschirm zeigt ihn an. */
+export const syncInfo = { error: '', step: 'noch nicht gestartet', host: hostOf(POWERSYNC_URL) };
+
+function hostOf(u: string) {
+  try {
+    return new URL(u).host;
+  } catch {
+    return u ? `ungültig: "${u}"` : 'fehlt';
+  }
+}
+
+function fmtErr(e: unknown) {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  try {
+    return JSON.stringify(e);
+  } catch {
+    return String(e);
+  }
+}
+
 /** Startet den Sync (läuft in Rust weiter, bis `disconnect` kommt). */
 export async function connect() {
-  await initDb();
-  await invoke('connect', { handle: db.rustHandle });
+  try {
+    syncInfo.error = '';
+    syncInfo.step = 'lokale Datenbank öffnen';
+    await initDb();
+    syncInfo.step = 'mit PowerSync verbinden';
+    await invoke('connect', { handle: db.rustHandle });
+    syncInfo.step = 'verbunden, warte auf Daten';
+  } catch (e) {
+    syncInfo.error = `${syncInfo.step}: ${fmtErr(e)}`;
+    throw e;
+  }
 }
 
 /** Trennt den Sync – zum Offline-Testen, ohne WLAN auszuschalten. */
@@ -98,6 +128,7 @@ export async function verifyCode(code: string): Promise<'ok' | 'wrong' | 'locked
 
 /** Nach der Freigabe: Sync starten und offene Einladungen annehmen. */
 async function afterGate(session: Session) {
+  syncInfo.step = 'Anmeldung freigegeben';
   const sid = sessionIdOf(session);
   if (sid) localStorage.setItem(gateKey(sid), 'ok');
   await connect().catch((e) => console.error('connect fehlgeschlagen', e));
