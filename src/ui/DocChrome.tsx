@@ -747,36 +747,58 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
 
 // ── Inhaltsverzeichnis rechts ──────────────────────────────────────────────
 
-type Head = { id: number; text: string; el: HTMLElement };
+type Head = { id: number; text: string };
 
 export function Outline({ editor, source }: { editor: Editor | null; source?: { href: string; title: string } | null }) {
   const [heads, setHeads] = useState<Head[]>([]);
   const [act, setAct] = useState(0);
+  const lock = useRef(0);
+  // Überschriften immer frisch aus dem Editor holen: Yjs kann die DOM-Knoten jederzeit ersetzen
+  const els = () => (editor ? (Array.from(editor.view.dom.querySelectorAll(':scope > h2')) as HTMLElement[]).filter((el) => el.textContent?.trim()) : []);
   useEffect(() => {
     if (!editor) return;
     const read = () => {
-      const els = Array.from(editor.view.dom.querySelectorAll(':scope > h2')) as HTMLElement[];
-      setHeads(els.map((el, i) => ({ id: i, text: el.textContent?.trim() || 'Ohne Titel', el })).filter((h) => h.text));
+      const next = els().map((el, i) => ({ id: i, text: el.textContent!.trim() }));
+      setHeads((cur) => (cur.length === next.length && cur.every((h, i) => h.text === next[i].text) ? cur : next));
     };
     read();
     editor.on('update', read);
+    editor.on('create', read);
+    const t = setInterval(read, 2000);
     return () => {
       editor.off('update', read);
+      editor.off('create', read);
+      clearInterval(t);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
   useEffect(() => {
     const on = () => {
-      const y = 140;
+      if (Date.now() < lock.current) return;
+      const list = els();
+      if (!list.length) return;
+      const hd = document.querySelector('.khdr');
+      const line = (hd ? hd.getBoundingClientRect().height : 64) + 48;
       let cur = 0;
-      heads.forEach((h, i) => {
-        if (h.el.getBoundingClientRect().top - y <= 0) cur = i;
+      list.forEach((el, i) => {
+        if (el.getBoundingClientRect().top <= line) cur = i;
       });
+      // Ganz unten angekommen: letzter Abschnitt, auch wenn seine Überschrift nicht mehr nach oben kommt
+      const doc = document.documentElement;
+      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= doc.scrollHeight - 4) cur = list.length - 1;
       setAct(cur);
     };
     on();
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, [heads]);
+    document.addEventListener('scroll', on, { passive: true, capture: true });
+    window.addEventListener('resize', on);
+    const t = setInterval(on, 1000);
+    return () => {
+      document.removeEventListener('scroll', on, { capture: true });
+      window.removeEventListener('resize', on);
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heads, editor]);
   if (heads.length < 2 && !source) return null;
   const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   return (
@@ -795,10 +817,13 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
                 style={{ color: on ? '#1F1E1D' : '#8A867F' }}
                 onClick={(e) => {
                   e.preventDefault();
+                  const el = els()[i];
+                  if (!el) return;
                   const hd = document.querySelector('.khdr');
                   const off = (hd ? hd.getBoundingClientRect().height : 64) + 24;
-                  window.scrollTo({ top: Math.max(0, h.el.getBoundingClientRect().top + window.scrollY - off), behavior: calm() ? 'auto' : 'smooth' });
+                  window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: calm() ? 'auto' : 'smooth' });
                   setAct(i);
+                  lock.current = Date.now() + 900;
                 }}
               >
                 <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.text}</span>
