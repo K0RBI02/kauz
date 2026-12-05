@@ -2,7 +2,7 @@
 
 Local-first Notiz-App für Windows, Linux und Android. Domain: getfude.app.
 
-**Stand: Phase 1, Schritt 2 – Startseite und Dokument im Design des Prototyps.** Seiten (Dokumente und Protokolle), Ordner, Papierkorb und Aufgaben liegen so in der Datenbank, wie der Bauplan es vorsieht. Das Protokoll hat noch keinen eigenen Editor (Beschlüsse, Checklisten, Diktat kommen als Nächstes).
+**Stand: Phase 1, Schritt 3 – Protokoll.** Startseite, Dokument und Protokoll sind im Design des Prototyps. Im Protokoll macht „! “ am Zeilenanfang einen Beschluss und „[] “ eine Aufgabe; Aufgaben landen im Eingang. „Als Dokument ausarbeiten“ legt ein Dokument mit Beschlüssen, Aufgaben und Notizen an. Noch offen in Phase 1: Diktat, PDF-Export, Einstellungen, Tastenkürzel-Übersicht. @-Erwähnungen kommen mit dem Team in Phase 2.
 
 Die Sync-Details (früher Debug-Panel) öffnest du mit **Strg+Shift+D** oder über das Menü oben rechts.
 

@@ -1,0 +1,313 @@
+import { useEffect, useRef, useState } from 'react';
+import { InputRule, mergeAttributes, Node, type JSONContent } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
+import Text from '@tiptap/extension-text';
+import Bold from '@tiptap/extension-bold';
+import Italic from '@tiptap/extension-italic';
+import Collaboration from '@tiptap/extension-collaboration';
+import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type ReactNodeViewProps } from '@tiptap/react';
+import { Plugin } from '@tiptap/pm/state';
+import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
+import * as Y from 'yjs';
+import { rid } from '../lib/ids';
+import { createPage, saveUpdate, syncTasks } from '../lib/pages';
+import { docSchema } from './docSchema';
+import { usePageDoc, type Props } from './usePageDoc';
+
+/*
+ * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
+ * Aufgaben-ID), eine Art (Notiz, Beschluss, Aufgabe), die Uhrzeit, zu der sie entstand,
+ * und bei Aufgaben „erledigt“.
+ *   „! “ am Zeilenanfang  → Beschluss
+ *   „[] “ am Zeilenanfang → Aufgabe
+ *   Klick auf das Zeichen links: Notiz → Beschluss → Aufgabe → erledigt → Notiz
+ */
+
+export type LineKind = 'note' | 'decision' | 'task';
+export type LineInfo = { id: string; kind: LineKind; done: boolean; t: string | null; text: string; content: JSONContent[] };
+
+const nowIso = () => new Date().toISOString();
+
+const ProtoDocument = Document.extend({ content: 'line+' });
+
+const Line = Node.create({
+  name: 'line',
+  group: 'block',
+  content: 'inline*',
+  defining: true,
+
+  addAttributes() {
+    return {
+      id: { default: null, parseHTML: (el) => el.getAttribute('data-lid'), renderHTML: (a) => ({ 'data-lid': a.id }) },
+      kind: { default: 'note', parseHTML: (el) => el.getAttribute('data-kind') ?? 'note', renderHTML: (a) => ({ 'data-kind': a.kind }) },
+      t: { default: null, parseHTML: (el) => el.getAttribute('data-t'), renderHTML: (a) => ({ 'data-t': a.t }) },
+      done: {
+        default: false,
+        parseHTML: (el) => el.getAttribute('data-done') === 'true',
+        renderHTML: (a) => ({ 'data-done': a.done ? 'true' : 'false' })
+      }
+    };
+  },
+
+  parseHTML: () => [{ tag: 'div[data-line]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-line': '' }), 0],
+
+  addNodeView() {
+    return ReactNodeViewRenderer(LineView);
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { $from, empty } = this.editor.state.selection;
+        const node = $from.parent;
+        if (node.type.name !== 'line') return false;
+        // Leere Beschluss-/Aufgabenzeile: Enter macht sie wieder zur Notiz
+        if (empty && node.content.size === 0 && node.attrs.kind !== 'note') {
+          return this.editor.commands.updateAttributes('line', { kind: 'note', done: false });
+        }
+        return this.editor
+          .chain()
+          .splitBlock({ keepMarks: false })
+          .updateAttributes('line', { id: rid(), kind: 'note', t: nowIso(), done: false })
+          .run();
+      }
+    };
+  },
+
+  addInputRules() {
+    const toKind = (find: RegExp, kind: LineKind) =>
+      new InputRule({
+        find,
+        handler: ({ state, range }) => {
+          const $pos = state.doc.resolve(range.from);
+          if ($pos.parent.type.name !== 'line') return null;
+          state.tr.delete(range.from, range.to);
+          state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind, done: false });
+        }
+      });
+    return [toKind(/^!\s$/, 'decision'), toKind(/^\[\]\s$/, 'task')];
+  },
+
+  addProseMirrorPlugins() {
+    // Jede Zeile braucht eine eindeutige ID und eine Uhrzeit (auch nach Einfügen/Teilen).
+    return [
+      new Plugin({
+        appendTransaction: (trs, _old, state) => {
+          if (!trs.some((tr) => tr.docChanged && !tr.getMeta(ySyncPluginKey))) return null;
+          const seen = new Set<string>();
+          const tr = state.tr;
+          state.doc.forEach((node, pos) => {
+            if (node.type.name !== 'line') return;
+            const id = node.attrs.id as string | null;
+            if (id && !seen.has(id)) {
+              seen.add(id);
+              if (!node.attrs.t) tr.setNodeMarkup(pos, undefined, { ...node.attrs, t: nowIso() });
+              return;
+            }
+            const fresh = rid();
+            seen.add(fresh);
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, id: fresh, t: node.attrs.t ?? nowIso() });
+          });
+          return tr.docChanged ? tr : null;
+        }
+      })
+    ];
+  }
+});
+
+const hm = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+const KIND_NAME: Record<LineKind, string> = { note: 'Notiz', decision: 'Beschluss', task: 'Aufgabe' };
+const PH: Record<LineKind, string> = {
+  note: 'Notiz … („!“ für Beschluss, „[]“ für Aufgabe)',
+  decision: 'Beschluss …',
+  task: 'Aufgabe …'
+};
+
+function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps) {
+  const kind = node.attrs.kind as LineKind;
+  const done = !!node.attrs.done;
+  const editable = editor.isEditable;
+  const pos = typeof getPos === 'function' ? getPos() : undefined;
+  const isLast = pos !== undefined && pos + node.nodeSize === editor.state.doc.content.size;
+  const showPh = node.content.size === 0 && (isLast || kind !== 'note');
+
+  const cycle = () => {
+    if (kind === 'note') updateAttributes({ kind: 'decision', done: false });
+    else if (kind === 'decision') updateAttributes({ kind: 'task', done: false });
+    else if (!done) updateAttributes({ done: true });
+    else updateAttributes({ kind: 'note', done: false });
+  };
+
+  return (
+    <NodeViewWrapper className="pr-line" data-kind={kind} data-done={done} data-lid={node.attrs.id}>
+      <span className="pr-time" contentEditable={false} title={node.attrs.t ? new Date(node.attrs.t).toLocaleString('de-DE') : ''}>
+        {hm(node.attrs.t)}
+      </span>
+      <button
+        className="pr-mark"
+        contentEditable={false}
+        disabled={!editable}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={cycle}
+        title={editable ? 'Klick: Notiz → Beschluss → Aufgabe → erledigt' : KIND_NAME[kind]}
+        aria-label={`Art der Zeile: ${KIND_NAME[kind]}${kind === 'task' && done ? ', erledigt' : ''}`}
+      >
+        {kind === 'note' && <span className="pr-dot" />}
+        {kind === 'decision' && (
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3l9 9-9 9-9-9z" />
+          </svg>
+        )}
+        {kind === 'task' && (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="4" />
+            {done && <path d="M8.5 12.2l2.4 2.4 4.6-5" />}
+          </svg>
+        )}
+      </button>
+      <div className="pr-txt-wrap">
+        {showPh && editable && (
+          <span className="pr-ph" contentEditable={false} aria-hidden="true">
+            {PH[kind]}
+          </span>
+        )}
+        <NodeViewContent className="pr-txt" />
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+export function protoExtensions() {
+  return [ProtoDocument, Line, Text, Bold, Italic];
+}
+
+/** Alle Zeilen mit Art, Text und Inhalt. */
+export function linesOf(doc: { forEach: (f: (n: any) => void) => void }): LineInfo[] {
+  const out: LineInfo[] = [];
+  doc.forEach((n) => {
+    if (n.type.name !== 'line') return;
+    out.push({
+      id: n.attrs.id,
+      kind: n.attrs.kind,
+      done: !!n.attrs.done,
+      t: n.attrs.t,
+      text: n.textContent,
+      content: (n.toJSON().content ?? []) as JSONContent[]
+    });
+  });
+  return out;
+}
+
+/** Aus den Zeilen eines Protokolls ein Dokument bauen: Beschlüsse, Aufgaben, Notizen. */
+export function buildDocJSON(lines: LineInfo[]): JSONContent {
+  const filled = lines.filter((l) => l.text.trim());
+  const para = (l: LineInfo): JSONContent => ({ type: 'paragraph', content: l.content.length ? l.content : undefined });
+  const h = (text: string): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
+  const content: JSONContent[] = [];
+  const dec = filled.filter((l) => l.kind === 'decision');
+  const tasks = filled.filter((l) => l.kind === 'task');
+  const notes = filled.filter((l) => l.kind === 'note');
+  if (dec.length) {
+    content.push(h('Beschlüsse'), { type: 'bulletList', content: dec.map((l) => ({ type: 'listItem', content: [para(l)] })) });
+  }
+  if (tasks.length) {
+    content.push(h('Aufgaben'), {
+      type: 'taskList',
+      content: tasks.map((l) => ({ type: 'taskItem', attrs: { checked: l.done }, content: [para(l)] }))
+    });
+  }
+  if (notes.length) content.push(h('Notizen'), ...notes.map(para));
+  if (!content.length) content.push({ type: 'paragraph' });
+  return { type: 'doc', content };
+}
+
+/** „Als Dokument ausarbeiten“: legt ein Dokument mit Verweis auf das Protokoll an. */
+export async function protoToDoc(opts: {
+  lines: LineInfo[];
+  title: string;
+  protoId: string;
+  folderId: string | null;
+  workspaceId: string;
+  userId: string;
+}) {
+  const id = await createPage(opts.workspaceId, opts.userId, 'doc', {
+    title: opts.title || 'Protokoll ausgearbeitet',
+    folderId: opts.folderId,
+    fromPageId: opts.protoId
+  });
+  const ydoc = prosemirrorJSONToYDoc(docSchema(), buildDocJSON(opts.lines), 'default');
+  await saveUpdate(id, opts.workspaceId, opts.userId, Y.encodeStateAsUpdate(ydoc));
+  ydoc.destroy();
+  return id;
+}
+
+// ── Editor ─────────────────────────────────────────────────────────────────
+
+export function ProtoEditor(props: Props & { onLines?: (l: LineInfo[]) => void; editorRef?: React.MutableRefObject<{ lines: () => LineInfo[] } | null> }) {
+  const { ydoc, loaded } = usePageDoc(props);
+  if (!loaded) return <div className="pr-lines" aria-busy="true" />;
+  return <LoadedProto key={props.pageId} ydoc={ydoc} {...props} />;
+}
+
+function LoadedProto({
+  ydoc,
+  readOnly,
+  pageId,
+  workspaceId,
+  userId,
+  onLines,
+  editorRef
+}: Props & {
+  ydoc: Y.Doc;
+  onLines?: (l: LineInfo[]) => void;
+  editorRef?: React.MutableRefObject<{ lines: () => LineInfo[] } | null>;
+}) {
+  const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const editor = useEditor(
+    {
+      editable: !readOnly,
+      extensions: [...protoExtensions(), Collaboration.configure({ document: ydoc })],
+      editorProps: { attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' } },
+      onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
+      onUpdate: ({ editor, transaction }) => {
+        const lines = linesOf(editor.state.doc);
+        onLines?.(lines);
+        // Aufgaben-Tabelle nur bei eigenen Änderungen abgleichen, nicht bei eingehenden
+        if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;
+        clearTimeout(taskTimer.current);
+        taskTimer.current = setTimeout(() => {
+          const items = lines.filter((l) => l.kind === 'task' && l.id).map((l) => ({ id: l.id, text: l.text.trim(), done: l.done }));
+          syncTasks(pageId, workspaceId, userId, items).catch((e) => console.error('Aufgaben abgleichen', e));
+        }, 800);
+      }
+    },
+    [ydoc, readOnly]
+  );
+
+  useEffect(() => () => clearTimeout(taskTimer.current), []);
+  useEffect(() => {
+    if (!editorRef) return;
+    editorRef.current = editor ? { lines: () => linesOf(editor.state.doc) } : null;
+  }, [editor, editorRef]);
+
+  return <EditorContent editor={editor} />;
+}
+
+/** Laufzeit der Besprechung als „0:42“. */
+export function useDuration(start: string, end: string | null) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (end) return;
+    const t = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, [end]);
+  const ms = Math.max(0, (end ? Date.parse(end) : now) - Date.parse(start));
+  const min = Math.floor(ms / 60000);
+  return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+}
