@@ -4,7 +4,7 @@
 -- Schreiben (senden) dürfen nur Mitglieder mit Schreibrecht; Betrachter sehen nur mit.
 -- In Supabase zusätzlich: Realtime → Settings → "Allow public access" ausschalten.
 
-alter table realtime.messages enable row level security;
+-- RLS ist auf realtime.messages in Supabase schon an (und die Tabelle gehört nicht uns).
 
 drop policy if exists fude_page_listen on realtime.messages;
 create policy fude_page_listen on realtime.messages
