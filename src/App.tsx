@@ -11,7 +11,6 @@ import { DebugPanel } from './components/DebugPanel';
 import { Shortcuts } from './components/Shortcuts';
 import { StartPage } from './ui/StartPage';
 import { PagePage } from './ui/PagePage';
-import { SettingsPage } from './ui/SettingsPage';
 import { MobileApp } from './mobile/MobileApp';
 import { go, Toaster, useRoute, useWatch } from './ui/hooks';
 import { isMobile } from './ui/platform';
@@ -113,7 +112,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
       {route.name === 'page' ? (
         <PagePage key={route.id} id={route.id} ctx={ctx} />
       ) : route.name === 'settings' ? (
-        <SettingsPage tab={route.tab} ctx={ctx} />
+        <StartPage route={{ name: 'start', pane: 'inbox' }} ctx={ctx} settings={route.tab} />
       ) : (
         <StartPage route={route} ctx={ctx} />
       )}

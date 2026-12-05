@@ -4252,3 +4252,215 @@ body.scrolled .pr-hdr {
   line-height: inherit;
   min-width: 0;
 }
+
+/* ── Einstellungen (im Startseiten-Rahmen, nach Prototyp) ───────────────── */
+.st-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  color: #6b6863;
+  cursor: pointer;
+}
+.set-h1 {
+  margin: 10px 0 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 1.1;
+  color: #1f1e1d;
+}
+.set-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 56px;
+  margin-top: 48px;
+  align-items: start;
+}
+.set-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 6px;
+  min-height: 40px;
+}
+.set-head h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.2;
+  color: #1f1e1d;
+}
+.set-list {
+  margin-top: 12px;
+}
+.set-row2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 12px;
+  border-top: 1px solid #f0eeeb;
+}
+.set-list > .set-row2:first-child {
+  border-top: 0;
+}
+.set-lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.set-l {
+  font-size: 15px;
+  font-weight: 500;
+  color: #1f1e1d;
+}
+.set-h,
+.set-note {
+  font-size: 13px;
+  color: #6b6863;
+}
+.set-note {
+  margin: 14px 12px 0;
+}
+.set-val {
+  font-size: 15px;
+  color: #1f1e1d;
+}
+.set-inline {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  padding: 4px 8px;
+  margin: -5px -9px -5px 0;
+  font: inherit;
+  font-size: 15px;
+  color: #1f1e1d;
+  text-align: right;
+  outline: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.set-inline:hover {
+  background: #f7f6f4;
+}
+.set-inline:focus {
+  background: #fff;
+  border-color: #cfcbc5;
+  text-align: left;
+}
+.set-field {
+  height: 34px;
+  border: 1px solid #e8e6e3;
+  border-radius: 10px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: #1f1e1d;
+  outline: none;
+}
+.set-field:focus {
+  border-color: #cfcbc5;
+  box-shadow: 0 0 0 3px #f1f0ee;
+}
+.st-sbtn {
+  flex: none;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: #1f1e1d;
+  cursor: pointer;
+}
+.st-sbtn:hover:not(:disabled) {
+  background-color: #f4f3f1;
+}
+.set-row2 .k-sw {
+  margin-left: 0;
+}
+.set-live {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f6b3a;
+  background: #e3f2e8;
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.set-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: #f4f3f1;
+  border-radius: 10px;
+}
+.set-seg button {
+  border: 0;
+  background: transparent;
+  color: #55524e;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.set-seg button[aria-checked='true'] {
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(31, 30, 29, 0.12);
+  color: #1f1e1d;
+  font-weight: 600;
+}
+.set-nav {
+  position: sticky;
+  top: 96px;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.set-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px 8px 14px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  color: #1f1e1d;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.15s ease;
+}
+.set-tab:hover {
+  background-color: #f7f6f4;
+}
+.set-tab[aria-current='true'] {
+  font-weight: 600;
+}
+.set-bar {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 0;
+  margin-top: 0;
+  background: #1f1e1d;
+  border-radius: 1px;
+  transition: height 0.35s cubic-bezier(0.3, 0.7, 0.2, 1), margin-top 0.35s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.set-tab[aria-current='true'] .set-bar {
+  height: 18px;
+  margin-top: -9px;
+}
