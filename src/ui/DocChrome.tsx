@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, setRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
+import { createPortal } from 'react-dom';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
 import { initial, tone } from './people';
 import type { Ctx } from './platform';
@@ -571,16 +572,13 @@ export function ShareMenu({
                     {m.role === 'owner' ? (
                       <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>Inhaber</span>
                     ) : (
-                      <select
-                        className="ksel"
-                        value={m.role === 'viewer' ? 'comment' : 'edit'}
+                      <RoleSelect
+                        value={m.role === 'viewer' ? 'viewer' : 'editor'}
                         disabled={!isOwner}
-                        onChange={(e) => setRole(m.id, e.target.value === 'edit' ? 'editor' : 'viewer')}
-                        aria-label={`Rechte für ${m.name || m.email}`}
-                      >
-                        <option value="comment">kann kommentieren</option>
-                        <option value="edit">kann bearbeiten</option>
-                      </select>
+                        onPick={(v) => setRole(m.id, v as 'editor' | 'viewer')}
+                        label={`Rechte für ${m.name || m.email}`}
+                        opts={ROLE_OPTS}
+                      />
                     )}
                   </div>
                 );
@@ -601,16 +599,13 @@ export function ShareMenu({
                         <span>{mine ? `${m.name || m.email} (du)` : m.name || m.email}</span>
                         <span>{m.email}</span>
                       </span>
-                      <select
-                        className="ksel"
+                      <RoleSelect
                         value={m.role === 'viewer' ? 'viewer' : 'editor'}
                         disabled={!canEdit || mine}
-                        onChange={(e) => setPageRole(m.id, e.target.value as 'editor' | 'viewer')}
-                        aria-label={`Rechte für ${m.name || m.email}`}
-                      >
-                        <option value="viewer">kann kommentieren</option>
-                        <option value="editor">kann bearbeiten</option>
-                      </select>
+                        onPick={(v) => setPageRole(m.id, v as 'editor' | 'viewer')}
+                        label={`Rechte für ${m.name || m.email}`}
+                        opts={ROLE_OPTS}
+                      />
                       {(canEdit || mine) && (
                         <button
                           className="kb kicon28"
@@ -736,17 +731,18 @@ export function ShareMenu({
                   </div>
                   <label className="kpub-line">
                     Wer den Link hat, kann
-                    <select
-                      className="ksel bordered"
+                    <RoleSelect
+                      bordered
                       value={share.role ?? 'read'}
                       disabled={!canEdit}
-                      onChange={(e) => updateShare(share.id, { role: e.target.value })}
-                      aria-label="Rechte für den Link"
-                    >
-                      <option value="read">nur lesen, ohne Konto</option>
-                      <option value="comment">kommentieren, mit Konto</option>
-                      <option value="edit">bearbeiten, mit Konto</option>
-                    </select>
+                      onPick={(v) => updateShare(share.id, { role: v })}
+                      label="Rechte für den Link"
+                      opts={[
+                        ['read', 'nur lesen, ohne Konto'],
+                        ['comment', 'kommentieren, mit Konto'],
+                        ['edit', 'bearbeiten, mit Konto']
+                      ]}
+                    />
                   </label>
                   <div className="kpub-line">
                     Gültig
@@ -1499,5 +1495,113 @@ function MentionArea({
         </div>
       )}
     </span>
+  );
+}
+
+
+const ROLE_OPTS: [string, string, string][] = [
+  ['editor', 'kann bearbeiten', 'Lesen, schreiben und ändern'],
+  ['viewer', 'kann kommentieren', 'Lesen und Kommentare schreiben']
+];
+
+/** Rechte-Auswahl als eigenes kleines Menü (statt der Windows-Auswahlliste). */
+function RoleSelect({
+  value,
+  opts,
+  onPick,
+  disabled,
+  label,
+  bordered
+}: {
+  value: string;
+  opts: ([string, string] | [string, string, string])[];
+  onPick: (v: string) => void;
+  disabled?: boolean;
+  label: string;
+  bordered?: boolean;
+}) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const [closing, setClosing] = useState(false);
+  const close = () => {
+    setClosing(true);
+    setTimeout(() => (setAt(null), setClosing(false)), 120);
+  };
+  useEffect(() => {
+    if (!at) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close();
+      }
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, [at]);
+  const cur = opts.find((o) => o[0] === value) ?? opts[0];
+  const open = () => {
+    const r = btn.current!.getBoundingClientRect();
+    const h = opts.length * 52 + 12;
+    const up = r.bottom + 6 + h > window.innerHeight;
+    setAt({ x: Math.max(8, Math.round(r.right - 250)), y: Math.round(up ? window.innerHeight - r.top + 6 : r.bottom + 6), up });
+  };
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={bordered ? 'krole bordered' : 'krole'}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={!!at}
+        aria-label={label}
+        onClick={() => (at ? close() : open())}
+      >
+        {cur[1]}
+        {!disabled && (
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        )}
+      </button>
+      {at &&
+        createPortal(
+          <>
+            <div className="scrim" style={{ zIndex: 60 }} onClick={close} aria-hidden="true" />
+            <div
+              className="kpop krole-menu"
+              role="listbox"
+              aria-label={label}
+              data-closing={closing}
+              style={at.up ? { left: at.x, bottom: at.y } : { left: at.x, top: at.y }}
+            >
+              {opts.map(([v, l, hint]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="option"
+                  aria-selected={v === value}
+                  className="ki"
+                  onClick={() => {
+                    if (v !== value) onPick(v);
+                    close();
+                  }}
+                >
+                  <span className="krole-t">
+                    <span>{l}</span>
+                    {hint && <span>{hint}</span>}
+                  </span>
+                  {v === value && (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 12l5 5L19 7" />
+                    </svg>
+                  )}
+                </button>
+              ))}
+            </div>
+          </>,
+          document.body
+        )}
+    </>
   );
 }

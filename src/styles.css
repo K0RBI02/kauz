@@ -5086,3 +5086,83 @@ body.scrolled .pg-hdr {
     border-bottom-color: #eceae7;
   }
 }
+
+/* Rechte-Auswahl im Teilen-Menü */
+.krole {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 8px 0 10px;
+  background: #f4f3f1;
+  font: inherit;
+  font-size: 12px;
+  color: #1f1e1d;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+.krole:hover:not(:disabled) {
+  background: #ecebe8;
+}
+.krole:disabled {
+  background: transparent;
+  color: #6b6863;
+  cursor: default;
+  padding: 0;
+}
+.krole svg {
+  color: #8a867f;
+}
+.krole.bordered {
+  margin-left: 0;
+  height: 32px;
+  border: 1px solid #e8e6e3;
+  background: #fff;
+  font-size: 13px;
+}
+.krole-menu {
+  position: fixed;
+  z-index: 61;
+  width: 250px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.krole-menu .ki {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  color: #1f1e1d;
+  text-align: left;
+  cursor: pointer;
+}
+.krole-menu .ki:hover,
+.krole-menu .ki[aria-selected='true'] {
+  background: #f4f3f1;
+}
+.krole-t {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.krole-t > span:first-child {
+  font-size: 13px;
+  font-weight: 500;
+}
+.krole-t > span:last-child {
+  font-size: 12px;
+  color: #6b6863;
+}

@@ -208,7 +208,7 @@ export function ChecklistLayer({ editor, people, me }: { editor: Editor; people:
       const up = r.bottom + 6 + H > window.innerHeight && r.top - 6 - H > 0;
       const left = r.right - W < 8;
       setHov(null);
-      setPop({ pos, kind, x: Math.round(left ? r.left : r.right), y: Math.round(up ? r.top - 6 : r.bottom + 6), up, left });
+      setPop({ pos, kind, x: Math.max(8, Math.round(left ? r.left : r.right - W)), y: Math.round(up ? window.innerHeight - r.top + 6 : r.bottom + 6), up, left });
     };
     if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('kchips', 1));
   }, [editor, people, me]);
@@ -283,7 +283,7 @@ export function ChecklistLayer({ editor, people, me }: { editor: Editor; people:
         <div
           ref={popRef}
           className="kpop knp kchkpop"
-          style={{ left: pop.x, top: pop.y, transform: `${pop.left ? '' : 'translateX(-100%)'} ${pop.up ? 'translateY(-100%)' : ''}` }}
+          style={pop.up ? { left: pop.x, bottom: pop.y } : { left: pop.x, top: pop.y }}
         >
           {pop.kind === 'who' ? (
             <div role="listbox" aria-label="Person zuweisen" className="kchk-people">
