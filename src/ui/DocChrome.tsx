@@ -1533,13 +1533,13 @@ function MentionArea({
 }
 
 
-const ROLE_OPTS: [string, string, string][] = [
+export const ROLE_OPTS: [string, string, string][] = [
   ['editor', 'kann bearbeiten', 'Lesen, schreiben und ändern'],
   ['viewer', 'kann kommentieren', 'Lesen und Kommentare schreiben']
 ];
 
 /** Rechte-Auswahl als eigenes kleines Menü (statt der Windows-Auswahlliste). */
-function RoleSelect({
+export function RoleSelect({
   value,
   opts,
   onPick,

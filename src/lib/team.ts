@@ -7,7 +7,7 @@ import { supabase } from './sync';
 export type Role = 'owner' | 'editor' | 'viewer';
 export const ROLE_LABEL: Record<Role, string> = { owner: 'Verwaltet', editor: 'Bearbeitet', viewer: 'Liest' };
 
-const ok = <T,>(r: { data: T; error: { message: string } | null }) => {
+const ok = <T>(r: { data: T; error: { message: string } | null }) => {
   if (r.error) throw new Error(r.error.message);
   return r.data;
 };
@@ -17,13 +17,7 @@ const ok = <T,>(r: { data: T; error: { message: string } | null }) => {
 export type Invite = { id: string; email: string; role: Role; created_at: string };
 
 export async function listInvites(workspaceId: string): Promise<Invite[]> {
-  return ok(
-    await supabase
-      .from('workspace_invites')
-      .select('id, email, role, created_at')
-      .eq('workspace_id', workspaceId)
-      .order('created_at')
-  ) as Invite[];
+  return ok(await supabase.from('workspace_invites').select('id, email, role, created_at').eq('workspace_id', workspaceId).order('created_at')) as Invite[];
 }
 
 /** Einladen per E-Mail. Die Person tritt bei ihrer nächsten Anmeldung automatisch bei. */
@@ -46,6 +40,16 @@ export async function removeMember(memberRowId: string) {
   await db.execute('DELETE FROM workspace_members WHERE id = ?', [memberRowId]);
 }
 
+/** Team verlassen (007_teams.sql). Der letzte Verwalter kann nicht gehen. */
+export async function leaveTeam(workspaceId: string) {
+  ok(await supabase.rpc('leave_team', { ws: workspaceId }));
+}
+
+/** Team löschen. Die Seiten wandern samt Inhalt in den eigenen Bereich. Gibt die Zahl der Seiten zurück. */
+export async function deleteTeam(workspaceId: string): Promise<number> {
+  return ok(await supabase.rpc('delete_team', { ws: workspaceId })) as number;
+}
+
 export async function renameWorkspace(id: string, name: string) {
   await db.execute('UPDATE workspaces SET name = ? WHERE id = ?', [name, id]);
 }
@@ -63,6 +67,11 @@ export async function setPassword(password: string) {
 
 export async function setMfa(enabled: boolean) {
   ok(await supabase.rpc('set_mfa', { enabled }));
+}
+
+/** Anmeldung testen: Anfrage ans Handy schicken (007_teams.sql). */
+export async function testAuth(device: string) {
+  ok(await supabase.rpc('test_auth', { device: `${device} · Test` }));
 }
 
 // ── Geräte ────────────────────────────────────────────────────────────────

@@ -1,24 +1,28 @@
-import { initial } from './people';
+import { initial, tone } from './people';
+import { RoleSelect, ROLE_OPTS } from './DocChrome';
 import { useEffect, useState } from 'react';
 import { db } from '../lib/db';
 import { createTeam } from '../lib/pages';
 import {
   cancelInvite,
+  deleteTeam,
   invite,
+  leaveTeam,
   listDevices,
   listInvites,
   removeMember,
   renameWorkspace,
   revokeDevice,
-  ROLE_LABEL,
   setMfa,
   setName,
   setPassword,
   setRole,
+  testAuth,
   type Device,
   type Invite,
   type Role
 } from '../lib/team';
+import { deviceName, verifyCode } from '../lib/sync';
 import { getCfg, setCfg } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
 import type { Ctx } from './platform';
@@ -178,16 +182,121 @@ function Account({ ctx }: { ctx: Ctx }) {
             </button>
           )}
         </Row>
-        <Row label="Zwei-Faktor-Anmeldung" hint="Beim Anmelden zusätzlich ein Code aus der Fude-App auf deinem Handy">
-          <button
-            className="k-sw"
-            role="switch"
-            aria-checked={!!profile?.mfa}
-            aria-label="Zwei-Faktor-Anmeldung"
-            onClick={() => safe(() => setMfa(!profile?.mfa), profile?.mfa ? 'Zwei-Faktor-Anmeldung aus.' : 'Zwei-Faktor-Anmeldung an.')}
-          />
-        </Row>
+        <TwoFactor on={!!profile?.mfa} />
       </div>
+    </>
+  );
+}
+
+function TwoFactor({ on }: { on: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [test, setTest] = useState<'idle' | 'sent' | 'ok'>('idle');
+  const [code, setCode] = useState('');
+
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!on) {
+        // Ohne ein zweites angemeldetes Gerät (Handy) käme man auf neuen Geräten nicht mehr rein
+        const devs = await listDevices();
+        if (!devs.some((d) => !d.current)) {
+          toast('Melde dich zuerst in der Fude-App auf deinem Handy an. Von dort kommt später der Code.');
+          return;
+        }
+      }
+      await setMfa(!on);
+      toast(on ? 'Zwei-Faktor-Anmeldung aus.' : 'Zwei-Faktor-Anmeldung an. Teste sie am besten gleich einmal.');
+      setTest('idle');
+    } catch (e) {
+      toast(`Das hat nicht geklappt: ${failed(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = async () => {
+    try {
+      await testAuth(deviceName());
+      setCode('');
+      setTest('sent');
+      toast('Anfrage ist unterwegs, schau aufs Handy.');
+    } catch (e) {
+      toast(`Das hat nicht geklappt: ${failed(e)}`);
+    }
+  };
+
+  const check = async (c: string) => {
+    try {
+      const r = await verifyCode(c);
+      if (r === 'ok') {
+        setTest('ok');
+        toast('Passt. So meldest du dich auf neuen Geräten an.');
+      } else {
+        setCode('');
+        toast(
+          r === 'wrong'
+            ? 'Der Code stimmt nicht. Noch ein Versuch.'
+            : r === 'expired'
+              ? 'Der Code ist abgelaufen. Tipp am Handy noch einmal auf „Code zeigen“.'
+              : r === 'rejected'
+                ? 'Am Handy abgelehnt.'
+                : 'Zu viele Fehlversuche. Schick eine neue Anfrage.'
+        );
+        if (r !== 'wrong' && r !== 'expired') setTest('idle');
+      }
+    } catch (e) {
+      toast(`Das hat nicht geklappt: ${failed(e)}`);
+    }
+  };
+
+  return (
+    <>
+      <Row label="Zwei-Faktor-Anmeldung" hint="Beim Anmelden auf einem neuen Gerät zusätzlich ein Code aus der Fude-App auf deinem Handy">
+        <button className="k-sw" role="switch" aria-checked={on} aria-busy={busy} aria-label="Zwei-Faktor-Anmeldung" onClick={toggle} />
+      </Row>
+      {on && (
+        <Row
+          label="Anmeldung testen"
+          hint={
+            test === 'sent'
+              ? 'Am Handy auf die Glocke tippen, „Code zeigen“ und den Code hier eingeben'
+              : test === 'ok'
+                ? 'Hat geklappt'
+                : 'Schickt eine Anfrage ans Handy, ohne dich abzumelden'
+          }
+        >
+          {test === 'sent' ? (
+            <span className="set-acts">
+              <input
+                className="set-field set-code"
+                autoFocus
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(e) => {
+                  const c = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setCode(c);
+                  if (c.length === 6) check(c);
+                }}
+                onKeyDown={(e) => e.key === 'Escape' && setTest('idle')}
+                placeholder="000000"
+                aria-label="Code vom Handy"
+              />
+              <button className="kb st-sbtn" onClick={send}>
+                Neu senden
+              </button>
+            </span>
+          ) : test === 'ok' ? (
+            <span className="set-live">funktioniert</span>
+          ) : (
+            <button className="kb st-sbtn" onClick={send}>
+              Testen
+            </button>
+          )}
+        </Row>
+      )}
     </>
   );
 }
@@ -203,6 +312,13 @@ type MemberRow = {
   role: Role;
 };
 
+const TEAM_ROLES: [string, string, string][] = [['owner', 'verwaltet', 'Mitglieder, Einladungen und Name'], ...ROLE_OPTS];
+const roleText = (r: string) => TEAM_ROLES.find((o) => o[0] === r)?.[1] ?? r;
+const failed = (e: unknown) => {
+  const m = String((e as Error)?.message ?? e);
+  return /could not find the function|does not exist/i.test(m) ? 'Dafür fehlt auf dem Server noch die Datei 007_teams.sql.' : m;
+};
+
 function Team({ ctx }: { ctx: Ctx }) {
   const teams = useWatch<TeamRow>(
     `SELECT w.id, w.name, m.role AS my_role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
@@ -210,54 +326,81 @@ function Team({ ctx }: { ctx: Ctx }) {
     [ctx.userId]
   );
   const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState(false);
 
   return (
     <>
       <Head>Team</Head>
-      <p className="set-note" style={{ margin: '6px 12px 18px' }}>
-        Alles in einem Team sehen alle Mitglieder. Deine privaten Ordner bleiben nur bei dir.
+      <p className="set-note" style={{ margin: '6px 12px 8px' }}>
+        Alles in einem Team sehen alle Mitglieder. Deine privaten Ordner bleiben nur bei dir. Wer eingeladen ist, tritt automatisch bei, sobald er sich mit
+        dieser E-Mail bei Fude anmeldet.
       </p>
       {teams.map((t) => (
         <TeamBlock key={t.id} team={t} ctx={ctx} />
       ))}
-      <form
-        className="set-row2"
-        style={{ borderTop: '1px solid #F0EEEB' }}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!newName.trim()) return;
-          await createTeam(ctx.userId, newName.trim());
-          setNewName('');
-          toast('Team angelegt. Lade jetzt Leute ein.');
-        }}
-      >
-        <span className="set-lbl">
-          <span className="set-l">Neues Team</span>
-          <span className="set-h">Bekommt gleich einen Ordner mit seinem Namen</span>
-        </span>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <input
-            className="set-field"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="z. B. Gründerzentrum"
-            aria-label="Name des Teams"
-          />
-          <button className="kb st-sbtn" type="submit" disabled={!newName.trim()}>
-            Anlegen
-          </button>
+      <div className="set-team">
+        <div className="set-list">
+          <form
+            className="set-row2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const n = newName.trim();
+              if (!n || busy) return;
+              setBusy(true);
+              try {
+                await createTeam(ctx.userId, n);
+                setNewName('');
+                toast(`Team „${n}“ angelegt. Lade jetzt Leute ein.`);
+              } catch (err) {
+                toast(`Anlegen ging nicht: ${failed(err)}`);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <span className="set-lbl">
+              <span className="set-l">{teams.length ? 'Weiteres Team' : 'Neues Team'}</span>
+              <span className="set-h">Bekommt gleich einen Ordner mit seinem Namen</span>
+            </span>
+            <span className="set-acts">
+              <input
+                className="set-field"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="z. B. Gründerzentrum"
+                aria-label="Name des Teams"
+              />
+              <button className="kb st-sbtn dark" type="submit" disabled={!newName.trim() || busy}>
+                Anlegen
+              </button>
+            </span>
+          </form>
         </div>
-      </form>
+      </div>
     </>
   );
 }
 
 function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
-  const members = useWatch<MemberRow>('SELECT id, user_id, name, email, role FROM workspace_members WHERE workspace_id = ? ORDER BY role, name', [team.id]);
+  const members = useWatch<MemberRow>(
+    "SELECT id, user_id, name, email, role FROM workspace_members WHERE workspace_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, name",
+    [team.id]
+  );
+  const [pages] = useWatch<{ n: number }>('SELECT count(*) AS n FROM pages WHERE workspace_id = ?', [team.id]);
   const [invites, setInvites] = useState<Invite[] | null>(null);
-  const [email, setEmail] = useState('');
+  const [emails, setEmails] = useState('');
   const [role, setRoleDraft] = useState<'editor' | 'viewer'>('editor');
+  const [name, setNameDraft] = useState(team.name);
+  const [armed, setArmed] = useState<string | null>(null);
   const owner = team.my_role === 'owner';
+  const owners = members.filter((m) => m.role === 'owner').length;
+
+  useEffect(() => setNameDraft(team.name), [team.name]);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(null), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
 
   const reload = () =>
     listInvites(team.id)
@@ -267,125 +410,204 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
     reload();
   }, [team.id]);
 
+  const sendInvites = async () => {
+    const list = Array.from(
+      new Set(
+        emails
+          .split(/[\s,;]+/)
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+    const bad = list.filter((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (!list.length) return;
+    if (bad.length) return toast(`Das sieht nicht nach einer E-Mail aus: ${bad.join(', ')}`);
+    const known = new Set(members.map((m) => m.email.toLowerCase()));
+    const fresh = list.filter((x) => !known.has(x));
+    let done = 0;
+    for (const x of fresh) {
+      try {
+        await invite(team.id, x, role);
+        done++;
+      } catch (err) {
+        const m = String((err as Error).message);
+        if (!/duplicate|unique/i.test(m)) toast(`${x}: Einladen ging nicht (${m})`);
+      }
+    }
+    setEmails('');
+    reload();
+    const skipped = list.length - fresh.length;
+    if (done) toast(done === 1 ? `${fresh[0]} ist eingeladen.` : `${done} Personen sind eingeladen.`);
+    else if (skipped) toast(skipped === 1 ? 'Diese Person ist schon im Team.' : 'Diese Personen sind schon im Team.');
+  };
+
+  const leave = async () => {
+    try {
+      await leaveTeam(team.id);
+      toast(`Du bist aus „${team.name}“ ausgetreten.`);
+    } catch (err) {
+      toast(failed(err));
+    }
+  };
+  const remove = async () => {
+    try {
+      const n = await deleteTeam(team.id);
+      toast(n ? `„${team.name}“ gelöscht. ${n === 1 ? 'Die Seite liegt' : `Die ${n} Seiten liegen`} jetzt in „Aus ${team.name}“.` : `„${team.name}“ gelöscht.`);
+    } catch (err) {
+      toast(failed(err));
+    }
+  };
+
   return (
-    <div className="team">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div className="set-team">
+      <div className="set-team-h">
         {owner ? (
           <input
-            className="field team-name"
-            defaultValue={team.name}
-            onBlur={(e) => e.target.value.trim() && e.target.value !== team.name && renameWorkspace(team.id, e.target.value.trim())}
+            className="set-inline set-team-name"
+            value={name}
+            size={Math.max(4, name.length)}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={() => {
+              const n = name.trim();
+              if (!n) return setNameDraft(team.name);
+              if (n !== team.name) renameWorkspace(team.id, n).then(() => toast('Teamname gespeichert.'));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+              if (e.key === 'Escape') (setNameDraft(team.name), e.currentTarget.blur());
+            }}
             aria-label="Name des Teams"
           />
         ) : (
-          <h3 className="serif" style={{ fontSize: 22, margin: 0 }}>
-            {team.name}
-          </h3>
+          <h3 className="set-team-name">{team.name}</h3>
         )}
-        <span className="hint">Du: {ROLE_LABEL[team.my_role]}</span>
+        <span className="set-h">
+          {members.length} {members.length === 1 ? 'Mitglied' : 'Mitglieder'} · {pages?.n ?? 0} {pages?.n === 1 ? 'Seite' : 'Seiten'} · du{' '}
+          {roleText(team.my_role)}
+        </span>
       </div>
 
-      {members.map((m) => (
-        <div key={m.id} className="person">
-          <span className="avatar small">{initial(m.name || m.email || '?')}</span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            {m.name || m.email} <span className="hint">{m.email}</span>
-          </span>
-          {owner && m.user_id !== ctx.userId ? (
-            <>
-              <select className="field select" value={m.role} onChange={(e) => setRole(m.id, e.target.value as Role)} aria-label={`Rolle von ${m.name}`}>
-                <option value="owner">Verwaltet</option>
-                <option value="editor">Bearbeitet</option>
-                <option value="viewer">Liest</option>
-              </select>
-              <button className="btn danger" onClick={() => removeMember(m.id)}>
-                Entfernen
-              </button>
-            </>
-          ) : (
-            <span className="hint">{ROLE_LABEL[m.role]}</span>
-          )}
-        </div>
-      ))}
+      <div className="set-list">
+        {members.map((m) => {
+          const t = tone(m.user_id);
+          const me = m.user_id === ctx.userId;
+          return (
+            <div key={m.id} className="set-row2">
+              <span className="set-who">
+                <span className="kav30" style={{ background: t.bg, color: t.fg }} aria-hidden="true">
+                  {initial(m.name || m.email || '?')}
+                </span>
+                <span className="set-lbl">
+                  <span className="set-l">
+                    {m.name || m.email.split('@')[0]}
+                    {me && <span className="set-h"> (du)</span>}
+                  </span>
+                  <span className="set-h">{m.email}</span>
+                </span>
+              </span>
+              <span className="set-acts">
+                {owner && !me ? (
+                  <>
+                    <RoleSelect
+                      value={m.role}
+                      opts={TEAM_ROLES}
+                      label={`Rechte von ${m.name || m.email}`}
+                      onPick={(v) => setRole(m.id, v as Role).then(() => toast(`${m.name || m.email} ${roleText(v)} jetzt.`))}
+                    />
+                    <button
+                      className="kb st-sbtn danger"
+                      onClick={() => {
+                        if (armed !== m.id) return setArmed(m.id);
+                        setArmed(null);
+                        removeMember(m.id).then(() => toast(`${m.name || m.email} ist nicht mehr im Team.`));
+                      }}
+                    >
+                      {armed === m.id ? 'Wirklich entfernen?' : 'Entfernen'}
+                    </button>
+                  </>
+                ) : (
+                  <span className="set-h">{roleText(m.role)}</span>
+                )}
+              </span>
+            </div>
+          );
+        })}
 
-      {invites && invites.length > 0 && (
-        <>
-          <h3
-            style={{
-              fontSize: 12,
-              fontWeight: 500,
-              color: 'var(--mute)',
-              margin: '12px 0 4px'
-            }}
-          >
-            Eingeladen
-          </h3>
-          {invites.map((i) => (
-            <div key={i.id} className="person">
-              <span className="avatar small" style={{ background: 'var(--fill)', color: 'var(--mute)' }}>
+        {invites?.map((i) => (
+          <div key={i.id} className="set-row2">
+            <span className="set-who">
+              <span className="kav30 set-inv" aria-hidden="true">
                 @
               </span>
-              <span style={{ flex: 1 }}>
-                {i.email} <span className="hint">seit {ago(i.created_at)}</span>
+              <span className="set-lbl">
+                <span className="set-l">{i.email}</span>
+                <span className="set-h">
+                  eingeladen {ago(i.created_at)} · {roleText(i.role)}
+                </span>
               </span>
-              <span className="hint">{ROLE_LABEL[i.role]}</span>
-              {owner && (
-                <button className="btn" onClick={() => cancelInvite(i.id).then(reload)}>
-                  Zurückziehen
-                </button>
-              )}
-            </div>
-          ))}
-        </>
-      )}
+            </span>
+            {owner && (
+              <button className="kb st-sbtn" onClick={() => cancelInvite(i.id).then(reload)}>
+                Zurückziehen
+              </button>
+            )}
+          </div>
+        ))}
 
-      {owner ? (
-        <form
-          style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              await invite(team.id, email, role);
-              setEmail('');
-              reload();
-              toast('Eingeladen. Die Person tritt bei, sobald sie sich mit dieser E-Mail bei Fude anmeldet.');
-            } catch (err) {
-              toast(`Einladen ging nicht: ${(err as Error).message}`);
-            }
-          }}
-        >
-          <input
-            className="field"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="E-Mail-Adresse"
-            aria-label="E-Mail zum Einladen"
-            style={{ flex: 1, minWidth: 200 }}
-          />
-          <select className="field select" value={role} onChange={(e) => setRoleDraft(e.target.value as 'editor' | 'viewer')} aria-label="Rolle">
-            <option value="editor">Bearbeitet</option>
-            <option value="viewer">Liest</option>
-          </select>
-          <button className="btn dark" type="submit">
-            Einladen
-          </button>
-        </form>
-      ) : (
-        <button
-          className="btn danger"
-          style={{ marginTop: 12 }}
-          onClick={async () => {
-            const me = members.find((m) => m.user_id === ctx.userId);
-            if (me) await removeMember(me.id);
-            toast(`Du bist aus „${team.name}“ ausgetreten.`);
-          }}
-        >
-          Team verlassen
-        </button>
-      )}
-      {invites === null && owner && <p className="hint">Einladungen brauchen eine Verbindung.</p>}
+        {owner && (
+          <form
+            className="set-row2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendInvites();
+            }}
+          >
+            <span className="set-lbl">
+              <span className="set-l">Einladen</span>
+              <span className="set-h">{invites === null ? 'Einladen braucht eine Verbindung' : 'Mehrere E-Mails mit Komma trennen'}</span>
+            </span>
+            <span className="set-acts">
+              <input
+                className="set-field"
+                style={{ width: 240 }}
+                value={emails}
+                onChange={(e) => setEmails(e.target.value)}
+                placeholder="name@firma.de"
+                aria-label="E-Mail-Adressen zum Einladen"
+              />
+              <RoleSelect value={role} opts={ROLE_OPTS} label="Rechte für die Einladung" onPick={(v) => setRoleDraft(v as 'editor' | 'viewer')} bordered />
+              <button className="kb st-sbtn dark" type="submit" disabled={!emails.trim()}>
+                Einladen
+              </button>
+            </span>
+          </form>
+        )}
+
+        <div className="set-row2">
+          <span className="set-lbl">
+            <span className="set-l">{owner ? 'Team verlassen oder löschen' : 'Team verlassen'}</span>
+            <span className="set-h">
+              {owner && owners < 2
+                ? 'Du bist der einzige Verwalter. Beim Löschen wandern alle Seiten in deinen Bereich.'
+                : owner
+                  ? 'Beim Löschen wandern alle Seiten in deinen Bereich.'
+                  : 'Die Seiten bleiben im Team.'}
+            </span>
+          </span>
+          <span className="set-acts">
+            {!(owner && owners < 2) && (
+              <button className="kb st-sbtn danger" onClick={() => (armed === 'leave' ? (setArmed(null), leave()) : setArmed('leave'))}>
+                {armed === 'leave' ? 'Wirklich verlassen?' : 'Verlassen'}
+              </button>
+            )}
+            {owner && (
+              <button className="kb st-sbtn danger" onClick={() => (armed === 'delete' ? (setArmed(null), remove()) : setArmed('delete'))}>
+                {armed === 'delete' ? 'Wirklich löschen?' : 'Team löschen'}
+              </button>
+            )}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

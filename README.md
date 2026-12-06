@@ -169,6 +169,12 @@ Unter „Teilen“ kann man eine Seite einzelnen Personen geben (per E-Mail, ode
 2. `backend/sync-config.yaml` im PowerSync-Dashboard neu deployen (neuer Stream `shared_pages`).
 3. Falls PowerSync „permission denied“ für `page_members` oder `page_gate` meldet: `grant select on public.page_members, public.page_gate to <powersync-rolle>;`
 
+## Teams verwalten und Zwei-Faktor testen (Migration 007)
+
+Unter Einstellungen → Team: Name ändern, Rechte vergeben, Mitglieder entfernen, mehrere Leute auf einmal per E-Mail einladen, Einladungen zurückziehen, Team verlassen und Team löschen. Beim Löschen geht nichts verloren: alle Seiten wandern samt Inhalt in den persönlichen Bereich des Verwalters, in den Ordner „Aus <Team>“. Der letzte Verwalter kann nicht austreten. Unter Konto lässt sich die Zwei-Faktor-Anmeldung testen, ohne sich abzumelden; einschalten geht erst, wenn ein zweites Gerät (das Handy) angemeldet ist.
+
+1. `backend/migrations/007_teams.sql` im SQL-Editor ausführen.
+
 ## Status-Adresse (für WUNK oder anderes Monitoring)
 
 `backend/functions/status/index.ts` beantwortet `GET` und `POST` mit JSON:
