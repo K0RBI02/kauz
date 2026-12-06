@@ -344,7 +344,12 @@ export function ShareMenu({
   const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 || pageMembers.length > 0 ? 'team' : 'private';
   const visHint = { private: 'Privat: nur du', team: 'Geteilt mit Personen oder Gruppen', public: 'Öffentlicher Link ist aktiv' }[vis];
   const me = members.find((m) => m.user_id === ctx.userId);
-  const others = members.filter((m) => m.user_id !== ctx.userId);
+  // Nicht-Inhaber sehen alle mit Zugriff in einer Liste (ohne den Bereich „Nur diese Seite“)
+  const others = [
+    ...members.filter((m) => m.user_id !== ctx.userId),
+    ...(isOwner ? [] : pageMembers.filter((m) => m.user_id !== ctx.userId && !members.some((x) => x.user_id === m.user_id)))
+  ];
+  const myRole = me?.role ?? pageMembers.find((m) => m.user_id === ctx.userId)?.role;
   const link = share ? SHARE_BASE + share.id : '';
 
   useEffect(() => {
@@ -561,9 +566,9 @@ export function ShareMenu({
                 </span>
                 <span className="kperson-n">
                   <span>{ctx.name} (du)</span>
-                  <span>{me?.role === 'owner' ? 'Verwaltet diesen Bereich' : me?.role === 'viewer' ? 'Kann lesen und kommentieren' : 'Kann bearbeiten'}</span>
+                  <span>{myRole === 'owner' ? 'Verwaltet diesen Bereich' : myRole === 'viewer' ? 'Kann lesen und kommentieren' : myRole === 'reader' ? 'Kann lesen' : 'Kann bearbeiten'}</span>
                 </span>
-                <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{me?.role === 'owner' ? 'Inhaber' : ''}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{myRole === 'owner' ? 'Inhaber' : ''}</span>
               </div>
               {others.map((m) => {
                 const t = tone(m.user_id, ctx.userId);
@@ -580,18 +585,18 @@ export function ShareMenu({
                       <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>Inhaber</span>
                     ) : (
                       <RoleSelect
-                        value={m.role === 'viewer' ? 'viewer' : 'editor'}
+                        value={m.role === 'viewer' || m.role === 'reader' ? m.role : 'editor'}
                         disabled={!isOwner}
                         onPick={(v) => setRole(m.id, v as 'editor' | 'viewer')}
                         label={`Rechte für ${m.name || m.email}`}
-                        opts={ROLE_OPTS}
+                        opts={[...ROLE_OPTS, ['reader', 'kann lesen']]}
                       />
                     )}
                   </div>
                 );
               })}
             </div>
-            {(pageMembers.length > 0 || invites.length > 0) && (
+            {isOwner && (pageMembers.length > 0 || invites.length > 0) && (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <p className="kshh">Nur diese Seite</p>
                 {pageMembers.map((m) => {
@@ -677,6 +682,7 @@ export function ShareMenu({
               </svg>
               Drucken
             </button>
+            {isOwner && (
             <div className="kpub">
               <label className="kpub-row">
                 <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
@@ -789,6 +795,7 @@ export function ShareMenu({
                 </>
               )}
             </div>
+            )}
           </div>
         )}
       </KPop>
