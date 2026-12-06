@@ -132,7 +132,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                               WHERE t.user_id = u.created_by
                                 AND t.workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?)) THEN 1 ELSE 0 END AS team
      FROM page_updates u LEFT JOIN workspace_members m ON m.user_id = u.created_by AND m.workspace_id = u.workspace_id
-     WHERE u.created_at > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,
+     WHERE replace(u.created_at, ' ', 'T') > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,
     [userId, since, userId]
   );
   // „gerade aktiv“ oben: nur Leute aus meinen Teams (nicht wer nur in einer geteilten Seite ist)
