@@ -5066,3 +5066,23 @@ body.scrolled .pg-hdr {
   background: #f4f3f1;
   color: #1f1e1d;
 }
+
+/* Wie im Prototyp: Strich unter der Kopfzeile über die Scroll-Position selbst (ohne JavaScript),
+   egal welches Element scrollt. Die Klasse body.scrolled bleibt als Rückfall für ältere WebViews. */
+@supports (animation-timeline: scroll()) {
+  .khdr,
+  .st-hdr,
+  .pr-hdr {
+    animation: hdrline linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: 0 48px;
+  }
+}
+@keyframes hdrline {
+  from {
+    border-bottom-color: transparent;
+  }
+  to {
+    border-bottom-color: #eceae7;
+  }
+}

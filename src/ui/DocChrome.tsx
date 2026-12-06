@@ -325,7 +325,6 @@ export function ShareMenu({
     [ctx.userId, ctx.userId]
   );
   const [invites, setInvites] = useState<PageInvite[]>([]);
-  const [role, setNewRole] = useState<'editor' | 'viewer'>('editor');
   const [sel, setSel] = useState(0);
   const [busy, setBusy] = useState(false);
   const pop = usePop();
@@ -372,7 +371,8 @@ export function ShareMenu({
   type Sug = { k: string; label: string; hint: string; run: () => Promise<void> | void; team?: boolean };
   const isMail = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
   const addMail = async (mail: string, label?: string) => {
-    const r = await sharePage(page.id, mail, role);
+    // Neu Hinzugefügte können erst einmal bearbeiten; ändern geht unten in der Liste
+    const r = await sharePage(page.id, mail, 'editor');
     const who = label || mail;
     if (r === 'added') toast(`${who} sieht die Seite jetzt.`);
     else if (r === 'invited') toast(`${mail} ist eingeladen und sieht die Seite nach der Anmeldung.`);
@@ -500,10 +500,7 @@ export function ShareMenu({
                   placeholder={teams.length || known.length ? 'Name, E-Mail oder Team …' : 'E-Mail-Adresse …'}
                   aria-label="Personen oder Team hinzufügen"
                 />
-                <select className="ksel" style={{ flex: 'none', width: 118 }} value={role} onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')} disabled={!canEdit} aria-label="Recht für neue Personen">
-                  <option value="editor">bearbeiten</option>
-                  <option value="viewer">kommentieren</option>
-                </select>
+
                 <button className="kd ksmall" onClick={add} disabled={!canEdit || !q || busy}>
                   Hinzufügen
                 </button>
