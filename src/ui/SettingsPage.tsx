@@ -487,7 +487,20 @@ function Links() {
 
 function Data() {
   const [cfg, set] = useState(getCfg());
+  const [exp, setExp] = useState<'idle' | 'busy' | 'done'>('idle');
   const exportAll = async () => {
+    if (exp === 'busy') return;
+    setExp('busy');
+    try {
+      await runExport();
+      setExp('done');
+      setTimeout(() => setExp('idle'), 4000);
+    } catch (e) {
+      setExp('idle');
+      toast(`Export hat nicht geklappt: ${(e as Error).message}`);
+    }
+  };
+  const runExport = async () => {
     const tables = ['workspaces', 'workspace_members', 'folders', 'pages', 'page_updates', 'tasks', 'shares', 'comments'];
     const out: Record<string, unknown[]> = {};
     for (const t of tables) out[t] = await db.getAll(`SELECT * FROM ${t}`);
@@ -496,17 +509,20 @@ function Data() {
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `fude-export-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = `fude-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = file;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const n = (out.pages as unknown[]).length;
+    toast(`Export fertig: ${n} ${n === 1 ? 'Seite' : 'Seiten'} in „${file}“, gespeichert im Download-Ordner.`);
   };
   return (
     <>
       <Head>Daten</Head>
       <div className="set-list">
         <Row label="Alles exportieren" hint="Alle Seiten, Ordner und Einstellungen als eine Datei">
-          <button className="kb st-sbtn" onClick={exportAll}>
-            Exportieren
+          <button className="kb st-sbtn" onClick={exportAll} disabled={exp === 'busy'} aria-live="polite">
+            {exp === 'busy' ? 'Exportiere …' : exp === 'done' ? 'Exportiert ✓' : 'Exportieren'}
           </button>
         </Row>
         <Row label="Papierkorb automatisch leeren" hint="Was länger als 30 Tage drin liegt, wird endgültig gelöscht">
