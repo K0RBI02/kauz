@@ -87,3 +87,32 @@ export async function issueCode(requestId: string): Promise<string> {
 export async function rejectRequest(requestId: string) {
   ok(await supabase.rpc('reject_request', { req: requestId }));
 }
+
+// ── Einzelne Seiten teilen (004_page_share.sql) ───────────────────────────
+
+export type ShareResult = 'added' | 'invited' | 'member' | 'self';
+
+/** Seite mit einer Person teilen (E-Mail). Braucht eine Verbindung. */
+export async function sharePage(pageId: string, email: string, role: 'editor' | 'viewer'): Promise<ShareResult> {
+  return ok(await supabase.rpc('share_page', { pid: pageId, mail: email.trim(), r: role })) as ShareResult;
+}
+
+export type PageInvite = { id: string; email: string; role: 'editor' | 'viewer' };
+export async function listPageInvites(pageId: string): Promise<PageInvite[]> {
+  return ok(await supabase.from('page_invites').select('id, email, role').eq('page_id', pageId).order('created_at')) as PageInvite[];
+}
+export async function cancelPageInvite(id: string) {
+  ok(await supabase.from('page_invites').delete().eq('id', id));
+}
+
+export async function setPageRole(rowId: string, role: 'editor' | 'viewer') {
+  await db.execute('UPDATE page_members SET role = ? WHERE id = ?', [role, rowId]);
+}
+export async function removePageMember(rowId: string) {
+  await db.execute('DELETE FROM page_members WHERE id = ?', [rowId]);
+}
+
+/** Seite samt Inhalt in einen anderen Bereich (Team) verschieben, in dessen Standardordner. */
+export async function movePageToWorkspace(pageId: string, workspaceId: string, folderId?: string | null): Promise<string | null> {
+  return ok(await supabase.rpc('move_page', { pid: pageId, ws: workspaceId, fid: folderId ?? null })) as string | null;
+}

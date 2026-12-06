@@ -105,6 +105,21 @@ const comments = new Table(
   { indexes: { by_page: ['page_id'] } }
 );
 
+// Einzelne Seiten, mit Personen geteilt (Name/E-Mail füllt der Server)
+const page_members = new Table(
+  {
+    page_id: column.text,
+    workspace_id: column.text,
+    user_id: column.text,
+    role: column.text, // 'editor' | 'viewer'
+    name: column.text,
+    email: column.text,
+    added_by: column.text,
+    created_at: column.text
+  },
+  { indexes: { by_page: ['page_id'], by_user: ['user_id'] } }
+);
+
 // Nur lesen: Profil und Anmelde-Anfragen ändert der Server (RPCs), nicht der Upload.
 const profiles = new Table({ name: column.text, email: column.text, mfa: column.integer });
 const auth_reqs = new Table({
@@ -118,6 +133,7 @@ const auth_reqs = new Table({
 
 export const AppSchema = new Schema({
   workspaces,
+  page_members,
   workspace_members,
   folders,
   pages,

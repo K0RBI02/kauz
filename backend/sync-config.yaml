@@ -22,6 +22,19 @@ streams:
       - SELECT * FROM tasks WHERE workspace_id IN my_workspaces
       - SELECT * FROM shares WHERE workspace_id IN my_workspaces
       - SELECT * FROM comments WHERE workspace_id IN my_workspaces
+      - SELECT * FROM page_members WHERE workspace_id IN my_workspaces
+
+  # Einzeln geteilte Seiten (004_page_share.sql): nur diese Seiten, ohne den Rest des Bereichs.
+  shared_pages:
+    auto_subscribe: true
+    with:
+      my_pages: SELECT page_id FROM page_gate WHERE session_id = auth.parameter('session_id')
+    queries:
+      - SELECT * FROM pages WHERE id IN my_pages
+      - SELECT * FROM page_updates WHERE page_id IN my_pages
+      - SELECT * FROM tasks WHERE page_id IN my_pages
+      - SELECT * FROM comments WHERE page_id IN my_pages
+      - SELECT * FROM page_members WHERE page_id IN my_pages
 
   # Eigenes Profil und Anmelde-Anfragen (für die Glocke am Handy).
   # Der Code-Hash wird bewusst nicht mitgeschickt.

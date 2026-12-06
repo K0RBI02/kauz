@@ -52,7 +52,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   useScrollLine();
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
-            (SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS my_role,
+            coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
+                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?)) AS my_role,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
             p.deadline, p.deadline_done, p.ended_at, p.trash_at, p.created_at, p.updated_at
@@ -61,11 +62,12 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      LEFT JOIN pages s ON s.id = p.from_page_id
      LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.id = ?`,
-    [userId, id]
+    [userId, userId, id]
   );
   const members = useWatch<Member>(
-    'SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?',
-    [id]
+    `SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?
+     UNION SELECT pm.user_id, pm.name, pm.email FROM page_members pm WHERE pm.page_id = ?`,
+    [id, id]
   );
   const sync = useSyncStatus();
   const [loaded, setLoaded] = useState(false);

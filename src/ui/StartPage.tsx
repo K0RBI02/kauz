@@ -78,7 +78,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   const pages = useWatch<PageRow>(
     `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.deadline, p.deadline_done, p.updated_at,
-            p.owner_id, coalesce(nullif(om.name, ''), om.email) AS owner_name, w.owner_id AS ws_owner
+            p.owner_id, coalesce(nullif(om.name, ''), om.email) AS owner_name, coalesce(w.owner_id, p.id) AS ws_owner
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id
      LEFT JOIN workspaces w ON w.id = p.workspace_id
      LEFT JOIN workspace_members om ON om.workspace_id = p.workspace_id AND om.user_id = p.owner_id

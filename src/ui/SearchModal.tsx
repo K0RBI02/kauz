@@ -29,7 +29,7 @@ export function SearchModal({
   const [hits, setHits] = useState<SearchHit[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const pages = useWatch<P>(
-    `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.updated_at, w.owner_id AS ws_owner, p.workspace_id
+    `SELECT p.id, p.kind, p.title, p.folder_id, f.name AS folder, p.updated_at, coalesce(w.owner_id, p.id) AS ws_owner, p.workspace_id
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.trash_at IS NULL ORDER BY p.updated_at DESC`,
     []

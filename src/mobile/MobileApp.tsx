@@ -341,7 +341,7 @@ function MFolders({ ctx }: { ctx: Ctx }) {
     []
   );
   const [shared] = useWatch<{ n: number }>(
-    `SELECT count(*) AS n FROM pages p JOIN workspaces w ON w.id = p.workspace_id WHERE p.trash_at IS NULL AND w.owner_id <> ?`,
+    `SELECT count(*) AS n FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ?`,
     [ctx.userId]
   );
   const [trash] = useWatch<{ n: number }>('SELECT count(*) AS n FROM pages WHERE trash_at IS NOT NULL', []);
@@ -391,7 +391,7 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
     id === 'trash'
       ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 1 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NOT NULL ORDER BY p.trash_at DESC'
       : id === 'shared'
-        ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p JOIN workspaces w ON w.id = p.workspace_id LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NULL AND w.owner_id <> ? ORDER BY p.updated_at DESC'
+        ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ? ORDER BY p.updated_at DESC'
         : 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC';
   const pages = useWatch<{
     id: string;

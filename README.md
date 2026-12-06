@@ -161,6 +161,14 @@ Wer gleichzeitig in einer Seite ist, sieht die Änderungen der anderen beim Tipp
 1. `backend/migrations/003_realtime.sql` im SQL-Editor ausführen. Mitglieder mit Schreibrecht dürfen senden, Betrachter sehen nur mit (ihr Cursor wird trotzdem angezeigt). Nicht freigegebene Sitzungen bekommen nichts.
 2. Supabase → Realtime → Settings: „Allow public access" ausschalten, damit nur private Kanäle gehen.
 
+## Einzelne Seiten teilen (Migration 004)
+
+Unter „Teilen“ kann man eine Seite einzelnen Personen geben (per E-Mail, oder per Name, wenn die Person in einem deiner Teams ist), ohne sie ins Team zu holen. Wer noch kein Konto hat, wird eingeladen und sieht die Seite nach der ersten Anmeldung. Wählt man dort ein Team, wandert die Seite samt Inhalt in den Standardordner des Teams.
+
+1. `backend/migrations/004_page_share.sql` im SQL-Editor ausführen.
+2. `backend/sync-config.yaml` im PowerSync-Dashboard neu deployen (neuer Stream `shared_pages`).
+3. Falls PowerSync „permission denied“ für `page_members` oder `page_gate` meldet: `grant select on public.page_members, public.page_gate to <powersync-rolle>;`
+
 ## Links aus dem Browser (`fude://`)
 
 `fude://d/<id>`, `fude://p/<id>` und `fude://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Fude schon, landet der Link im offenen Fenster statt in einem zweiten.

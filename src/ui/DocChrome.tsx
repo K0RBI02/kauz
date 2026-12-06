@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
-import { invite, setRole } from '../lib/team';
+import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, setRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
 import { initial, tone } from './people';
@@ -304,11 +304,30 @@ export function ShareMenu({
   canEdit,
   isOwner
 }: {
-  page: { id: string; workspace_id: string; ws_kind: string | null };
+  page: { id: string; workspace_id: string; ws_kind: string | null; folder_id?: string | null };
   ctx: Ctx;
   canEdit: boolean;
   isOwner: boolean;
 }) {
+  const pageMembers = useWatch<Member>('SELECT id, user_id, name, email, role FROM page_members WHERE page_id = ? ORDER BY name', [page.id]);
+  // Teams, in die ich schreiben darf (Ziel für „Team hinzufügen“)
+  const teams = useWatch<{ id: string; name: string; n: number }>(
+    `SELECT w.id, w.name, (SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id) AS n
+     FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = ?
+     WHERE w.kind = 'team' AND m.role IN ('owner', 'editor') ORDER BY w.name`,
+    [ctx.userId]
+  );
+  // Leute aus meinen Teams (zum Finden per Name)
+  const known = useWatch<{ user_id: string; name: string; email: string }>(
+    `SELECT user_id, max(name) AS name, max(email) AS email FROM workspace_members
+     WHERE workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?) AND user_id <> ?
+     GROUP BY user_id ORDER BY name`,
+    [ctx.userId, ctx.userId]
+  );
+  const [invites, setInvites] = useState<PageInvite[]>([]);
+  const [role, setNewRole] = useState<'editor' | 'viewer'>('editor');
+  const [sel, setSel] = useState(0);
+  const [busy, setBusy] = useState(false);
   const pop = usePop();
   const [tab, setTab] = useState<'share' | 'export'>('share');
   const [share] = useWatch<Share>('SELECT id, exp, role, created_at FROM shares WHERE page_id = ? ORDER BY created_at DESC LIMIT 1', [page.id]);
@@ -320,7 +339,7 @@ export function ShareMenu({
   const [copied, setCopied] = useState(false);
   const [renewed, setRenewed] = useState(false);
   const [mode, setLinkMode] = useState<string>(() => String(getCfg().linkDays ?? '7'));
-  const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 ? 'team' : 'private';
+  const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 || pageMembers.length > 0 ? 'team' : 'private';
   const visHint = { private: 'Privat: nur du', team: 'Geteilt mit Personen oder Gruppen', public: 'Öffentlicher Link ist aktiv' }[vis];
   const me = members.find((m) => m.user_id === ctx.userId);
   const others = members.filter((m) => m.user_id !== ctx.userId);
@@ -339,20 +358,77 @@ export function ShareMenu({
     if (share && k !== 'date') updateShare(share.id, { exp: expOf(k) });
   };
 
-  const add = async () => {
-    const e = person.trim();
-    if (!e) return;
-    if (page.ws_kind !== 'team') {
-      toast('Leg die Seite in einen Teamordner, dann kannst du Personen dazuholen.');
-      return;
+  const loadInvites = () => {
+    if (canEdit) listPageInvites(page.id).then(setInvites, () => setInvites([]));
+  };
+  useEffect(() => {
+    if (pop.open) loadInvites();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pop.open, page.id]);
+
+  // Vorschläge: Teams (Seite wandert in den Teamordner), Leute aus meinen Teams (per Name), E-Mail
+  const has = new Set([...members.map((m) => m.user_id), ...pageMembers.map((m) => m.user_id)]);
+  const q = person.trim().toLowerCase();
+  type Sug = { k: string; label: string; hint: string; run: () => Promise<void> | void; team?: boolean };
+  const isMail = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+  const addMail = async (mail: string, label?: string) => {
+    const r = await sharePage(page.id, mail, role);
+    const who = label || mail;
+    if (r === 'added') toast(`${who} sieht die Seite jetzt.`);
+    else if (r === 'invited') toast(`${mail} ist eingeladen und sieht die Seite nach der Anmeldung.`);
+    else if (r === 'member') toast(`${who} ist schon im Team dieser Seite.`);
+    else toast('Das bist du.');
+  };
+  const run = async (f: () => Promise<void> | void) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await f();
+      setPerson('');
+      setSel(0);
+      loadInvites();
+    } catch (e) {
+      toast(`Teilen geht gerade nicht: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
     }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) {
-      toast('Bitte eine E-Mail-Adresse eingeben.');
-      return;
-    }
-    await invite(page.workspace_id, e, 'editor');
-    setPerson('');
-    toast(`${e} ist eingeladen und sieht die Seite nach der Anmeldung.`);
+  };
+  const sugs: Sug[] = [];
+  if (q) {
+    for (const t of teams)
+      if (t.id !== page.workspace_id && t.name.toLowerCase().includes(q))
+        sugs.push({
+          k: 't' + t.id,
+          team: true,
+          label: t.name,
+          hint: `Team · ${t.n} ${t.n === 1 ? 'Person' : 'Personen'} · Seite kommt in den Teamordner`,
+          run: async () => {
+            const from = { ws: page.workspace_id, folder: page.folder_id ?? null };
+            await movePageToWorkspace(page.id, t.id);
+            toast(`Liegt jetzt im Team „${t.name}“.`, {
+              label: 'Rückgängig',
+              run: () => void movePageToWorkspace(page.id, from.ws, from.folder).catch(() => toast('Zurückschieben geht gerade nicht.'))
+            });
+          }
+        });
+    for (const p of known)
+      if (!has.has(p.user_id) && ((p.name || '').toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || (p.name || '').toLowerCase().startsWith(q) || p.email.toLowerCase().startsWith(q)))
+        sugs.push({ k: 'p' + p.user_id, label: p.name || p.email, hint: p.email, run: () => addMail(p.email, (p.name || p.email).split(/\s/)[0]) });
+    const mails = person.split(/[,;\s]+/).filter(Boolean);
+    if (mails.length && mails.every(isMail) && !sugs.some((x) => !x.team && x.hint.toLowerCase() === q))
+      sugs.push({
+        k: 'm',
+        label: mails.length > 1 ? `${mails.length} Personen einladen` : mails[0],
+        hint: mails.length > 1 ? mails.join(', ') : 'Per E-Mail einladen',
+        run: async () => {
+          for (const m of mails) await addMail(m);
+        }
+      });
+  }
+  const cur = sugs[Math.min(sel, sugs.length - 1)];
+  const add = () => {
+    if (cur) return run(cur.run);
+    if (q) toast(teams.length || known.length ? 'Kein Team und niemand aus deinen Teams heißt so. Gib eine E-Mail-Adresse ein.' : 'Bitte eine E-Mail-Adresse eingeben.');
   };
 
   const exp = share?.exp ? Date.parse(share.exp) : null;
@@ -402,19 +478,76 @@ export function ShareMenu({
         </div>
         {tab === 'share' ? (
           <div style={{ padding: '14px 16px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                className="kin"
-                value={person}
-                onChange={(e) => setPerson(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && add()}
-                disabled={!isOwner}
-                placeholder="Personen oder Gruppen hinzufügen …"
-                aria-label="Personen oder Gruppen hinzufügen"
-              />
-              <button className="kd ksmall" onClick={add} disabled={!isOwner}>
-                Hinzufügen
-              </button>
+            <div style={{ position: 'relative' }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="kin"
+                  value={person}
+                  onChange={(e) => {
+                    setPerson(e.target.value);
+                    setSel(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      add();
+                    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && sugs.length) {
+                      e.preventDefault();
+                      setSel((x) => (x + (e.key === 'ArrowDown' ? 1 : -1) + sugs.length) % sugs.length);
+                    }
+                  }}
+                  disabled={!canEdit}
+                  placeholder={teams.length || known.length ? 'Name, E-Mail oder Team …' : 'E-Mail-Adresse …'}
+                  aria-label="Personen oder Team hinzufügen"
+                />
+                <select className="ksel" style={{ flex: 'none', width: 118 }} value={role} onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')} disabled={!canEdit} aria-label="Recht für neue Personen">
+                  <option value="editor">bearbeiten</option>
+                  <option value="viewer">kommentieren</option>
+                </select>
+                <button className="kd ksmall" onClick={add} disabled={!canEdit || !q || busy}>
+                  Hinzufügen
+                </button>
+              </div>
+              {sugs.length > 0 && (
+                <div role="listbox" aria-label="Vorschläge" className="kshsug">
+                  {sugs.slice(0, 6).map((x, i) => {
+                    const t = x.team ? { bg: '#EDEBE8', fg: '#3F3C39' } : tone(x.k.slice(1), ctx.userId);
+                    return (
+                      <button
+                        key={x.k}
+                        role="option"
+                        aria-selected={i === sel}
+                        className="ki"
+                        onMouseEnter={() => setSel(i)}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          run(x.run);
+                        }}
+                        style={{ background: i === sel ? '#F4F3F1' : undefined }}
+                      >
+                        <span className="kav30" style={{ width: 26, height: 26, fontSize: 11, background: t.bg, color: t.fg }}>
+                          {x.team ? (
+                            <svg {...svg(1.8, 14)}>
+                              <circle cx="9" cy="7" r="3.2" />
+                              <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+                              <circle cx="18" cy="8" r="2.7" />
+                              <path d="M17 13.6A5.6 5.6 0 0 1 23.5 20" />
+                            </svg>
+                          ) : x.k === 'm' ? (
+                            '@'
+                          ) : (
+                            initial(x.label)
+                          )}
+                        </span>
+                        <span className="kperson-n">
+                          <span>{x.label}</span>
+                          <span>{x.hint}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <div className="kperson">
@@ -456,8 +589,75 @@ export function ShareMenu({
                 );
               })}
             </div>
-            {page.ws_kind !== 'team' && others.length === 0 && (
-              <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>Privat: nur du. In einem Teamordner sieht dein Team die Seite.</p>
+            {(pageMembers.length > 0 || invites.length > 0) && (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <p className="kshh">Nur diese Seite</p>
+                {pageMembers.map((m) => {
+                  const t = tone(m.user_id, ctx.userId);
+                  const mine = m.user_id === ctx.userId;
+                  return (
+                    <div key={m.id} className="kperson" style={{ borderTop: '1px solid #F0EEEB' }}>
+                      <span className="kav30" style={{ background: t.bg, color: t.fg }}>
+                        {initial(m.name || m.email)}
+                      </span>
+                      <span className="kperson-n">
+                        <span>{mine ? `${m.name || m.email} (du)` : m.name || m.email}</span>
+                        <span>{m.email}</span>
+                      </span>
+                      <select
+                        className="ksel"
+                        value={m.role === 'viewer' ? 'viewer' : 'editor'}
+                        disabled={!canEdit || mine}
+                        onChange={(e) => setPageRole(m.id, e.target.value as 'editor' | 'viewer')}
+                        aria-label={`Rechte für ${m.name || m.email}`}
+                      >
+                        <option value="viewer">kann kommentieren</option>
+                        <option value="editor">kann bearbeiten</option>
+                      </select>
+                      {(canEdit || mine) && (
+                        <button
+                          className="kb kicon28"
+                          title={mine ? 'Seite nicht mehr sehen' : 'Zugriff entfernen'}
+                          aria-label={mine ? 'Seite nicht mehr sehen' : `${m.name || m.email} entfernen`}
+                          onClick={() => removePageMember(m.id)}
+                        >
+                          <svg {...svg(2.2, 12)}>
+                            <path d="M6 6l12 12M18 6L6 18" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {invites.map((i) => (
+                  <div key={i.id} className="kperson" style={{ borderTop: '1px solid #F0EEEB' }}>
+                    <span className="kav30" style={{ background: '#F4F3F1', color: '#6B6863' }}>
+                      @
+                    </span>
+                    <span className="kperson-n">
+                      <span>{i.email}</span>
+                      <span>Eingeladen, noch nicht angemeldet · {i.role === 'viewer' ? 'kommentieren' : 'bearbeiten'}</span>
+                    </span>
+                    {canEdit && (
+                      <button
+                        className="kb kicon28"
+                        title="Einladung zurückziehen"
+                        aria-label={`Einladung an ${i.email} zurückziehen`}
+                        onClick={() => cancelPageInvite(i.id).then(loadInvites, () => toast('Geht gerade nicht, keine Verbindung.'))}
+                      >
+                        <svg {...svg(2.2, 12)}>
+                          <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {page.ws_kind !== 'team' && others.length === 0 && pageMembers.length === 0 && invites.length === 0 && (
+              <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
+                Privat: nur du. Füg Personen per Name oder E-Mail hinzu – oder ein Team, dann kommt die Seite in dessen Ordner.
+              </p>
             )}
           </div>
         ) : (
