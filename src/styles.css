@@ -3152,8 +3152,12 @@ nav.areas {
   cursor: pointer;
   white-space: nowrap;
 }
+.kfmt-host {
+  z-index: 40 !important;
+}
 .kfmt-menu {
   position: absolute;
+  z-index: 41;
   left: -4px;
   top: calc(100% + 8px);
   min-width: 190px;
@@ -3164,6 +3168,15 @@ nav.areas {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.kfmt-menu::before {
+  /* Brücke über die Lücke zwischen Leiste und Menü */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -10px;
+  height: 10px;
 }
 .kfmt-menu button {
   display: block;

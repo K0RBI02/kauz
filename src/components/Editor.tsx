@@ -105,6 +105,20 @@ function LoadedEditor({
 /** Dunkle Formatleiste über der Auswahl, wie im Prototyp: Textart · B I U S · Ausrichtung · Markieren. */
 function FmtBar({ editor }: { editor: TEditor }) {
   const [menu, setMenu] = useState(false);
+  // Textart-Menü: schließt bei Klick daneben oder Esc, nicht schon beim Verlassen mit der Maus
+  useEffect(() => {
+    if (!menu) return;
+    const down = (e: MouseEvent) => {
+      if (!(e.target as Element | null)?.closest?.('.kfmt')) setMenu(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    document.addEventListener('mousedown', down, true);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('mousedown', down, true);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [menu]);
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -125,8 +139,8 @@ function FmtBar({ editor }: { editor: TEditor }) {
   const L = { p: 'Text', h2: 'Titel', h3: 'Überschrift' } as const;
   const on = (x: boolean) => ({ background: x ? 'rgba(255,255,255,0.18)' : 'transparent' });
   return (
-    <BubbleMenu editor={editor} options={{ placement: 'top', offset: 10 }} shouldShow={({ editor: e, from, to, state }) => from !== to && e.isEditable && !('node' in state.selection)}>
-      <div className="kfmt" role="toolbar" aria-label="Formatierung" onMouseLeave={() => setMenu(false)}>
+    <BubbleMenu className="kfmt-host" editor={editor} options={{ placement: 'top', offset: 10 }} shouldShow={({ editor: e, from, to, state }) => from !== to && e.isEditable && !('node' in state.selection)}>
+      <div className="kfmt" role="toolbar" aria-label="Formatierung">
         {!s.inTable && (
           <>
             <span style={{ position: 'relative', display: 'inline-flex' }}>
