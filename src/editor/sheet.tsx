@@ -121,7 +121,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   // Klick auf eine Zelle, während woanders eine Formel geschrieben wird: Bezug einfügen
   const refDown = (e: React.MouseEvent, row: number, ci: number) => {
     const a = getActiveFx(editor);
-    if (!a || a.el === e.currentTarget || !a.el.isConnected || !a.raw.trim().startsWith('=') || row < 2) return;
+    if (!a || a.el === e.currentTarget || !a.el.isConnected || !a.raw.trim().startsWith('=') || row < 1) return;
     // In Tabellenzellen nur, wenn die Formel gerade einen Wert erwartet („=“, „+“, „(“ …)
     if (a.owner && !/[=+\-*/(:;]\s*$/.test(a.el.value.slice(0, a.el.selectionStart ?? a.el.value.length))) return;
     e.preventDefault();
@@ -399,6 +399,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       readOnly={!editable}
                       onChange={(e) => edit((g) => (g.cols[ci].name = e.target.value))}
                       onKeyDown={keyNav}
+                      onMouseDown={(e) => refDown(e, 1, ci)}
                       onContextMenu={(e) => editable && menu.open(e, { r: 1, c: ci, scope: 'col' })}
                       aria-label={`Spalte ${LET(ci)}`}
                       title={`Spalte ${LET(ci)} · Rechtsklick für Optionen`}

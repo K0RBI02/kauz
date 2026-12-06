@@ -104,6 +104,8 @@ export function calc(g: Grid): Calc {
   const fmtOf = (ri: number, ci: number, isFoot: boolean) => (stOf(ri, ci, isFoot) as NonNullable<Style>).fmt ?? g.cols[ci]?.fmt ?? 'number';
   const alOf = (ri: number, ci: number, isFoot: boolean) => (stOf(ri, ci, isFoot) as NonNullable<Style>).al ?? g.cols[ci]?.align ?? 'right';
   const rawAt = (ci: number, row: number): string => {
+    // Zeile 1 = Spaltenköpfe (als Text nutzbar, z. B. für Titel und Untertitel im Diagramm)
+    if (row === 1) return String(g.cols[ci]?.name ?? '');
     if (row >= 2 && row <= nR + 1) {
       const s = String(g.rows[row - 2].cells[ci] ?? '');
       return s.trim().startsWith('=') ? s.replace(/@/g, String(row)) : s;
@@ -150,6 +152,7 @@ export function calc(g: Grid): Calc {
   };
   const display = (ci: number, row: number) => {
     const raw = rawAt(ci, row);
+    if (row === 1) return raw;
     const isF = raw.trim().startsWith('=');
     const isFoot = row === footRow;
     const f = fmtOf(row - 2, ci, isFoot);

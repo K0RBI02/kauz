@@ -105,6 +105,7 @@ function calc(g) {
 	const fmtOf = (ri, ci, isFoot) => stOf(ri, ci, isFoot).fmt ?? g.cols[ci]?.fmt ?? "number";
 	const alOf = (ri, ci, isFoot) => stOf(ri, ci, isFoot).al ?? g.cols[ci]?.align ?? "right";
 	const rawAt = (ci, row) => {
+		if (row === 1) return String(g.cols[ci]?.name ?? "");
 		if (row >= 2 && row <= nR + 1) {
 			const s = String(g.rows[row - 2].cells[ci] ?? "");
 			return s.trim().startsWith("=") ? s.replace(/@/g, String(row)) : s;
@@ -149,6 +150,7 @@ function calc(g) {
 	};
 	const display = (ci, row) => {
 		const raw = rawAt(ci, row);
+		if (row === 1) return raw;
 		const isF = raw.trim().startsWith("=");
 		const isFoot = row === footRow;
 		const f = fmtOf(row - 2, ci, isFoot);
