@@ -215,8 +215,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               textAlign: focused && isF ? 'left' : C.alOf(ri, ci, isFoot),
               fontWeight: isFoot ? 600 : 400,
               fontFamily: focused && isF ? 'var(--mono)' : 'inherit',
-              color: focused && isF && mine ? 'transparent' : isF ? '#55524E' : '#1F1E1D',
-              caretColor: '#1F1E1D'
+              color: focused && isF && mine ? 'transparent' : isF ? '#55524E' : '#1F1E1D'
             }}
           />
           {focused && isF && mine && (

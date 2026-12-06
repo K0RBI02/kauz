@@ -29,14 +29,6 @@ export function App() {
     []
   );
 
-  // Strich unter der Kopfzeile, sobald gescrollt wird (Startseite, Protokoll – wie im Prototyp)
-  useEffect(() => {
-    const on = () => document.body.classList.toggle('scrolled', (window.scrollY || document.documentElement.scrollTop || 0) > 8);
-    on();
-    window.addEventListener('scroll', on, { passive: true });
-    return () => window.removeEventListener('scroll', on);
-  }, []);
-
   // fude://…-Links: die Route wird gesetzt, sobald angemeldet ist, öffnet sie die Seite
   useEffect(() => {
     let off: (() => void) | undefined;

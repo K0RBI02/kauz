@@ -4445,8 +4445,13 @@ thead .kresize:hover::after {
 
 /* Kopfzeile: Strich beim Scrollen, Konto-Menü wie im Prototyp */
 body.scrolled .st-hdr,
-body.scrolled .pr-hdr {
+body.scrolled .pr-hdr,
+body.scrolled .khdr,
+body.scrolled .pg-hdr {
   border-bottom-color: #eceae7;
+}
+.khdr {
+  transition: border-color 0.2s ease;
 }
 .st-mewrap {
   position: relative;
@@ -4950,4 +4955,24 @@ body.scrolled .pr-hdr {
   font-size: 13px;
   color: #1f1e1d;
   text-align: left;
+}
+
+/* Eingabefelder in Modulen (Tabelle, Diagramm): Schreibmarke und Markierung sichtbar lassen,
+   auch wenn der Editor das Modul als Ganzes ausgewählt hat (ProseMirror-hideselection) */
+.ProseMirror-hideselection .kmod input,
+.ProseMirror-hideselection .kmod textarea,
+.kmod input,
+.kmod textarea {
+  caret-color: #1f1e1d;
+}
+.ProseMirror-hideselection .kmod input::selection,
+.ProseMirror-hideselection .kmod textarea::selection,
+.kmod input::selection,
+.kmod textarea::selection {
+  background: rgba(46, 98, 184, 0.22);
+}
+.kro .kcell,
+.kro .kname,
+.kro .kfx {
+  caret-color: transparent;
 }

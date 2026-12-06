@@ -772,30 +772,38 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
+  // Wie im Prototyp: aktiv ist der Abschnitt unter dem Mauszeiger (letzte Überschrift oberhalb der Maus),
+  // auch beim Scrollen mit stehender Maus. Ohne Mausposition (Tastatur, Touch): Abschnitt oben im Fenster.
+  const lastY = useRef<number | null>(null);
   useEffect(() => {
-    const on = () => {
-      if (Date.now() < lock.current) return;
-      const list = els();
-      if (!list.length) return;
-      const hd = document.querySelector('.khdr');
-      const line = (hd ? hd.getBoundingClientRect().height : 64) + 48;
-      let cur = 0;
-      list.forEach((el, i) => {
-        if (el.getBoundingClientRect().top <= line) cur = i;
+    let raf = 0;
+    const on = (e?: Event) => {
+      if (e instanceof MouseEvent) lastY.current = e.clientY;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (Date.now() < lock.current) return;
+        const list = els();
+        if (!list.length) return;
+        const hd = document.querySelector('.khdr');
+        const y = lastY.current ?? (hd ? hd.getBoundingClientRect().height : 64) + 48;
+        let cur = 0;
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].getBoundingClientRect().top <= y + 8) cur = i;
+          else break;
+        }
+        setAct(cur);
       });
-      // Ganz unten angekommen: letzter Abschnitt, auch wenn seine Überschrift nicht mehr nach oben kommt
-      const doc = document.documentElement;
-      if (window.scrollY > 0 && window.scrollY + window.innerHeight >= doc.scrollHeight - 4) cur = list.length - 1;
-      setAct(cur);
     };
     on();
+    document.addEventListener('mousemove', on, { passive: true });
     document.addEventListener('scroll', on, { passive: true, capture: true });
     window.addEventListener('resize', on);
-    const t = setInterval(on, 1000);
     return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousemove', on);
       document.removeEventListener('scroll', on, { capture: true });
       window.removeEventListener('resize', on);
-      clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heads, editor]);

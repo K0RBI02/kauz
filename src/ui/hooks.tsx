@@ -234,3 +234,26 @@ export function greeting(name: string, d = new Date()) {
   const g = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
   return name ? `${g}, ${name}.` : `${g}.`;
 }
+
+/**
+ * Strich unter der Kopfzeile, sobald gescrollt wird (wie im Prototyp): setzt „scrolled“ am body.
+ * Gemessen am Fenster und an einem fast fensterhohen Bereich, falls der selbst scrollt.
+ */
+export function useScrollLine() {
+  useEffect(() => {
+    const on = (e?: Event) => {
+      const t = e?.target;
+      const own = t instanceof HTMLElement && t.clientHeight > window.innerHeight * 0.6 ? t.scrollTop : 0;
+      const y = Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0, own);
+      document.body.classList.toggle('scrolled', y > 8);
+    };
+    on();
+    document.addEventListener('scroll', on, { passive: true, capture: true });
+    window.addEventListener('scroll', on, { passive: true });
+    return () => {
+      document.removeEventListener('scroll', on, { capture: true });
+      window.removeEventListener('scroll', on);
+      document.body.classList.remove('scrolled');
+    };
+  }, []);
+}

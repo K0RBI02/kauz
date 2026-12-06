@@ -1,42 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type * as Y from "yjs";
-import { Editor } from "../components/Editor";
-import { Dictate } from "../editor/Dictate";
-import {
-  ProtoEditor,
-  protoToDoc,
-  type LineInfo,
-  type Member,
-  type ProtoApi,
-} from "../editor/proto";
-import {
-  createPage,
-  endMeeting,
-  restorePage,
-  search,
-  setTaskDone,
-  trashPage,
-  type PageKind,
-  type SearchHit,
-} from "../lib/pages";
-import { signOut } from "../lib/sync";
-import { issueCode, rejectRequest } from "../lib/team";
-import { SHARE_BASE } from "../ui/cfg";
-import {
-  ago,
-  dateLine,
-  go,
-  greeting,
-  href,
-  toast,
-  Toaster,
-  useRoute,
-  useWatch,
-} from "../ui/hooks";
-import { inboxItems, useInboxData, whenOf } from "../ui/inbox";
-import { initial, tone } from "../ui/people";
-import { protoDateLine } from "../ui/ProtoChrome";
-import type { Ctx } from "../ui/platform";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type * as Y from 'yjs';
+import { Editor } from '../components/Editor';
+import { Dictate } from '../editor/Dictate';
+import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
+import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
+import { signOut } from '../lib/sync';
+import { issueCode, rejectRequest } from '../lib/team';
+import { SHARE_BASE } from '../ui/cfg';
+import { ago, dateLine, go, greeting, href, toast, Toaster, useRoute, useWatch } from '../ui/hooks';
+import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
+import { initial, tone } from '../ui/people';
+import { protoDateLine } from '../ui/ProtoChrome';
+import type { Ctx } from '../ui/platform';
 
 /*
  * Handy = Werkzeug, nicht die ganze App (nach den Handy-Entwürfen im Prototyp):
@@ -47,13 +22,13 @@ import type { Ctx } from "../ui/platform";
 const sv = (sw = 1.8, size = 20) => ({
   width: size,
   height: size,
-  viewBox: "0 0 24 24",
-  fill: "none",
-  stroke: "currentColor",
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
   strokeWidth: sw,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
-  "aria-hidden": true,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true
 });
 
 /** Strich unter der Kopfzeile, sobald gescrollt wurde. */
@@ -62,21 +37,19 @@ function useScrolled() {
   useEffect(() => {
     const on = () => set(window.scrollY > 4);
     on();
-    window.addEventListener("scroll", on, { passive: true });
-    return () => window.removeEventListener("scroll", on);
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
   }, []);
   return s;
 }
 
 export function MobileApp({ ctx }: { ctx: Ctx }) {
   const route = useRoute();
-  const tab = location.hash.startsWith("#/m/")
-    ? location.hash.slice(4).split("/")[0]
-    : "home";
+  const tab = location.hash.startsWith('#/m/') ? location.hash.slice(4).split('/')[0] : 'home';
   return (
     <div className="m-app">
-      {route.name === "page" ? (
-        route.kind === "proto" ? (
+      {route.name === 'page' ? (
+        route.kind === 'proto' ? (
           <MProto key={route.id} id={route.id} ctx={ctx} />
         ) : (
           <MDoc key={route.id} id={route.id} ctx={ctx} />
@@ -84,24 +57,9 @@ export function MobileApp({ ctx }: { ctx: Ctx }) {
       ) : (
         <MShell
           ctx={ctx}
-          tab={
-            route.name === "start" &&
-            (route.pane === "folder" ||
-              route.pane === "trash" ||
-              route.pane === "shared")
-              ? "folders"
-              : tab
-          }
+          tab={route.name === 'start' && (route.pane === 'folder' || route.pane === 'trash' || route.pane === 'shared') ? 'folders' : tab}
           folder={
-            route.name === "start"
-              ? route.pane === "folder"
-                ? route.id
-                : route.pane === "trash"
-                  ? "trash"
-                  : route.pane === "shared"
-                    ? "shared"
-                    : null
-              : null
+            route.name === 'start' ? (route.pane === 'folder' ? route.id : route.pane === 'trash' ? 'trash' : route.pane === 'shared' ? 'shared' : null) : null
           }
         />
       )}
@@ -112,108 +70,77 @@ export function MobileApp({ ctx }: { ctx: Ctx }) {
 
 // ── Start, Ordner, Suche ───────────────────────────────────────────────────
 
-function MShell({
-  ctx,
-  tab,
-  folder,
-}: {
-  ctx: Ctx;
-  tab: string;
-  folder: string | null;
-}) {
+function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | null }) {
   const scrolled = useScrolled();
   const { tasks, mentions, pages } = useInboxData(ctx.userId, ctx.name);
-  const open = (p: { id: string; kind: PageKind }) =>
-    go(href.page(p.kind, p.id));
-  const feed = inboxItems(pages, tasks, mentions, open, ctx.userId).flatMap(
-    (g) => g.items,
-  );
-  const todo = feed.filter((x) => x.ic !== "person");
+  const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
+  const feed = inboxItems(pages, tasks, mentions, open, ctx.userId).flatMap((g) => g.items);
+  const todo = feed.filter((x) => x.ic !== 'person');
   const [seen, setSeen] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem("fude.seenMentions") || "[]");
+      return JSON.parse(localStorage.getItem('fude.seenMentions') || '[]');
     } catch {
       return [];
     }
   });
   const ments = feed
-    .filter((x) => x.ic === "person" && !seen.includes(x.key))
+    .filter((x) => x.ic === 'person' && !seen.includes(x.key))
     .map((x) => ({
       ...x,
-      doneLabel: "Als gelesen markieren",
+      doneLabel: 'Als gelesen markieren',
       done: () => {
         const n = [...seen, x.key].slice(-200);
         setSeen(n);
         try {
-          localStorage.setItem("fude.seenMentions", JSON.stringify(n));
+          localStorage.setItem('fude.seenMentions', JSON.stringify(n));
         } catch {
           /* egal */
         }
-      },
+      }
     }));
-  const [fname] = useWatch<{ name: string }>(
-    "SELECT name FROM folders WHERE id = ?",
-    [folder ?? ""],
-    !!folder && folder !== "trash" && folder !== "shared",
-  );
+  const [fname] = useWatch<{ name: string }>('SELECT name FROM folders WHERE id = ?', [folder ?? ''], !!folder && folder !== 'trash' && folder !== 'shared');
   const title =
-    tab === "home"
-      ? "Fude"
-      : tab === "search"
-        ? "Suchen"
-        : folder === "trash"
-          ? "Papierkorb"
-          : folder === "shared"
-            ? "Mit mir geteilt"
+    tab === 'home'
+      ? 'Fude'
+      : tab === 'search'
+        ? 'Suchen'
+        : folder === 'trash'
+          ? 'Papierkorb'
+          : folder === 'shared'
+            ? 'Mit mir geteilt'
             : folder
-              ? fname?.name || "Ordner"
-              : "Ordner";
-  const Name = ctx.name
-    ? ctx.name.charAt(0).toUpperCase() + ctx.name.slice(1)
-    : "";
+              ? fname?.name || 'Ordner'
+              : 'Ordner';
+  const Name = ctx.name ? ctx.name.charAt(0).toUpperCase() + ctx.name.slice(1) : '';
 
   const record = async () => {
     const t = new Date();
-    const id = await createPage(ctx.workspaceId, ctx.userId, "proto", {
-      title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")}`,
+    const id = await createPage(ctx.workspaceId, ctx.userId, 'proto', {
+      title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
     });
-    sessionStorage.setItem("fude.autoRec", id);
-    go(href.page("proto", id));
+    sessionStorage.setItem('fude.autoRec', id);
+    go(href.page('proto', id));
   };
 
   return (
     <div className="m-shell">
-      <header
-        className="m-hdr2"
-        style={{ borderBottomColor: scrolled ? "#ECEAE7" : "transparent" }}
-      >
+      <header className="m-hdr2" style={{ borderBottomColor: scrolled ? '#ECEAE7' : 'transparent' }}>
         {folder && (
-          <button
-            className="m-tap m-back"
-            onClick={() => go("#/m/folders")}
-            aria-label="Zurück"
-          >
+          <button className="m-tap m-back" onClick={() => go('#/m/folders')} aria-label="Zurück">
             <svg {...sv(1.8)}>
               <path d="M15 5l-7 7 7 7" />
             </svg>
           </button>
         )}
-        <span
-          className="m-hdr-t"
-          style={
-            tab === "home"
-              ? { fontFamily: "var(--serif)", fontSize: 22, fontWeight: 400 }
-              : { fontSize: 17, fontWeight: 600 }
-          }
-        >
+        <span className="m-hdr-t" style={tab === 'home' ? { fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 400 } : { fontSize: 17, fontWeight: 600 }}>
           {title}
         </span>
         <Bell ctx={ctx} />
       </header>
       <main className="m-main2">
-        {tab === "search" ? (
+        {tab === 'search' ? (
           <MSearch ctx={ctx} />
-        ) : tab === "folders" ? (
+        ) : tab === 'folders' ? (
           folder ? (
             <MFolder id={folder} ctx={ctx} />
           ) : (
@@ -221,9 +148,9 @@ function MShell({
           )
         ) : (
           <>
-            <p className="m-date">{dateLine().replace(/ \d{4}$/, "")}</p>
+            <p className="m-date">{dateLine().replace(/ \d{4}$/, '')}</p>
             <h1 className="m-greet">{greeting(Name)}</h1>
-            <button className="m-tap m-fake" onClick={() => go("#/m/search")}>
+            <button className="m-tap m-fake" onClick={() => go('#/m/search')}>
               <svg {...sv(1.8, 18)}>
                 <circle cx="11" cy="11" r="6.5" />
                 <path d="M16 16l4 4" />
@@ -233,26 +160,22 @@ function MShell({
             <section>
               <div className="m-sec2">
                 <h2>Aufgaben</h2>
-                <span>{todo.length || ""}</span>
+                <span>{todo.length || ''}</span>
               </div>
               {todo.map((x) => (
                 <FeedRow key={x.key} x={x} />
               ))}
-              {!todo.length && (
-                <p className="m-none">Gerade nichts für dich zu tun.</p>
-              )}
+              {!todo.length && <p className="m-none">Gerade nichts für dich zu tun.</p>}
             </section>
             <section>
               <div className="m-sec2">
                 <h2>Erwähnungen</h2>
-                <span>{ments.length || ""}</span>
+                <span>{ments.length || ''}</span>
               </div>
               {ments.map((x) => (
                 <FeedRow key={x.key} x={x} />
               ))}
-              {!ments.length && (
-                <p className="m-none">Niemand hat dich erwähnt.</p>
-              )}
+              {!ments.length && <p className="m-none">Niemand hat dich erwähnt.</p>}
             </section>
           </>
         )}
@@ -261,52 +184,29 @@ function MShell({
         <div className="m-tabs2">
           {(
             [
+              ['home', 'Start', '#/', <path key="h" d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z" />],
+              ['folders', 'Ordner', '#/m/folders', <path key="f" d="M3.5 6.5h6l2 2h9v10h-17z" />],
               [
-                "home",
-                "Start",
-                "#/",
-                <path key="h" d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z" />,
-              ],
-              [
-                "folders",
-                "Ordner",
-                "#/m/folders",
-                <path key="f" d="M3.5 6.5h6l2 2h9v10h-17z" />,
-              ],
-              [
-                "search",
-                "Suchen",
-                "#/m/search",
+                'search',
+                'Suchen',
+                '#/m/search',
                 <g key="s">
                   <circle cx="11" cy="11" r="6.5" />
                   <path d="M16 16l4 4" />
-                </g>,
-              ],
+                </g>
+              ]
             ] as const
           ).map(([k, l, to, ic]) => (
-            <button
-              key={k}
-              className="m-tap m-tab"
-              aria-current={tab === k}
-              aria-label={l}
-              onClick={() => go(to)}
-            >
-              <span style={{ position: "relative", display: "flex" }}>
+            <button key={k} className="m-tap m-tab" aria-current={tab === k} aria-label={l} onClick={() => go(to)}>
+              <span style={{ position: 'relative', display: 'flex' }}>
                 <svg {...sv(1.8, 22)}>{ic}</svg>
-                {k === "home" && todo.length + ments.length > 0 && (
-                  <span className="m-dotb" aria-hidden="true" />
-                )}
+                {k === 'home' && todo.length + ments.length > 0 && <span className="m-dotb" aria-hidden="true" />}
               </span>
               {l}
             </button>
           ))}
         </div>
-        <button
-          className="m-tap m-rec"
-          onClick={record}
-          aria-label="Protokoll aufnehmen"
-          title="Protokoll aufnehmen"
-        >
+        <button className="m-tap m-rec" onClick={record} aria-label="Protokoll aufnehmen" title="Protokoll aufnehmen">
           <svg {...sv(1.8, 24)}>
             <rect x="9" y="3" width="6" height="11" rx="3" />
             <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
@@ -317,20 +217,12 @@ function MShell({
   );
 }
 
-function FeedRow({
-  x,
-}: {
-  x: ReturnType<typeof inboxItems>[number]["items"][number];
-}) {
+function FeedRow({ x }: { x: ReturnType<typeof inboxItems>[number]['items'][number] }) {
   const [gone, setGone] = useState(false);
-  const done =
-    x.done && (() => (setGone(true), setTimeout(() => x.done?.(), 180)));
+  const done = x.done && (() => (setGone(true), setTimeout(() => x.done?.(), 180)));
   const late = x.day !== undefined && x.day <= 1;
   return (
-    <div
-      className="m-feed"
-      style={gone ? { opacity: 0, transition: "opacity .18s ease" } : undefined}
-    >
+    <div className="m-feed" style={gone ? { opacity: 0, transition: 'opacity .18s ease' } : undefined}>
       <button className="m-tap m-feed-tx" onClick={x.open}>
         <span className="m-feed-t">
           <span style={{ fontWeight: 600 }}>{x.lead}</span> {x.text}
@@ -340,8 +232,8 @@ function FeedRow({
             <span
               className="m-when"
               style={{
-                color: late ? "#B3261E" : "#55524E",
-                background: late ? "#FBE4E1" : "#F4F3F1",
+                color: late ? '#B3261E' : '#55524E',
+                background: late ? '#FBE4E1' : '#F4F3F1'
               }}
             >
               {whenOf(x.day)}
@@ -351,11 +243,7 @@ function FeedRow({
         </span>
       </button>
       {done && (
-        <button
-          className="m-tap m-done"
-          onClick={done}
-          aria-label={x.doneLabel}
-        >
+        <button className="m-tap m-done" onClick={done} aria-label={x.doneLabel}>
           <svg {...sv(2, 18)}>
             <path d="M5 12l5 5 9-10" />
           </svg>
@@ -366,7 +254,7 @@ function FeedRow({
 }
 
 function MSearch({ ctx }: { ctx: Ctx }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const recent = useWatch<{
     id: string;
@@ -375,8 +263,8 @@ function MSearch({ ctx }: { ctx: Ctx }) {
     updated_at: string;
     folder: string | null;
   }>(
-    "SELECT p.id, p.kind, p.title, p.updated_at, f.name AS folder FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.trash_at IS NULL ORDER BY p.updated_at DESC LIMIT 12",
-    [],
+    'SELECT p.id, p.kind, p.title, p.updated_at, f.name AS folder FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.trash_at IS NULL ORDER BY p.updated_at DESC LIMIT 12',
+    []
   );
   const meta = new Map(recent.map((r) => [r.id, r]));
   useEffect(() => {
@@ -387,21 +275,19 @@ function MSearch({ ctx }: { ctx: Ctx }) {
       alive = false;
     };
   }, [q]);
-  const KN = { doc: "Dokument", proto: "Protokoll" } as const;
+  const KN = { doc: 'Dokument', proto: 'Protokoll' } as const;
   const rows = q.trim()
     ? hits.map((h) => ({
         id: h.id,
         kind: h.kind,
         title: h.title,
-        meta: [KN[h.kind], meta.get(h.id)?.folder].filter(Boolean).join(" · "),
+        meta: [KN[h.kind], meta.get(h.id)?.folder].filter(Boolean).join(' · ')
       }))
     : recent.map((r) => ({
         id: r.id,
         kind: r.kind,
         title: r.title,
-        meta: [KN[r.kind], r.folder, ago(r.updated_at)]
-          .filter(Boolean)
-          .join(" · "),
+        meta: [KN[r.kind], r.folder, ago(r.updated_at)].filter(Boolean).join(' · ')
       }));
   return (
     <>
@@ -420,33 +306,21 @@ function MSearch({ ctx }: { ctx: Ctx }) {
           aria-label="Suchen"
         />
       </div>
-      <p className="m-reshead">
-        {q.trim()
-          ? rows.length
-            ? `${rows.length} Treffer`
-            : "Keine Treffer"
-          : "Zuletzt geöffnet"}
-      </p>
+      <p className="m-reshead">{q.trim() ? (rows.length ? `${rows.length} Treffer` : 'Keine Treffer') : 'Zuletzt geöffnet'}</p>
       {rows.map((r) => (
-        <button
-          key={r.id}
-          className="m-tap m-res"
-          onClick={() => go(href.page(r.kind, r.id))}
-        >
-          <span style={{ fontSize: 15, fontWeight: 500 }}>
-            {r.title || "Ohne Titel"}
-          </span>
-          <span style={{ fontSize: 12, color: "#6B6863" }}>{r.meta}</span>
+        <button key={r.id} className="m-tap m-res" onClick={() => go(href.page(r.kind, r.id))}>
+          <span style={{ fontSize: 15, fontWeight: 500 }}>{r.title || 'Ohne Titel'}</span>
+          <span style={{ fontSize: 12, color: '#6B6863' }}>{r.meta}</span>
         </button>
       ))}
       {q.trim() && (
         <button
           className="m-tap m-create"
           onClick={async () => {
-            const id = await createPage(ctx.workspaceId, ctx.userId, "doc", {
-              title: q.trim(),
+            const id = await createPage(ctx.workspaceId, ctx.userId, 'doc', {
+              title: q.trim()
             });
-            go(href.page("doc", id));
+            go(href.page('doc', id));
           }}
         >
           <svg {...sv(2, 16)}>
@@ -464,41 +338,20 @@ function MFolders({ ctx }: { ctx: Ctx }) {
     `SELECT f.id, f.name, (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n,
             CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id ORDER BY team, w.name, f.pos, f.name`,
-    [],
+    []
   );
   const [shared] = useWatch<{ n: number }>(
     `SELECT count(*) AS n FROM pages p JOIN workspaces w ON w.id = p.workspace_id WHERE p.trash_at IS NULL AND w.owner_id <> ?`,
-    [ctx.userId],
+    [ctx.userId]
   );
-  const [trash] = useWatch<{ n: number }>(
-    "SELECT count(*) AS n FROM pages WHERE trash_at IS NOT NULL",
-    [],
-  );
-  const Row = ({
-    to,
-    name,
-    n,
-    ink,
-    ic,
-  }: {
-    to: string;
-    name: string;
-    n: number;
-    ink: string;
-    ic: React.ReactNode;
-  }) => (
-    <button
-      className="m-tap m-fo"
-      onClick={() => go(to)}
-      style={{ color: ink }}
-    >
-      <span style={{ flex: "none", display: "flex", color: ink }}>
+  const [trash] = useWatch<{ n: number }>('SELECT count(*) AS n FROM pages WHERE trash_at IS NOT NULL', []);
+  const Row = ({ to, name, n, ink, ic }: { to: string; name: string; n: number; ink: string; ic: React.ReactNode }) => (
+    <button className="m-tap m-fo" onClick={() => go(to)} style={{ color: ink }}>
+      <span style={{ flex: 'none', display: 'flex', color: ink }}>
         <svg {...sv(1.7, 20)}>{ic}</svg>
       </span>
-      <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500 }}>
-        {name}
-      </span>
-      <span style={{ fontSize: 13, color: "#8A867F" }}>{n}</span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500 }}>{name}</span>
+      <span style={{ fontSize: 13, color: '#8A867F' }}>{n}</span>
     </button>
   );
   return (
@@ -507,18 +360,13 @@ function MFolders({ ctx }: { ctx: Ctx }) {
         <Row
           key={f.id}
           to={href.folder(f.id)}
-          name={f.name || "Ohne Namen"}
+          name={f.name || 'Ohne Namen'}
           n={f.n}
           ink="#1F1E1D"
-          ic={
-            <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
-          }
+          ic={<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />}
         />
       ))}
-      <div
-        aria-hidden="true"
-        style={{ height: 1, background: "#EEECE9", margin: "10px 0" }}
-      />
+      <div aria-hidden="true" style={{ height: 1, background: '#EEECE9', margin: '10px 0' }} />
       <Row
         to={href.shared()}
         name="Mit mir geteilt"
@@ -533,24 +381,18 @@ function MFolders({ ctx }: { ctx: Ctx }) {
           </>
         }
       />
-      <Row
-        to={href.trash()}
-        name="Papierkorb"
-        n={trash?.n ?? 0}
-        ink="#6B6863"
-        ic={<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />}
-      />
+      <Row to={href.trash()} name="Papierkorb" n={trash?.n ?? 0} ink="#6B6863" ic={<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />} />
     </div>
   );
 }
 
 function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
   const sql =
-    id === "trash"
-      ? "SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 1 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NOT NULL ORDER BY p.trash_at DESC"
-      : id === "shared"
-        ? "SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p JOIN workspaces w ON w.id = p.workspace_id LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NULL AND w.owner_id <> ? ORDER BY p.updated_at DESC"
-        : "SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC";
+    id === 'trash'
+      ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 1 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NOT NULL ORDER BY p.trash_at DESC'
+      : id === 'shared'
+        ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p JOIN workspaces w ON w.id = p.workspace_id LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NULL AND w.owner_id <> ? ORDER BY p.updated_at DESC'
+        : 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC';
   const pages = useWatch<{
     id: string;
     kind: PageKind;
@@ -559,44 +401,37 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
     owner_id: string;
     owner_name: string | null;
     gone: number;
-  }>(sql, id === "trash" ? [] : id === "shared" ? [ctx.userId] : [id]);
-  const KN = { doc: "Dokument", proto: "Protokoll" } as const;
+  }>(sql, id === 'trash' ? [] : id === 'shared' ? [ctx.userId] : [id]);
+  const KN = { doc: 'Dokument', proto: 'Protokoll' } as const;
   return (
     <div style={{ marginTop: 8 }}>
       {pages.map((p) => (
         <div key={p.id} className="m-file">
           <button
             className="m-tap m-file-tx"
-            style={{ color: p.gone ? "#55524E" : "#1F1E1D" }}
-            onClick={() =>
-              p.gone
-                ? toast("Erst zurückholen, dann öffnen.")
-                : go(href.page(p.kind, p.id))
-            }
+            style={{ color: p.gone ? '#55524E' : '#1F1E1D' }}
+            onClick={() => (p.gone ? toast('Erst zurückholen, dann öffnen.') : go(href.page(p.kind, p.id)))}
           >
             <span
               style={{
                 fontSize: 15,
                 fontWeight: 500,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
               }}
             >
-              {p.title || "Ohne Titel"}
+              {p.title || 'Ohne Titel'}
             </span>
-            <span style={{ fontSize: 12, color: "#6B6863" }}>
-              {KN[p.kind]} ·{" "}
+            <span style={{ fontSize: 12, color: '#6B6863' }}>
+              {KN[p.kind]} ·{' '}
               {p.gone
-                ? "im Papierkorb"
-                : `${p.owner_id === ctx.userId ? "von dir" : `von ${(p.owner_name || "jemandem").split(/\s/)[0]}`} · ${ago(p.updated_at)}`}
+                ? 'im Papierkorb'
+                : `${p.owner_id === ctx.userId ? 'von dir' : `von ${(p.owner_name || 'jemandem').split(/\s/)[0]}`} · ${ago(p.updated_at)}`}
             </span>
           </button>
           {p.gone ? (
-            <button
-              className="m-tap m-restore"
-              onClick={() => restorePage(p.id)}
-            >
+            <button className="m-tap m-restore" onClick={() => restorePage(p.id)}>
               Zurückholen
             </button>
           ) : (
@@ -605,9 +440,9 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
               aria-label="In den Papierkorb"
               onClick={async () => {
                 await trashPage(p.id);
-                toast(`„${p.title || "Ohne Titel"}“ liegt im Papierkorb.`, {
-                  label: "Rückgängig",
-                  run: () => restorePage(p.id),
+                toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
+                  label: 'Rückgängig',
+                  run: () => restorePage(p.id)
                 });
               }}
             >
@@ -619,19 +454,11 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
       ))}
       {!pages.length && (
-        <p style={{ margin: "12px 4px", fontSize: 14, color: "#6B6863" }}>
-          {id === "trash"
-            ? "Der Papierkorb ist leer."
-            : id === "shared"
-              ? "Noch hat niemand etwas mit dir geteilt."
-              : "Noch leer."}
+        <p style={{ margin: '12px 4px', fontSize: 14, color: '#6B6863' }}>
+          {id === 'trash' ? 'Der Papierkorb ist leer.' : id === 'shared' ? 'Noch hat niemand etwas mit dir geteilt.' : 'Noch leer.'}
         </p>
       )}
-      {id === "trash" && (
-        <p style={{ margin: "16px 4px 0", fontSize: 12.5, color: "#6B6863" }}>
-          Endgültig löschen geht am Rechner im Papierkorb.
-        </p>
-      )}
+      {id === 'trash' && <p style={{ margin: '16px 4px 0', fontSize: 12.5, color: '#6B6863' }}>Endgültig löschen geht am Rechner im Papierkorb.</p>}
     </div>
   );
 }
@@ -643,12 +470,10 @@ type Req = { id: string; device: string; status: string; created_at: string };
 function Bell({ ctx }: { ctx: Ctx }) {
   const reqs = useWatch<Req>(
     "SELECT id, device, status, created_at FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
-    [ctx.userId],
+    [ctx.userId]
   );
   // Alte Anfragen (älter als 10 Min.) nicht mehr anbieten
-  const open = reqs.filter(
-    (r) => Date.now() - Date.parse(r.created_at) < 10 * 60000,
-  );
+  const open = reqs.filter((r) => Date.now() - Date.parse(r.created_at) < 10 * 60000);
   const [on, setOn] = useState(false);
   const [closing, setClosing] = useState(false);
   const [code, setCode] = useState<{
@@ -659,10 +484,7 @@ function Bell({ ctx }: { ctx: Ctx }) {
   const [outArmed, setOutArmed] = useState(false);
   const close = () => {
     setClosing(true);
-    setTimeout(
-      () => (setOn(false), setClosing(false), setOutArmed(false)),
-      150,
-    );
+    setTimeout(() => (setOn(false), setClosing(false), setOutArmed(false)), 150);
   };
 
   const show = async (r: Req) => {
@@ -680,11 +502,7 @@ function Bell({ ctx }: { ctx: Ctx }) {
       <button
         className="m-tap m-bell"
         onClick={() => (on ? close() : setOn(true))}
-        aria-label={
-          open.length
-            ? `Benachrichtigungen, ${open.length} offen`
-            : "Benachrichtigungen"
-        }
+        aria-label={open.length ? `Benachrichtigungen, ${open.length} offen` : 'Benachrichtigungen'}
         aria-expanded={on}
       >
         <svg {...sv(1.7, 22)}>
@@ -695,51 +513,36 @@ function Bell({ ctx }: { ctx: Ctx }) {
       </button>
       {on && (
         <>
-          <div
-            onClick={close}
-            aria-hidden="true"
-            style={{ position: "fixed", inset: 0, zIndex: 25 }}
-          />
-          <div
-            className="m-dock"
-            data-side="down"
-            data-closing={closing}
-            role="dialog"
-            aria-label="Benachrichtigungen"
-          >
+          <div onClick={close} aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 25 }} />
+          <div className="m-dock" data-side="down" data-closing={closing} role="dialog" aria-label="Benachrichtigungen">
             <p className="m-dock-h">Benachrichtigungen</p>
             {open.map((r) => (
-              <div
-                key={r.id}
-                style={{ padding: "10px 4px", borderTop: "1px solid #F0EEEB" }}
-              >
+              <div key={r.id} style={{ padding: '10px 4px', borderTop: '1px solid #F0EEEB' }}>
                 <p
                   style={{
                     margin: 0,
                     fontSize: 15,
                     fontWeight: 600,
-                    color: "#1F1E1D",
+                    color: '#1F1E1D'
                   }}
                 >
                   Anmeldung angefragt
                 </p>
                 <p
                   style={{
-                    margin: "2px 0 10px",
+                    margin: '2px 0 10px',
                     fontSize: 13,
-                    color: "#6B6863",
+                    color: '#6B6863'
                   }}
                 >
-                  {r.device || "Ein Rechner"} · {ago(r.created_at)}
+                  {r.device || 'Ein Rechner'} · {ago(r.created_at)}
                 </p>
-                <div style={{ display: "flex", gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
                   <button
                     className="m-tap m-deny"
                     onClick={() => {
                       close();
-                      rejectRequest(r.id).then(() =>
-                        toast("Anmeldung abgelehnt."),
-                      );
+                      rejectRequest(r.id).then(() => toast('Anmeldung abgelehnt.'));
                     }}
                   >
                     Ablehnen
@@ -754,10 +557,10 @@ function Bell({ ctx }: { ctx: Ctx }) {
               <p
                 style={{
                   margin: 0,
-                  padding: "10px 4px 6px",
-                  borderTop: "1px solid #F0EEEB",
+                  padding: '10px 4px 6px',
+                  borderTop: '1px solid #F0EEEB',
                   fontSize: 14,
-                  color: "#6B6863",
+                  color: '#6B6863'
                 }}
               >
                 Keine offenen Anfragen.
@@ -767,8 +570,8 @@ function Bell({ ctx }: { ctx: Ctx }) {
               <button
                 className="m-tap m-out"
                 style={{
-                  background: outArmed ? "#FBE4E1" : "transparent",
-                  fontWeight: outArmed ? 700 : 600,
+                  background: outArmed ? '#FBE4E1' : 'transparent',
+                  fontWeight: outArmed ? 700 : 600
                 }}
                 onClick={() => {
                   if (!outArmed) {
@@ -783,32 +586,18 @@ function Bell({ ctx }: { ctx: Ctx }) {
                   <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
                   <path d="M10 16l-4-4 4-4M6 12h10" />
                 </svg>
-                {outArmed ? "Wirklich abmelden?" : `Abmelden (${ctx.email})`}
+                {outArmed ? 'Wirklich abmelden?' : `Abmelden (${ctx.email})`}
               </button>
             </div>
           </div>
         </>
       )}
-      {code && (
-        <CodeOverlay
-          code={code}
-          onNew={() => show(code.req)}
-          onClose={() => setCode(null)}
-        />
-      )}
+      {code && <CodeOverlay code={code} onNew={() => show(code.req)} onClose={() => setCode(null)} />}
     </>
   );
 }
 
-function CodeOverlay({
-  code,
-  onNew,
-  onClose,
-}: {
-  code: { req: Req; code: string; until: number };
-  onNew: () => void;
-  onClose: () => void;
-}) {
+function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string; until: number }; onNew: () => void; onClose: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -817,39 +606,24 @@ function CodeOverlay({
   const left = Math.max(0, code.until - now);
   const expired = left === 0;
   return (
-    <div
-      className="m-fade m-codebg"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Anmeldecode"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{ width: "100%", maxWidth: 320 }}
-      >
-        <p style={{ margin: 0, fontSize: 14, fontWeight: 500, opacity: 0.9 }}>
-          Anmeldecode für {code.req.device || "einen Rechner"}
-        </p>
+    <div className="m-fade m-codebg" role="dialog" aria-modal="true" aria-label="Anmeldecode" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 320 }}>
+        <p style={{ margin: 0, fontSize: 14, fontWeight: 500, opacity: 0.9 }}>Anmeldecode für {code.req.device || 'einen Rechner'}</p>
         {expired ? (
           <>
-            <p style={{ margin: "14px 0 0", fontSize: 22, fontWeight: 600 }}>
-              Code abgelaufen
-            </p>
-            <p style={{ margin: "6px 0 0", fontSize: 14, opacity: 0.9 }}>
-              Fordere einen neuen an.
-            </p>
+            <p style={{ margin: '14px 0 0', fontSize: 22, fontWeight: 600 }}>Code abgelaufen</p>
+            <p style={{ margin: '6px 0 0', fontSize: 14, opacity: 0.9 }}>Fordere einen neuen an.</p>
           </>
         ) : (
           <>
             <p
               aria-live="polite"
               style={{
-                margin: "14px 0 0",
-                fontFamily: "var(--mono)",
+                margin: '14px 0 0',
+                fontFamily: 'var(--mono)',
                 fontSize: 52,
                 lineHeight: 1,
-                letterSpacing: ".04em",
+                letterSpacing: '.04em'
               }}
             >
               {code.code}
@@ -857,30 +631,28 @@ function CodeOverlay({
             <div
               aria-hidden="true"
               style={{
-                margin: "22px auto 0",
+                margin: '22px auto 0',
                 width: 200,
                 height: 3,
                 borderRadius: 999,
-                background: "rgba(255,255,255,0.3)",
-                overflow: "hidden",
+                background: 'rgba(255,255,255,0.3)',
+                overflow: 'hidden'
               }}
             >
               <div
                 style={{
                   width: `${(left / 30000) * 100}%`,
-                  height: "100%",
-                  background: "#FFFFFF",
+                  height: '100%',
+                  background: '#FFFFFF',
                   borderRadius: 999,
-                  transition: "width .25s linear",
+                  transition: 'width .25s linear'
                 }}
               />
             </div>
-            <p style={{ margin: "10px 0 0", fontSize: 13, opacity: 0.85 }}>
-              Noch {Math.ceil(left / 1000)} Sekunden gültig
-            </p>
+            <p style={{ margin: '10px 0 0', fontSize: 13, opacity: 0.85 }}>Noch {Math.ceil(left / 1000)} Sekunden gültig</p>
           </>
         )}
-        <div style={{ display: "flex", gap: 10, marginTop: 28 }}>
+        <div style={{ display: 'flex', gap: 10, marginTop: 28 }}>
           <button className="m-tap m-code-new" onClick={onNew}>
             Neuer Code
           </button>
@@ -910,28 +682,21 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
-    [id],
+    [id]
   );
-  const [share] = useWatch<{ id: string }>(
-    "SELECT id FROM shares WHERE page_id = ? ORDER BY created_at DESC LIMIT 1",
-    [id],
-  );
+  const [share] = useWatch<{ id: string }>('SELECT id FROM shares WHERE page_id = ? ORDER BY created_at DESC LIMIT 1', [id]);
   const people = useWatch<{
     user_id: string;
     name: string;
     email: string;
     role: string;
-  }>(
-    "SELECT m.user_id, m.name, m.email, m.role FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?",
-    [id],
-  );
+  }>('SELECT m.user_id, m.name, m.email, m.role FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?', [id]);
   const view = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const fit = () =>
-    Math.max(0.2, ((view.current?.clientWidth ?? 390) - 24) / PAGE_W);
+  const fit = () => Math.max(0.2, ((view.current?.clientWidth ?? 390) - 24) / PAGE_W);
   const [z, setZ] = useState(0.45);
   const [h, setH] = useState(1600);
-  const [sheet, setSheet] = useState<null | "share" | "outline">(null);
+  const [sheet, setSheet] = useState<null | 'share' | 'outline'>(null);
   const [heads, setHeads] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -940,9 +705,9 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
       if (page.current) setH(Math.max(400, page.current.offsetHeight));
       if (page.current)
         setHeads(
-          Array.from(page.current.querySelectorAll(".kbody > h2"))
-            .map((e) => e.textContent?.trim() || "")
-            .filter(Boolean),
+          Array.from(page.current.querySelectorAll('.kbody > h2'))
+            .map((e) => e.textContent?.trim() || '')
+            .filter(Boolean)
         );
     }, 600);
     return () => clearInterval(t);
@@ -986,7 +751,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
         d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
         z: zRef.current,
         cx: (a.clientX + b.clientX) / 2,
-        cy: (a.clientY + b.clientY) / 2,
+        cy: (a.clientY + b.clientY) / 2
       };
     };
     const tm = (e: TouchEvent) => {
@@ -1000,58 +765,44 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
-      zoomAt(
-        zRef.current * (e.deltaY < 0 ? 1.1 : 1 / 1.1),
-        e.clientX,
-        e.clientY,
-      );
+      zoomAt(zRef.current * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY);
     };
     const rs = () => zRef.current < fit() && setZ(fit());
-    v.addEventListener("pointerdown", down);
-    v.addEventListener("touchstart", ts, { passive: true });
-    v.addEventListener("touchmove", tm, { passive: false });
-    v.addEventListener("touchend", te);
-    v.addEventListener("wheel", wheel, { passive: false });
-    window.addEventListener("resize", rs);
+    v.addEventListener('pointerdown', down);
+    v.addEventListener('touchstart', ts, { passive: true });
+    v.addEventListener('touchmove', tm, { passive: false });
+    v.addEventListener('touchend', te);
+    v.addEventListener('wheel', wheel, { passive: false });
+    window.addEventListener('resize', rs);
     return () => {
-      v.removeEventListener("pointerdown", down);
-      v.removeEventListener("touchstart", ts);
-      v.removeEventListener("touchmove", tm);
-      v.removeEventListener("touchend", te);
-      v.removeEventListener("wheel", wheel);
-      window.removeEventListener("resize", rs);
+      v.removeEventListener('pointerdown', down);
+      v.removeEventListener('touchstart', ts);
+      v.removeEventListener('touchmove', tm);
+      v.removeEventListener('touchend', te);
+      v.removeEventListener('wheel', wheel);
+      window.removeEventListener('resize', rs);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const vis = share
-    ? { label: "ÖFFENTLICH", bg: "#FCEFD3", ink: "#7A4E08" }
+    ? { label: 'ÖFFENTLICH', bg: '#FCEFD3', ink: '#7A4E08' }
     : row && row.n > 1
-      ? { label: "TEAM", bg: "#EAF1FA", ink: "#1F4F99" }
-      : { label: "PRIVAT", bg: "#F4F3F1", ink: "#3F3C39" };
+      ? { label: 'TEAM', bg: '#EAF1FA', ink: '#1F4F99' }
+      : { label: 'PRIVAT', bg: '#F4F3F1', ink: '#3F3C39' };
   const dn =
-    row?.deadline && !row.deadline_done
-      ? Math.round(
-          (new Date(row.deadline + "T00:00:00").getTime() -
-            new Date().setHours(0, 0, 0, 0)) /
-            864e5,
-        )
-      : null;
-  const crumb = `${row?.folder ?? "Privat"} / ${row?.title || "Ohne Titel"}`;
+    row?.deadline && !row.deadline_done ? Math.round((new Date(row.deadline + 'T00:00:00').getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
+  const crumb = `${row?.folder ?? 'Privat'} / ${row?.title || 'Ohne Titel'}`;
 
   return (
     <div className="m-docv">
       <header className="m-dochdr">
-        <a
-          className="m-tap m-back"
-          href="#/"
-          aria-label="Zurück zur Startseite"
-        >
+        <a className="m-tap m-back" href="#/" aria-label="Zurück zur Startseite">
           <svg {...sv(1.8)}>
             <path d="M15 5l-7 7 7 7" />
           </svg>
         </a>
         <span className="m-crumb">{crumb}</span>
-        <button className="m-tap m-share" onClick={() => setSheet("share")}>
+        <button className="m-tap m-share" onClick={() => setSheet('share')}>
           Teilen
         </button>
       </header>
@@ -1061,31 +812,24 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
           style={{
             width: Math.round(PAGE_W * z),
             padding: 12,
-            boxSizing: "content-box",
+            boxSizing: 'content-box'
           }}
         >
-          <div
-            className="m-paper2"
-            style={{ width: Math.round(PAGE_W * z), height: Math.round(h * z) }}
-          >
-            <div
-              ref={page}
-              className="mpage"
-              style={{ width: PAGE_W, transform: `scale(${z})` }}
-            >
+          <div className="m-paper2" style={{ width: Math.round(PAGE_W * z), height: Math.round(h * z) }}>
+            <div ref={page} className="mpage" style={{ width: PAGE_W, transform: `scale(${z})` }}>
               {row && (
                 <>
-                  <h1 className="mpage-t">{row.title || "Ohne Titel"}</h1>
+                  <h1 className="mpage-t">{row.title || 'Ohne Titel'}</h1>
                   <div className="mpage-m">
                     <span
                       style={{
                         fontSize: 11,
                         fontWeight: 700,
-                        letterSpacing: ".02em",
+                        letterSpacing: '.02em',
                         background: vis.bg,
                         color: vis.ink,
                         borderRadius: 6,
-                        padding: "3px 8px",
+                        padding: '3px 8px'
                       }}
                     >
                       {vis.label}
@@ -1095,32 +839,19 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                         style={{
                           fontSize: 12,
                           fontWeight: 600,
-                          background: dn <= 1 ? "#FBE4E1" : "#F4F3F1",
-                          color: dn <= 1 ? "#B3261E" : "#55524E",
+                          background: dn <= 1 ? '#FBE4E1' : '#F4F3F1',
+                          color: dn <= 1 ? '#B3261E' : '#55524E',
                           borderRadius: 6,
-                          padding: "2px 8px",
+                          padding: '2px 8px'
                         }}
                       >
-                        Frist{" "}
-                        {dn < 0
-                          ? `seit ${-dn} Tagen`
-                          : dn === 0
-                            ? "heute"
-                            : dn === 1
-                              ? "morgen"
-                              : `in ${dn} Tagen`}
+                        Frist {dn < 0 ? `seit ${-dn} Tagen` : dn === 0 ? 'heute' : dn === 1 ? 'morgen' : `in ${dn} Tagen`}
                       </span>
                     )}
                     <span>{crumb}</span>
                   </div>
                   <div className="mbody">
-                    <Editor
-                      pageId={id}
-                      workspaceId={row.workspace_id}
-                      userId={ctx.userId}
-                      userName={ctx.name}
-                      readOnly
-                    />
+                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly />
                   </div>
                 </>
               )}
@@ -1130,36 +861,20 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
       </div>
       <div className="m-zoomwrap">
         {heads.length > 1 && (
-          <button
-            className="m-tap m-olbtn"
-            onClick={() => setSheet("outline")}
-            aria-label="Gliederung"
-          >
+          <button className="m-tap m-olbtn" onClick={() => setSheet('outline')} aria-label="Gliederung">
             <svg {...sv(2, 16)}>
               <path d="M4 6h16M8 12h12M8 18h12" />
             </svg>
           </button>
         )}
         <div className="m-zoom">
-          <button
-            className="m-tap"
-            onClick={() => zoomAt(z / 1.4)}
-            aria-label="Verkleinern"
-          >
+          <button className="m-tap" onClick={() => zoomAt(z / 1.4)} aria-label="Verkleinern">
             −
           </button>
-          <button
-            className="m-tap m-zoom-l"
-            onClick={() => setZ(fit())}
-            aria-label="An Breite anpassen"
-          >
+          <button className="m-tap m-zoom-l" onClick={() => setZ(fit())} aria-label="An Breite anpassen">
             {Math.round(z * 100)} %
           </button>
-          <button
-            className="m-tap"
-            onClick={() => zoomAt(z * 1.4)}
-            aria-label="Vergrößern"
-          >
+          <button className="m-tap" onClick={() => zoomAt(z * 1.4)} aria-label="Vergrößern">
             +
           </button>
         </div>
@@ -1168,51 +883,45 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
         <div
           onClick={() => setSheet(null)}
           style={{
-            position: "fixed",
+            position: 'fixed',
             inset: 0,
             zIndex: 30,
-            background: "rgba(31,30,29,0.3)",
-            display: "flex",
-            alignItems: "flex-end",
+            background: 'rgba(31,30,29,0.3)',
+            display: 'flex',
+            alignItems: 'flex-end'
           }}
         >
           <div
             className="m-sheet"
             role="dialog"
             aria-modal="true"
-            aria-label={sheet === "share" ? "Teilen" : "Gliederung"}
+            aria-label={sheet === 'share' ? 'Teilen' : 'Gliederung'}
             onClick={(e) => e.stopPropagation()}
           >
             <div aria-hidden="true" className="m-grab" />
-            <p className="m-sheet-t">
-              {sheet === "share" ? "Teilen" : "Gliederung"}
-            </p>
-            {sheet === "outline" &&
+            <p className="m-sheet-t">{sheet === 'share' ? 'Teilen' : 'Gliederung'}</p>
+            {sheet === 'outline' &&
               heads.map((t, i) => (
                 <button
                   key={i}
                   className="m-tap m-olrow"
                   onClick={() => {
                     setSheet(null);
-                    const el = page.current?.querySelectorAll(".kbody > h2")[
-                      i
-                    ] as HTMLElement | undefined;
+                    const el = page.current?.querySelectorAll('.kbody > h2')[i] as HTMLElement | undefined;
                     if (el && view.current)
                       view.current.scrollTo({
                         top: el.offsetTop * z - 12,
-                        behavior: "smooth",
+                        behavior: 'smooth'
                       });
                   }}
                 >
                   {t}
                 </button>
               ))}
-            {sheet === "share" && (
+            {sheet === 'share' && (
               <>
                 <div className="m-shrow">
-                  <span style={{ fontSize: 15, fontWeight: 500 }}>
-                    Sichtbar für
-                  </span>
+                  <span style={{ fontSize: 15, fontWeight: 500 }}>Sichtbar für</span>
                   <span
                     style={{
                       fontSize: 11,
@@ -1220,38 +929,26 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                       background: vis.bg,
                       color: vis.ink,
                       borderRadius: 6,
-                      padding: "3px 8px",
+                      padding: '3px 8px'
                     }}
                   >
                     {vis.label}
                   </span>
                 </div>
                 {people.map((p) => (
-                  <div
-                    key={p.user_id}
-                    className="m-shrow"
-                    style={{ gap: 12, justifyContent: "flex-start" }}
-                  >
+                  <div key={p.user_id} className="m-shrow" style={{ gap: 12, justifyContent: 'flex-start' }}>
                     <span
                       className="m-av32"
                       style={{
                         background: tone(p.user_id, ctx.userId).bg,
-                        color: tone(p.user_id, ctx.userId).fg,
+                        color: tone(p.user_id, ctx.userId).fg
                       }}
                     >
                       {initial(p.name || p.email)}
                     </span>
-                    <span style={{ flex: 1, fontSize: 15 }}>
-                      {p.user_id === ctx.userId
-                        ? `${p.name || p.email} (du)`
-                        : p.name || p.email}
-                    </span>
-                    <span style={{ fontSize: 13, color: "#6B6863" }}>
-                      {p.role === "owner"
-                        ? "Inhaber"
-                        : p.role === "viewer"
-                          ? "kann kommentieren"
-                          : "kann bearbeiten"}
+                    <span style={{ flex: 1, fontSize: 15 }}>{p.user_id === ctx.userId ? `${p.name || p.email} (du)` : p.name || p.email}</span>
+                    <span style={{ fontSize: 13, color: '#6B6863' }}>
+                      {p.role === 'owner' ? 'Inhaber' : p.role === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten'}
                     </span>
                   </div>
                 ))}
@@ -1260,46 +957,40 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     style={{
                       flex: 1,
                       minWidth: 0,
-                      display: "flex",
-                      flexDirection: "column",
+                      display: 'flex',
+                      flexDirection: 'column'
                     }}
                   >
-                    <span style={{ fontSize: 15, fontWeight: 500 }}>
-                      Öffentlicher Link
-                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 500 }}>Öffentlicher Link</span>
                     <span
                       style={{
                         fontSize: 13,
-                        color: "#6B6863",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        color: '#6B6863',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      {share
-                        ? (SHARE_BASE + share.id).replace(/^https?:\/\//, "")
-                        : "Aus"}
+                      {share ? (SHARE_BASE + share.id).replace(/^https?:\/\//, '') : 'Aus'}
                     </span>
                   </span>
                   {share && (
                     <button
                       className="m-tap m-copy"
                       onClick={async () => {
-                        await navigator.clipboard.writeText(
-                          SHARE_BASE + share.id,
-                        );
+                        await navigator.clipboard.writeText(SHARE_BASE + share.id);
                         setCopied(true);
                       }}
                     >
-                      {copied ? "Kopiert" : "Kopieren"}
+                      {copied ? 'Kopiert' : 'Kopieren'}
                     </button>
                   )}
                 </div>
                 <p
                   style={{
-                    margin: "10px 4px 0",
+                    margin: '10px 4px 0',
                     fontSize: 13,
-                    color: "#6B6863",
+                    color: '#6B6863'
                   }}
                 >
                   Personen hinzufügen und Links einstellen geht am Rechner.
@@ -1326,12 +1017,12 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     created_at: string;
     owner_id: string;
   }>(
-    "SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?",
-    [id],
+    'SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?',
+    [id]
   );
   const members = useWatch<Member>(
-    "SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?",
-    [id],
+    'SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?',
+    [id]
   );
   const api = useRef<ProtoApi | null>(null);
   const [lines, setLines] = useState<LineInfo[]>([]);
@@ -1342,8 +1033,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const [now, setNow] = useState(Date.now());
   const scrolled = useScrolled();
   const [auto] = useState(() => {
-    const a = sessionStorage.getItem("fude.autoRec") === id;
-    sessionStorage.removeItem("fude.autoRec");
+    const a = sessionStorage.getItem('fude.autoRec') === id;
+    sessionStorage.removeItem('fude.autoRec');
     return a;
   });
   useEffect(() => {
@@ -1352,86 +1043,46 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   }, []);
   useEffect(() => {
     if (!doc || !row) return;
-    const meta = doc.getMap<string[]>("meta");
-    const r = () =>
-      setPeople((meta.get("people") as string[] | undefined) ?? [row.owner_id]);
+    const meta = doc.getMap<string[]>('meta');
+    const r = () => setPeople((meta.get('people') as string[] | undefined) ?? [row.owner_id]);
     r();
     meta.observe(r);
     return () => meta.unobserve(r);
   }, [doc, row?.owner_id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null;
   const readOnly = !!row.ended_at || !!row.trash_at;
-  const s = Math.max(
-    0,
-    Math.floor(
-      ((row.ended_at ? Date.parse(row.ended_at) : now) -
-        Date.parse(row.created_at)) /
-        1000,
-    ),
-  );
-  const p2 = (n: number) => String(n).padStart(2, "0");
-  const clock =
-    s >= 3600
-      ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`
-      : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
+  const s = Math.max(0, Math.floor(((row.ended_at ? Date.parse(row.ended_at) : now) - Date.parse(row.created_at)) / 1000));
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const clock = s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
   const nameOf = (uid: string) => {
-    if (uid === ctx.userId) return "Du";
+    if (uid === ctx.userId) return 'Du';
     const m = members.find((x) => x.user_id === uid);
-    return (m?.name || m?.email || "Jemand").split(/\s/)[0];
+    return (m?.name || m?.email || 'Jemand').split(/\s/)[0];
   };
-  const tasks = lines.filter((l) => l.kind === "task" && l.text.trim());
-  const decisions = lines.filter((l) => l.kind === "decision" && l.text.trim());
+  const tasks = lines.filter((l) => l.kind === 'task' && l.text.trim());
+  const decisions = lines.filter((l) => l.kind === 'decision' && l.text.trim());
 
   return (
     <div className="m-pr">
-      <header
-        className="m-prhdr"
-        style={{ borderBottomColor: scrolled ? "#ECEAE7" : "transparent" }}
-      >
-        <a
-          className="m-tap m-back"
-          href="#/"
-          aria-label="Zurück zur Startseite"
-        >
+      <header className="m-prhdr" style={{ borderBottomColor: scrolled ? '#ECEAE7' : 'transparent' }}>
+        <a className="m-tap m-back" href="#/" aria-label="Zurück zur Startseite">
           <svg {...sv(1.8)}>
             <path d="M15 5l-7 7 7 7" />
           </svg>
         </a>
-        <span className="m-crumb">{row.folder ?? "Privat"}</span>
-        <span
-          className="m-clock"
-          style={{ color: row.ended_at ? "#8A867F" : "#1F1E1D" }}
-        >
+        <span className="m-crumb">{row.folder ?? 'Privat'}</span>
+        <span className="m-clock" style={{ color: row.ended_at ? '#8A867F' : '#1F1E1D' }}>
           {!row.ended_at && <span className="m-dot" aria-hidden="true" />}
           {row.ended_at && (
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           )}
-          <span style={{ fontFamily: "var(--mono)", fontSize: 13 }}>
-            {clock}
-          </span>
+          <span style={{ fontFamily: 'var(--mono)', fontSize: 13 }}>{clock}</span>
         </span>
-        <span style={{ position: "relative" }}>
-          <button
-            className="m-tap m-back"
-            onClick={() => setMore(!more)}
-            aria-label="Mehr"
-            aria-expanded={more}
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
+        <span style={{ position: 'relative' }}>
+          <button className="m-tap m-back" onClick={() => setMore(!more)} aria-label="Mehr" aria-expanded={more}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <circle cx="5" cy="12" r="1.8" />
               <circle cx="12" cy="12" r="1.8" />
               <circle cx="19" cy="12" r="1.8" />
@@ -1439,18 +1090,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
           </button>
           {more && (
             <>
-              <div
-                onClick={() => setMore(false)}
-                aria-hidden="true"
-                style={{ position: "fixed", inset: 0, zIndex: 25 }}
-              />
-              <div
-                className="m-dock"
-                data-side="down"
-                role="dialog"
-                aria-label="Protokoll"
-                style={{ right: 0, top: 46, left: "auto", width: 260 }}
-              >
+              <div onClick={() => setMore(false)} aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 25 }} />
+              <div className="m-dock" data-side="down" role="dialog" aria-label="Protokoll" style={{ right: 0, top: 46, left: 'auto', width: 260 }}>
                 <p className="m-dock-h">Protokoll</p>
                 <button
                   className="m-tap m-menu"
@@ -1462,9 +1103,9 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                       protoId: id,
                       folderId: row.folder_id,
                       workspaceId: row.workspace_id,
-                      userId: ctx.userId,
+                      userId: ctx.userId
                     });
-                    go(href.page("doc", docId));
+                    go(href.page('doc', docId));
                   }}
                 >
                   Als Dokument ausarbeiten
@@ -1475,7 +1116,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                     onClick={() => {
                       setMore(false);
                       endMeeting(id);
-                      toast("Besprechung beendet.");
+                      toast('Besprechung beendet.');
                     }}
                   >
                     Besprechung beenden
@@ -1486,32 +1127,29 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
           )}
         </span>
       </header>
-      <main style={{ padding: "4px 16px 0" }}>
-        <h1 className="m-prt">{row.title || "Protokoll"}</h1>
-        <p style={{ margin: 0, fontSize: 13, color: "#6B6863" }}>
+      <main style={{ padding: '4px 16px 0' }}>
+        <h1 className="m-prt">{row.title || 'Protokoll'}</h1>
+        <p style={{ margin: 0, fontSize: 13, color: '#6B6863' }}>
           {protoDateLine(row.created_at, row.ended_at)}
           {row.ended_at && (
             <>
-              {" "}
-              ·{" "}
-              <span style={{ fontWeight: 600, color: "#55524E" }}>Beendet</span>
+              {' '}
+              · <span style={{ fontWeight: 600, color: '#55524E' }}>Beendet</span>
             </>
           )}
         </p>
         <div className="m-dabei">
-          <span style={{ fontSize: 12, color: "#6B6863", marginRight: 2 }}>
-            Dabei
-          </span>
+          <span style={{ fontSize: 12, color: '#6B6863', marginRight: 2 }}>Dabei</span>
           {people.map((uid) => (
             <span key={uid} className="m-pp">
               <span
                 className="m-pp-av"
                 style={{
                   background: tone(uid, ctx.userId).bg,
-                  color: tone(uid, ctx.userId).fg,
+                  color: tone(uid, ctx.userId).fg
                 }}
               >
-                {initial(uid === ctx.userId ? ctx.name || "Du" : nameOf(uid))}
+                {initial(uid === ctx.userId ? ctx.name || 'Du' : nameOf(uid))}
               </span>
               {nameOf(uid)}
             </span>
@@ -1532,12 +1170,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
         {!readOnly && (
           <div className="m-recwrap">
-            <Dictate
-              wide
-              phone
-              autoStart={auto}
-              onText={(t) => api.current?.append(t)}
-            />
+            <Dictate wide phone autoStart={auto} onText={(t) => api.current?.append(t)} />
           </div>
         )}
         {(tasks.length > 0 || decisions.length > 0) && (
@@ -1545,33 +1178,27 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             style={{
               marginTop: 28,
               paddingTop: 16,
-              borderTop: "1px solid #F0EEEB",
-              paddingBottom: 24,
+              borderTop: '1px solid #F0EEEB',
+              paddingBottom: 24
             }}
           >
             {tasks.length > 0 && (
               <>
                 <p className="m-sumh">Aufgaben</p>
                 {tasks.map((t) => (
-                  <p key={t.id} style={{ margin: "0 0 6px", fontSize: 14 }}>
-                    <span style={{ fontWeight: 600 }}>
-                      {t.assignee ? nameOf(t.assignee) : "Ohne Person"}
-                    </span>{" "}
-                    · {t.text}
+                  <p key={t.id} style={{ margin: '0 0 6px', fontSize: 14 }}>
+                    <span style={{ fontWeight: 600 }}>{t.assignee ? nameOf(t.assignee) : 'Ohne Person'}</span> · {t.text}
                   </p>
                 ))}
               </>
             )}
             {decisions.length > 0 && (
               <>
-                <p className="m-sumh" style={{ margin: "14px 0 6px" }}>
+                <p className="m-sumh" style={{ margin: '14px 0 6px' }}>
                   Beschlüsse
                 </p>
                 {decisions.map((d) => (
-                  <p
-                    key={d.id}
-                    style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 500 }}
-                  >
+                  <p key={d.id} style={{ margin: '0 0 6px', fontSize: 14, fontWeight: 500 }}>
                     {d.text}
                   </p>
                 ))}

@@ -5,7 +5,7 @@ import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } fr
 import { Dictate } from '../editor/Dictate';
 import { addComment, endMeeting, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
-import { ago, go, href, toast, useSyncStatus, useWatch } from './hooks';
+import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine } from './ProtoChrome';
@@ -49,6 +49,7 @@ type Row = {
 
 export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const { userId } = ctx;
+  useScrollLine();
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
             (SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS my_role,
