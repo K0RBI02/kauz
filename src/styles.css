@@ -847,7 +847,8 @@ nav.areas {
   outline: none;
   min-height: 300px;
   font-size: 16px;
-  line-height: 1.65;
+  /* Umbruch und Umschalt+Enter: enger; Enter (neuer Absatz): mehr Abstand */
+  line-height: 1.5;
   color: var(--ink-2);
   overflow-wrap: anywhere;
   hyphens: auto;
@@ -872,7 +873,7 @@ nav.areas {
   color: var(--ink);
 }
 .kbody p {
-  margin: 0 0 8px;
+  margin: 0 0 14px;
 }
 .kbody ul,
 .kbody ol {
