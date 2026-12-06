@@ -494,7 +494,7 @@ function Header({
       <div className="st-mewrap">
         <div className="st-me">
           <button className="st-mebtn" aria-haspopup="menu" title={ctx.email} onClick={() => go('#/settings')}>
-            <span className="avatar">{(name || '?').charAt(0)}</span>
+            <span className="avatar">{initial(name || '?')}</span>
             {name}
             <svg
               className="st-chev"

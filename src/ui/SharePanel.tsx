@@ -1,3 +1,4 @@
+import { initial } from './people';
 import { useState } from 'react';
 import { createShare, deleteShare, expiryFor, renewShare, updateShare } from '../lib/pages';
 import { getCfg, SHARE_BASE } from './cfg';
@@ -55,7 +56,7 @@ export function SharePanel({ pageId, userId, canEdit, onClose }: { pageId: strin
         ) : (
           members.map((m) => (
             <div key={m.user_id} className="person">
-              <span className="avatar small">{(m.name || m.email || '?').charAt(0).toUpperCase()}</span>
+              <span className="avatar small">{initial(m.name || m.email || '?')}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 {m.name || m.email} {m.user_id === userId && <span className="hint">(du)</span>}
               </span>

@@ -1,3 +1,4 @@
+import { initial } from './people';
 import { useState } from 'react';
 import { addComment, deleteComment, resolveComment } from '../lib/pages';
 import { ago, useWatch } from './hooks';
@@ -26,7 +27,7 @@ export function Comments({ pageId, ctx, onClose }: { pageId: string; ctx: Ctx; o
   const item = (c: C) => (
     <div key={c.id} className="comment" data-done={!!c.resolved_at}>
       <div className="comment-head">
-        <span className="avatar small">{(c.author_name || '?').charAt(0).toUpperCase()}</span>
+        <span className="avatar small">{initial(c.author_name || '?')}</span>
         <b>{c.author_name || 'Jemand'}</b>
         <span className="hint">{ago(c.created_at)}</span>
       </div>

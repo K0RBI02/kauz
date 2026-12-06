@@ -1,3 +1,4 @@
+import { initial } from './people';
 import { useEffect, useState } from 'react';
 import { db } from '../lib/db';
 import { createTeam } from '../lib/pages';
@@ -286,7 +287,7 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
 
       {members.map((m) => (
         <div key={m.id} className="person">
-          <span className="avatar small">{(m.name || m.email || '?').charAt(0).toUpperCase()}</span>
+          <span className="avatar small">{initial(m.name || m.email || '?')}</span>
           <span style={{ flex: 1, minWidth: 0 }}>
             {m.name || m.email} <span className="hint">{m.email}</span>
           </span>

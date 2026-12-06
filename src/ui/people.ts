@@ -24,4 +24,30 @@ export function tone(id: string, _meId?: string) {
   return TONES[hash(id || '?') % TONES.length];
 }
 
-export const initial = (name: string) => (name.trim().charAt(0) || '?').toUpperCase();
+// Alle bekannten Personen (Team-Mitglieder und Freigaben), damit Kürzel eindeutig werden
+let known: string[] = [];
+export function setKnownNames(names: string[]) {
+  known = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+}
+
+const first = (n: string) => n.trim().split(/[\s@._-]+/)[0] || n.trim();
+
+/**
+ * Kürzel für den Avatar. Teilen sich zwei bekannte Personen den Anfangsbuchstaben,
+ * kommt der nächste Buchstabe dazu, bis es eindeutig ist (Korbi/Kai → Ko/Ka).
+ * Gleicher Vorname: Vorname + Nachname (Anna Berger/Anna Kurz → AB/AK).
+ */
+export function initial(name: string) {
+  const n = (name || '').trim();
+  if (!n) return '?';
+  const up = (x: string) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  const me = first(n).toLowerCase();
+  const others = known.filter((k) => k.toLowerCase() !== n.toLowerCase()).map((k) => first(k).toLowerCase());
+  if (!others.some((o) => o.charAt(0) === me.charAt(0))) return me.charAt(0).toUpperCase() || '?';
+  if (others.includes(me)) {
+    const parts = n.split(/\s+/);
+    if (parts.length > 1) return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  }
+  for (let k = 2; k <= Math.min(3, me.length); k++) if (!others.some((o) => o.startsWith(me.slice(0, k)))) return up(me.slice(0, k));
+  return up(me.slice(0, 2));
+}

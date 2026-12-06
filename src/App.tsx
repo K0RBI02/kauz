@@ -12,6 +12,7 @@ import { Shortcuts } from './components/Shortcuts';
 import { StartPage } from './ui/StartPage';
 import { PagePage } from './ui/PagePage';
 import { MobileApp } from './mobile/MobileApp';
+import { setKnownNames } from './ui/people';
 import { go, Toaster, useRoute, useWatch } from './ui/hooks';
 import { isMobile } from './ui/platform';
 import { getCfg } from './ui/cfg';
@@ -63,6 +64,12 @@ function Main({ userId, email }: { userId: string; email: string }) {
   const [debug, setDebug] = useState(false);
   const route = useRoute();
   const [profile] = useWatch<{ name: string }>('SELECT name FROM profiles WHERE id = ?', [userId]);
+  // Bekannte Namen für eindeutige Avatar-Kürzel (Ko/Ka statt K/K)
+  const people = useWatch<{ n: string }>(
+    `SELECT coalesce(nullif(name, ''), email) AS n FROM workspace_members UNION SELECT coalesce(nullif(name, ''), email) FROM page_members`,
+    []
+  );
+  setKnownNames(people.map((p) => p.n ?? ''));
   const name = profile?.name || email.split('@')[0] || '';
 
   useEffect(() => {
