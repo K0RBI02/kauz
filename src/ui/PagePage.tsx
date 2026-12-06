@@ -120,7 +120,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
     );
   }
 
-  const viewer = row.my_role === 'viewer';
+  // viewer = kann kommentieren, reader = kann nur lesen (einzeln geteilte Seiten)
+  const reader = row.my_role === 'reader';
+  const viewer = row.my_role === 'viewer' || reader;
   const readOnly = !!row.trash_at || !!row.ended_at || viewer;
   const ws = row.workspace_id;
   const back = row.folder_id ? href.folder(row.folder_id) : href.start();
@@ -136,7 +138,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
       )}
       {viewer && !row.trash_at && (
-        <div className="banner">Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.</div>
+        <div className="banner">{reader ? 'Du kannst diese Seite nur lesen.' : 'Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.'}</div>
       )}
       {row.ended_at && !row.trash_at && (
         <div className="banner">
@@ -148,7 +150,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
 
   if (row.kind === 'doc') {
     const canEdit = !readOnly;
-    const effMode: Mode = canEdit ? mode : mode === 'edit' ? 'comment' : mode;
+    const effMode: Mode = reader ? 'read' : canEdit ? mode : mode === 'edit' ? 'comment' : mode;
+    const ownerName = members.find((m) => m.user_id === row.owner_id)?.name;
     const isOwner = row.owner_id === userId;
     const startComment = () => {
       if (!editor) return;
@@ -180,8 +183,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           </div>
           {!row.trash_at && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <ModeMenu mode={effMode} setMode={setMode} canEdit={canEdit} />
-              <ShareMenu page={row} ctx={ctx} canEdit={canEdit} isOwner={row.my_role === 'owner'} />
+              {!reader && <ModeMenu mode={effMode} setMode={setMode} canEdit={canEdit} />}
+              {!reader && <ShareMenu page={row} ctx={ctx} isOwner={isOwner} ownerName={ownerName} />}
             </div>
           )}
         </header>

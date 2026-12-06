@@ -97,7 +97,7 @@ export async function sharePage(pageId: string, email: string, role: 'editor' | 
   return ok(await supabase.rpc('share_page', { pid: pageId, mail: email.trim(), r: role })) as ShareResult;
 }
 
-export type PageInvite = { id: string; email: string; role: 'editor' | 'viewer' };
+export type PageInvite = { id: string; email: string; role: 'editor' | 'viewer' | 'reader' };
 export async function listPageInvites(pageId: string): Promise<PageInvite[]> {
   return ok(await supabase.from('page_invites').select('id, email, role').eq('page_id', pageId).order('created_at')) as PageInvite[];
 }
@@ -105,7 +105,7 @@ export async function cancelPageInvite(id: string) {
   ok(await supabase.from('page_invites').delete().eq('id', id));
 }
 
-export async function setPageRole(rowId: string, role: 'editor' | 'viewer') {
+export async function setPageRole(rowId: string, role: 'editor' | 'viewer' | 'reader') {
   await db.execute('UPDATE page_members SET role = ? WHERE id = ?', [role, rowId]);
 }
 export async function removePageMember(rowId: string) {

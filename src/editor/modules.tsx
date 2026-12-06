@@ -173,3 +173,8 @@ export function useCtxMenu<T>() {
   };
   return { m, open, close: () => setM(null) };
 }
+
+/** Bearbeiten an/aus, so dass Module sofort umschalten (Modus Bearbeiten/Kommentieren/Lesen). */
+export function useEditable(editor: Editor) {
+  return useEditorState({ editor, selector: ({ editor: e }) => e.isEditable });
+}

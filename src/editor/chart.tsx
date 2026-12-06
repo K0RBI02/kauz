@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { colIdx, de, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
-import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useRegistry } from './modules';
+import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -74,7 +74,7 @@ const clamp = (x: number) => Math.max(0, Math.min(100, x));
 function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const spec = parseSpec(node.attrs.spec) ?? { bars: [], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
   const { reg, names } = useRegistry(editor);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const [cfg, setCfg] = useState(false);
   const [openBar, setOpenBar] = useState<string | null>(null);
   const [field, setField] = useState<string | null>(null);

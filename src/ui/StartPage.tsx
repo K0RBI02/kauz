@@ -41,7 +41,7 @@ type Mention = {
   kind: PageKind;
   title: string;
 };
-type Active = { id: string; name: string | null; page_id: string };
+type Active = { id: string; name: string | null; page_id: string; team: number };
 type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string };
 type FolderRow = {
   id: string;
@@ -125,12 +125,18 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     return () => clearInterval(t);
   }, []);
   const active = useWatch<Active>(
-    `SELECT DISTINCT u.created_by AS id, coalesce(nullif(m.name, ''), m.email) AS name, u.page_id
+    `SELECT DISTINCT u.created_by AS id,
+            coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) AS name,
+            u.page_id,
+            CASE WHEN EXISTS (SELECT 1 FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id AND w.kind = 'team'
+                              WHERE t.user_id = u.created_by
+                                AND t.workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?)) THEN 1 ELSE 0 END AS team
      FROM page_updates u LEFT JOIN workspace_members m ON m.user_id = u.created_by AND m.workspace_id = u.workspace_id
      WHERE u.created_at > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,
-    [since, userId]
+    [userId, since, userId]
   );
-  const activePeople = Array.from(new Map(active.map((a) => [a.id, a])).values());
+  // „gerade aktiv“ oben: nur Leute aus meinen Teams (nicht wer nur in einer geteilten Seite ist)
+  const activePeople = Array.from(new Map(active.filter((a) => a.team).map((a) => [a.id, a])).values());
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const feed = inboxItems(pages, tasks, mentions, open, userId);

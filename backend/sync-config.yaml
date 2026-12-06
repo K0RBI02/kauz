@@ -29,12 +29,15 @@ streams:
     auto_subscribe: true
     with:
       my_pages: SELECT page_id FROM page_gate WHERE session_id = auth.parameter('session_id')
+      page_owners: SELECT owner_id FROM page_gate WHERE session_id = auth.parameter('session_id')
     queries:
       - SELECT * FROM pages WHERE id IN my_pages
       - SELECT * FROM page_updates WHERE page_id IN my_pages
       - SELECT * FROM tasks WHERE page_id IN my_pages
       - SELECT * FROM comments WHERE page_id IN my_pages
       - SELECT * FROM page_members WHERE page_id IN my_pages
+      # Name und E-Mail der Eigentümer (005_share_rules.sql), sonst stünde dort „Jemand“
+      - SELECT * FROM workspace_members WHERE user_id IN page_owners
 
   # Eigenes Profil und Anmelde-Anfragen (für die Glocke am Handy).
   # Der Code-Hash wird bewusst nicht mitgeschickt.

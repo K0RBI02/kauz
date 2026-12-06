@@ -302,14 +302,16 @@ type Member = { id: string; user_id: string; name: string; email: string; role: 
 export function ShareMenu({
   page,
   ctx,
-  canEdit,
-  isOwner
+  isOwner,
+  ownerName
 }: {
   page: { id: string; workspace_id: string; ws_kind: string | null; folder_id?: string | null };
   ctx: Ctx;
-  canEdit: boolean;
+  /** Teilen (Personen, Team, Link) darf nur der Eigentümer der Seite; Export alle außer „kann lesen“ */
   isOwner: boolean;
+  ownerName?: string | null;
 }) {
+  const canEdit = isOwner;
   const pageMembers = useWatch<Member>('SELECT id, user_id, name, email, role FROM page_members WHERE page_id = ? ORDER BY name', [page.id]);
   // Teams, in die ich schreiben darf (Ziel für „Team hinzufügen“)
   const teams = useWatch<{ id: string; name: string; n: number }>(
@@ -479,7 +481,12 @@ export function ShareMenu({
         </div>
         {tab === 'share' ? (
           <div style={{ padding: '14px 16px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ position: 'relative' }}>
+            {!isOwner && (
+              <p style={{ margin: 0, fontSize: 13, color: '#6B6863' }}>
+                Teilen kann nur {ownerName ? (ownerName.split(/\s/)[0]) : 'der Eigentümer'}. Hier siehst du, wer die Seite sieht.
+              </p>
+            )}
+            <div style={{ position: 'relative', display: isOwner ? 'block' : 'none' }}>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input
                   className="kin"
@@ -600,11 +607,11 @@ export function ShareMenu({
                         <span>{m.email}</span>
                       </span>
                       <RoleSelect
-                        value={m.role === 'viewer' ? 'viewer' : 'editor'}
+                        value={m.role === 'viewer' || m.role === 'reader' ? m.role : 'editor'}
                         disabled={!canEdit || mine}
-                        onPick={(v) => setPageRole(m.id, v as 'editor' | 'viewer')}
+                        onPick={(v) => setPageRole(m.id, v as 'editor' | 'viewer' | 'reader')}
                         label={`Rechte für ${m.name || m.email}`}
-                        opts={ROLE_OPTS}
+                        opts={[...ROLE_OPTS, ['reader', 'kann lesen', 'Nur lesen, nicht kommentieren']]}
                       />
                       {(canEdit || mine) && (
                         <button
@@ -628,7 +635,7 @@ export function ShareMenu({
                     </span>
                     <span className="kperson-n">
                       <span>{i.email}</span>
-                      <span>Eingeladen, noch nicht angemeldet · {i.role === 'viewer' ? 'kommentieren' : 'bearbeiten'}</span>
+                      <span>Eingeladen, noch nicht angemeldet · {i.role === 'viewer' ? 'kommentieren' : i.role === 'reader' ? 'lesen' : 'bearbeiten'}</span>
                     </span>
                     {canEdit && (
                       <button
@@ -826,12 +833,14 @@ export function CreatedChip({ id, created, isOwner }: { id: string; created: str
 
 export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId: string; ctx: Ctx }) {
   const rows = useWatch<{ user_id: string; name: string | null }>(
-    `SELECT a.user_id, coalesce(nullif(m.name, ''), m.email) AS name FROM
-       (SELECT ? AS user_id, 0 AS o UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL) a
-     LEFT JOIN workspace_members m ON m.user_id = a.user_id
-       AND m.workspace_id = (SELECT workspace_id FROM pages WHERE id = ?)
+    `SELECT a.user_id,
+            coalesce(
+              (SELECT coalesce(nullif(m.name, ''), m.email) FROM workspace_members m WHERE m.user_id = a.user_id ORDER BY m.workspace_id = (SELECT workspace_id FROM pages WHERE id = ?) DESC LIMIT 1),
+              (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = a.user_id LIMIT 1)
+            ) AS name
+     FROM (SELECT ? AS user_id, 0 AS o UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL) a
      GROUP BY a.user_id ORDER BY min(a.o)`,
-    [ownerId, pageId, pageId]
+    [pageId, ownerId, pageId]
   );
   const list = rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.name || 'Jemand' }));
   if (!list.length) return null;
@@ -1101,6 +1110,21 @@ export function CommentLayer({
     };
   }, [editor]);
   useEffect(() => setDraft(''), [compose]);
+  // Immer nur eine Karte offen; Klick daneben schließt sie (wie im Prototyp)
+  useEffect(() => {
+    if (compose) setOpen((o) => (o === compose ? o : null));
+  }, [compose]);
+  useEffect(() => {
+    if (!open && !compose) return;
+    const down = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (t?.closest?.('.kcmcard, .kbub, .kment, .scrim')) return;
+      setOpen(null);
+      setCompose(null);
+    };
+    document.addEventListener('mousedown', down, true);
+    return () => document.removeEventListener('mousedown', down, true);
+  }, [open, compose, setCompose]);
 
   const groups = useMemo(() => {
     const g = new Map<string, Cm[]>();

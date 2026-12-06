@@ -67,6 +67,14 @@ function LoadedEditor({
   useEffect(() => {
     if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
+  // Modus gewechselt (Bearbeiten / Kommentieren / Lesen): sofort umschalten, auch in Tabellen und Diagrammen
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || editor.isEditable === !readOnly) return;
+    editor.setEditable(!readOnly, false);
+    editor.view.dispatch(editor.state.tr.setMeta('fudeEditable', !readOnly).setMeta('addToHistory', false));
+    if (readOnly) (document.activeElement as HTMLElement | null)?.blur?.();
+  }, [editor, readOnly]);
+
   // Ältere Dokumente einmal ins neue Format bringen (Tabellen, Diagramme)
   useEffect(() => {
     if (!editor || readOnly) return;

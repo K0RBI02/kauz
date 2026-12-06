@@ -23,7 +23,7 @@ import {
   type RefMap,
   type Scope
 } from './sheetEngine';
-import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu } from './modules';
+import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable } from './modules';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -87,7 +87,7 @@ type Ctx = { r: number; c: number; scope: Scope };
 function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const G = parseGrid(node.attrs.grid as string) ?? newGrid('Tabelle1');
   const C = calc(G);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const [active, setActive] = useState<string | null>(null);
   const [tn, setTn] = useState<string | null>(null);
   const [widths, setWidths] = useState<Record<number, number>>({});

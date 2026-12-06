@@ -22,6 +22,14 @@ export async function ensureWorkspace(userId: string): Promise<string> {
   if (existing) {
     // Seiten ohne Ordner (ältere Versionen, alte Kladde-Notizen) in „Privat" einsortieren
     let f = await defaultFolder(existing.id);
+    if (!f && (await foldersOnServer(existing.id))) {
+      // Ordner gibt es schon, sie sind nur noch nicht hier angekommen: abwarten statt doppelt anlegen
+      for (let i = 0; i < 40 && !f; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        f = await defaultFolder(existing.id);
+      }
+      if (!f) return existing.id;
+    }
     if (!f) {
       // Arbeitsbereich aus der Kladde-Zeit hat noch keinen Ordner
       f = await newId('folders');
@@ -32,6 +40,18 @@ export async function ensureWorkspace(userId: string): Promise<string> {
     }
     if (f) await db.execute('UPDATE pages SET folder_id = ? WHERE workspace_id = ? AND folder_id IS NULL', [f, existing.id]);
     return existing.id;
+  }
+
+  // Noch nichts lokal: erst beim Server nachsehen. Ist der erste Abgleich zu früh fertig (z. B. weil die
+  // Anmeldung gerade erst freigegeben wurde), entstünde sonst ein zweiter „Privat“-Bereich.
+  const remote = await personalOnServer(userId);
+  if (remote) {
+    for (let i = 0; i < 40; i++) {
+      const here = await db.getOptional<{ id: string }>('SELECT id FROM workspaces WHERE id = ?', [remote]);
+      if (here) return ensureWorkspace(userId);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return remote;
   }
 
   const ws = uuid();
@@ -52,6 +72,33 @@ export async function ensureWorkspace(userId: string): Promise<string> {
     );
   });
   return ws;
+}
+
+async function foldersOnServer(workspaceId: string): Promise<boolean> {
+  try {
+    const { supabase } = await import('./sync');
+    const { data, error } = await supabase.from('folders').select('id').eq('workspace_id', workspaceId).limit(1);
+    return !error && !!data && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function personalOnServer(userId: string): Promise<string | null> {
+  try {
+    const { supabase } = await import('./sync');
+    const { data, error } = await supabase
+      .from('workspaces')
+      .select('id, kind')
+      .eq('owner_id', userId)
+      .order('created_at')
+      .limit(10);
+    if (error || !data) return null;
+    const p = (data as { id: string; kind: string | null }[]).find((w) => (w.kind ?? 'personal') === 'personal');
+    return p?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Team anlegen: eigener Workspace, du bist owner, mit einem ersten Ordner. */
