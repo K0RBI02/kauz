@@ -176,22 +176,25 @@ Unter „Teilen“ kann man eine Seite einzelnen Personen geben (per E-Mail, ode
 ```json
 {
   "service": "fude", "status": "ok", "ok": true, "checked_at": "…",
-  "components": { "database": { "ok": true, "latency_ms": 41 }, "login": { … }, "sync": { … } },
-  "app": { "version": "build-21", "name": "Fude Build 21", "released_at": "…" },
-  "stats": { "accounts": 2, "teams": 1, "documents": 12, "protocols": 3, "devices": 4, "devices_active_24h": 2, "edits_24h": 87 }
+  "app_version": "build-21", "app_released_at": "…",
+  "database_ok": true, "database_ms": 41, "login_ok": true, "login_ms": 39, "sync_ok": true, "sync_ms": 23,
+  "accounts": 2, "teams": 0, "documents": 5, "protocols": 3, "devices": 2, "devices_active_24h": 2, "edits_24h": 181
 }
 ```
 
-`status` ist `ok`, `degraded` (ein Baustein gestört) oder `down` (alle). `stats` gibt es nur mit `Authorization: Bearer <STATUS_TOKEN>`; ohne Token keine Zahlen. Inhalte, Namen oder E-Mails kommen nie mit.
+Alle Felder liegen flach (gut für WUNK); mit `?format=nested` kommen Bausteine und Zahlen gruppiert.
+
+`status` ist `ok`, `degraded` (ein Baustein gestört) oder `down` (alle). Die Zahlen (`accounts` … `edits_24h`) gibt es nur mit `Authorization: Bearer <STATUS_TOKEN>`; ohne Token keine Zahlen. Inhalte, Namen oder E-Mails kommen nie mit.
 
 1. In Supabase unter **Edge Functions → Deploy a new function → Via Editor** eine Funktion `status` anlegen, den Inhalt der Datei einfügen, **Verify JWT** ausschalten, deployen. (Oder per CLI: `npx supabase functions deploy status --no-verify-jwt`, wenn die Datei unter `supabase/functions/status/` liegt.)
 2. Unter **Edge Functions → Secrets** setzen:
    - `STATUS_TOKEN`: langes Zufallsgeheimnis (mind. 16 Zeichen) für die Zahlen
    - `STATUS_POWERSYNC_URL`: die PowerSync-Adresse (prüft `/probes/liveness`)
    - optional `STATUS_GITHUB_REPO` (Standard `K0RBI02/getfude`) für die neueste App-Version
+   - `STATUS_GITHUB_TOKEN`, wenn das Repo privat ist (fine-grained, nur Lesen auf Contents)
 3. Adresse: `https://<projekt>.supabase.co/functions/v1/status`
 
-**In WUNK:** Einrichten → Datenquelle verbinden → Abfrage (`GET`), URL wie oben, Intervall z. B. 60 Sekunden, Header `Authorization: Bearer <STATUS_TOKEN>` (für die Zahlen). Felder wie `status`, `components.database.ok`, `components.sync.latency_ms`, `app.version` oder `stats.edits_24h` freigeben; als Status-Regel eignet sich `ok` bzw. `status`.
+**In WUNK:** Einrichten → Datenquelle verbinden → Abfrage (`GET`), URL wie oben, Intervall z. B. 60 Sekunden, Header `Authorization: Bearer <STATUS_TOKEN>` (für die Zahlen). Felder wie `status`, `database_ok`, `sync_ms`, `app_version` oder `edits_24h` freigeben; als Status-Regel eignet sich `ok` bzw. `status`.
 
 ## Links aus dem Browser (`fude://`)
 

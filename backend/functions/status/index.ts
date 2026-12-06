@@ -1,6 +1,6 @@
 // Fude – Status für Statusseiten (z. B. WUNK) und Monitoring.
 // Deploy: supabase functions deploy status --no-verify-jwt
-// Aufruf: GET oder POST /functions/v1/status
+// Aufruf: GET oder POST /functions/v1/status  (flache Felder; ?format=nested für gruppierte Ausgabe)
 //
 // Öffentlich (ohne Token): Gesamtstatus und je Baustein ok/Antwortzeit, dazu die neueste App-Version.
 // Mit „Authorization: Bearer <STATUS_TOKEN>“ zusätzlich Zahlen (Konten, Teams, Seiten, aktive Geräte).
@@ -39,6 +39,7 @@ async function timed(f: () => Promise<void>, ms = 5000): Promise<Check> {
 
 // Neueste Version von GitHub, 10 Minuten zwischengespeichert (GitHub erlaubt ohne Login 60 Abrufe pro Stunde)
 let rel: { at: number; v: { tag: string; name: string; published_at: string } | null } = { at: 0, v: null };
+let relErr = '';
 async function latestRelease() {
   if (Date.now() - rel.at < 10 * 60_000) return rel.v;
   const repo = Deno.env.get('STATUS_GITHUB_REPO') || 'K0RBI02/getfude';
@@ -47,11 +48,14 @@ async function latestRelease() {
     const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'fude-status', ...(gh ? { Authorization: `Bearer ${gh}` } : {}) }
     });
-    const list = r.ok ? await r.json() : [];
-    const x = list?.[0];
-    rel = { at: Date.now(), v: x ? { tag: x.tag_name, name: x.name, published_at: x.published_at ?? x.created_at } : null };
-  } catch {
-    rel = { at: Date.now(), v: rel.v };
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const x = (await r.json())?.[0];
+    // Nur Treffer merken; Fehler (z. B. Token fehlt noch) nicht 10 Minuten festhalten
+    if (x) rel = { at: Date.now(), v: { tag: x.tag_name, name: x.name, published_at: x.published_at ?? x.created_at } };
+    else relErr = 'keine Releases';
+  } catch (e) {
+    relErr = String((e as Error).message ?? e);
+    return rel.v;
   }
   return rel.v;
 }
@@ -94,14 +98,24 @@ Deno.serve(async (req) => {
   const bad = Object.values(components).filter((c) => !c.ok).length;
   const status = bad === 0 ? 'ok' : bad === Object.keys(components).length ? 'down' : 'degraded';
 
+  // Flach, damit Statusseiten wie WUNK jedes Feld direkt anzeigen können (keine verschachtelten Objekte).
+  // ?format=nested liefert die Bausteine gruppiert.
+  const nested = new URL(req.url).searchParams.get('format') === 'nested';
   const body: Record<string, unknown> = {
     service: 'fude',
     status,
     ok: bad === 0,
     checked_at: new Date().toISOString(),
-    components,
-    app: version ? { version: version.tag, name: version.name, released_at: version.published_at } : null
+    app_version: version?.tag ?? null,
+    app_released_at: version?.published_at ?? null
   };
+  if (!version && relErr) body.app_error = relErr;
+  for (const [k, c] of Object.entries(components)) {
+    body[`${k}_ok`] = c.ok;
+    body[`${k}_ms`] = c.latency_ms;
+    if (c.error) body[`${k}_error`] = c.error;
+  }
+  if (nested) body.components = components;
 
   if (detailed) {
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
@@ -122,10 +136,10 @@ Deno.serve(async (req) => {
       count('approved_sessions', (q) => q.gte('seen_at', since)),
       count('page_updates', (q) => q.gte('created_at', since))
     ]);
-    body.stats = { accounts, teams, documents: pages, protocols, devices, devices_active_24h: active24h, edits_24h: edits24h };
-    if (errs.length) body.stats_errors = errs;
-    // Welcher Schlüssel benutzt wird (nur der Anfang), hilft bei „ok: false“ ohne Meldung
-    body.key_kind = key.startsWith('sb_secret_') ? 'secret' : key.startsWith('eyJ') ? 'jwt' : 'unbekannt';
+    const stats = { accounts, teams, documents: pages, protocols, devices, devices_active_24h: active24h, edits_24h: edits24h };
+    if (nested) body.stats = stats;
+    else Object.assign(body, stats);
+    if (errs.length) body.stats_errors = errs.join('; ');
   }
 
   return json(200, body);
