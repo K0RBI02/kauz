@@ -344,10 +344,13 @@ export function ShareMenu({
   const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 || pageMembers.length > 0 ? 'team' : 'private';
   const visHint = { private: 'Privat: nur du', team: 'Geteilt mit Personen oder Gruppen', public: 'Öffentlicher Link ist aktiv' }[vis];
   const me = members.find((m) => m.user_id === ctx.userId);
+  // Wer im selben Team Schreibrecht hat, sieht auch „Nur diese Seite“ und darf den öffentlichen Link anlegen
+  const teamEditor = me?.role === 'owner' || me?.role === 'editor';
+  const canLink = isOwner || teamEditor;
   // Nicht-Inhaber sehen alle mit Zugriff in einer Liste (ohne den Bereich „Nur diese Seite“)
   const others = [
     ...members.filter((m) => m.user_id !== ctx.userId),
-    ...(isOwner ? [] : pageMembers.filter((m) => m.user_id !== ctx.userId && !members.some((x) => x.user_id === m.user_id)))
+    ...(isOwner || teamEditor ? [] : pageMembers.filter((m) => m.user_id !== ctx.userId && !members.some((x) => x.user_id === m.user_id)))
   ];
   const myRole = me?.role ?? pageMembers.find((m) => m.user_id === ctx.userId)?.role;
   const link = share ? SHARE_BASE + share.id : '';
@@ -596,7 +599,7 @@ export function ShareMenu({
                 );
               })}
             </div>
-            {isOwner && (pageMembers.length > 0 || invites.length > 0) && (
+            {(isOwner || teamEditor) && (pageMembers.length > 0 || invites.length > 0) && (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <p className="kshh">Nur diese Seite</p>
                 {pageMembers.map((m) => {
@@ -682,7 +685,7 @@ export function ShareMenu({
               </svg>
               Drucken
             </button>
-            {isOwner && (
+            {canLink && (
             <div className="kpub">
               <label className="kpub-row">
                 <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
@@ -694,7 +697,7 @@ export function ShareMenu({
                   role="switch"
                   aria-checked={!!share}
                   aria-label="Öffentlicher Link"
-                  disabled={!canEdit}
+                  disabled={!canLink}
                   onClick={async () => {
                     if (share) {
                       await deleteShare(share.id);
@@ -717,7 +720,7 @@ export function ShareMenu({
                     </span>
                     <button
                       className="kb kicon36"
-                      disabled={!canEdit}
+                      disabled={!canLink}
                       title="Neuen Link erzeugen, der alte funktioniert dann nicht mehr"
                       aria-label="Link erneuern"
                       onClick={async () => {
@@ -747,7 +750,7 @@ export function ShareMenu({
                     <RoleSelect
                       bordered
                       value={share.role ?? 'read'}
-                      disabled={!canEdit}
+                      disabled={!canLink}
                       onPick={(v) => updateShare(share.id, { role: v })}
                       label="Rechte für den Link"
                       opts={[
@@ -766,7 +769,7 @@ export function ShareMenu({
                         ['date', 'Datum'],
                         ['never', 'Unbegrenzt']
                       ].map(([k, l]) => (
-                        <button key={k} role="radio" aria-checked={mode === k} disabled={!canEdit} onClick={() => pickMode(k)}>
+                        <button key={k} role="radio" aria-checked={mode === k} disabled={!canLink} onClick={() => pickMode(k)}>
                           {l}
                         </button>
                       ))}
@@ -780,7 +783,7 @@ export function ShareMenu({
                         className="kin"
                         style={{ flex: 'none', width: 'auto' }}
                         min={ymd(new Date())}
-                        disabled={!canEdit}
+                        disabled={!canLink}
                         onChange={(e) => e.target.value && updateShare(share.id, { exp: expOf('date', e.target.value) })}
                         aria-label="Link gilt bis"
                       />
