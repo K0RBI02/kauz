@@ -169,6 +169,30 @@ Unter „Teilen“ kann man eine Seite einzelnen Personen geben (per E-Mail, ode
 2. `backend/sync-config.yaml` im PowerSync-Dashboard neu deployen (neuer Stream `shared_pages`).
 3. Falls PowerSync „permission denied“ für `page_members` oder `page_gate` meldet: `grant select on public.page_members, public.page_gate to <powersync-rolle>;`
 
+## Status-Adresse (für WUNK oder anderes Monitoring)
+
+`backend/functions/status/index.ts` beantwortet `GET` und `POST` mit JSON:
+
+```json
+{
+  "service": "fude", "status": "ok", "ok": true, "checked_at": "…",
+  "components": { "database": { "ok": true, "latency_ms": 41 }, "login": { … }, "sync": { … } },
+  "app": { "version": "build-21", "name": "Fude Build 21", "released_at": "…" },
+  "stats": { "accounts": 2, "teams": 1, "documents": 12, "protocols": 3, "devices": 4, "devices_active_24h": 2, "edits_24h": 87 }
+}
+```
+
+`status` ist `ok`, `degraded` (ein Baustein gestört) oder `down` (alle). `stats` gibt es nur mit `Authorization: Bearer <STATUS_TOKEN>`; ohne Token keine Zahlen. Inhalte, Namen oder E-Mails kommen nie mit.
+
+1. In Supabase unter **Edge Functions → Deploy a new function → Via Editor** eine Funktion `status` anlegen, den Inhalt der Datei einfügen, **Verify JWT** ausschalten, deployen. (Oder per CLI: `npx supabase functions deploy status --no-verify-jwt`, wenn die Datei unter `supabase/functions/status/` liegt.)
+2. Unter **Edge Functions → Secrets** setzen:
+   - `STATUS_TOKEN`: langes Zufallsgeheimnis (mind. 16 Zeichen) für die Zahlen
+   - `STATUS_POWERSYNC_URL`: die PowerSync-Adresse (prüft `/probes/liveness`)
+   - optional `STATUS_GITHUB_REPO` (Standard `K0RBI02/getfude`) für die neueste App-Version
+3. Adresse: `https://<projekt>.supabase.co/functions/v1/status`
+
+**In WUNK:** Einrichten → Datenquelle verbinden → Abfrage (`GET`), URL wie oben, Intervall z. B. 60 Sekunden, Header `Authorization: Bearer <STATUS_TOKEN>` (für die Zahlen). Felder wie `status`, `components.database.ok`, `components.sync.latency_ms`, `app.version` oder `stats.edits_24h` freigeben; als Status-Regel eignet sich `ok` bzw. `status`.
+
 ## Links aus dem Browser (`fude://`)
 
 `fude://d/<id>`, `fude://p/<id>` und `fude://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Fude schon, landet der Link im offenen Fenster statt in einem zweiten.
