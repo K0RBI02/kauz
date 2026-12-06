@@ -10,6 +10,7 @@
 //   STATUS_TOKEN          beliebiges langes Geheimnis für die Zahlen (optional)
 //   STATUS_POWERSYNC_URL  z. B. https://6b07….powersync.journeyapps.com (optional, sonst ohne Sync-Prüfung)
 //   STATUS_GITHUB_REPO    z. B. K0RBI02/getfude (optional, Standard K0RBI02/getfude)
+//   STATUS_GITHUB_TOKEN   Lese-Token, nötig wenn das Repo privat ist (optional, sonst ohne App-Version)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
@@ -42,7 +43,10 @@ async function latestRelease() {
   if (Date.now() - rel.at < 10 * 60_000) return rel.v;
   const repo = Deno.env.get('STATUS_GITHUB_REPO') || 'K0RBI02/getfude';
   try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'fude-status' } });
+    const gh = Deno.env.get('STATUS_GITHUB_TOKEN');
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'fude-status', ...(gh ? { Authorization: `Bearer ${gh}` } : {}) }
+    });
     const list = r.ok ? await r.json() : [];
     const x = list?.[0];
     rel = { at: Date.now(), v: x ? { tag: x.tag_name, name: x.name, published_at: x.published_at ?? x.created_at } : null };
@@ -68,8 +72,9 @@ Deno.serve(async (req) => {
 
   const [database, login, sync, version] = await Promise.all([
     timed(async () => {
-      const { error } = await db.from('workspaces').select('id', { head: true, count: 'exact' }).limit(1);
-      if (error) throw new Error(error.message);
+      // Kein HEAD: sonst fehlt bei einem Fehler die Meldung
+      const { error, status } = await db.from('workspaces').select('id').limit(1);
+      if (error) throw new Error(`${status} ${error.code ?? ''} ${error.message || error.hint || 'ohne Meldung'}`.trim());
     }),
     timed(async () => {
       const r = await fetch(`${url}/auth/v1/health`, { headers: { apikey: key } });
@@ -100,10 +105,12 @@ Deno.serve(async (req) => {
 
   if (detailed) {
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+    const errs: string[] = [];
     const count = async (t: string, f?: (q: any) => any) => {
-      let q = db.from(t).select('*', { head: true, count: 'exact' });
+      let q = db.from(t).select('*', { count: 'exact' }).limit(1);
       if (f) q = f(q);
-      const { count: n } = await q;
+      const { count: n, error, status } = await q;
+      if (error) errs.push(`${t}: ${status} ${error.message || error.code || ''}`.trim());
       return n ?? 0;
     };
     const [accounts, teams, pages, protocols, devices, active24h, edits24h] = await Promise.all([
@@ -116,6 +123,9 @@ Deno.serve(async (req) => {
       count('page_updates', (q) => q.gte('created_at', since))
     ]);
     body.stats = { accounts, teams, documents: pages, protocols, devices, devices_active_24h: active24h, edits_24h: edits24h };
+    if (errs.length) body.stats_errors = errs;
+    // Welcher Schlüssel benutzt wird (nur der Anfang), hilft bei „ok: false“ ohne Meldung
+    body.key_kind = key.startsWith('sb_secret_') ? 'secret' : key.startsWith('eyJ') ? 'jwt' : 'unbekannt';
   }
 
   return json(200, body);
