@@ -414,8 +414,8 @@ function Team({ ctx }: { ctx: Ctx }) {
     <>
       <Head>Team</Head>
       <p className="set-note" style={{ margin: '6px 12px 8px' }}>
-        Alles in einem Team sehen alle Mitglieder. Deine privaten Ordner bleiben nur bei dir. Wer eingeladen ist, tritt automatisch bei, sobald er sich mit
-        dieser E-Mail bei Fude anmeldet.
+        Alles in einem Team sehen alle Mitglieder. Deine privaten Ordner bleiben nur bei dir. Eingeladene bekommen die Einladung in ihren Eingang und
+        entscheiden dort, ob sie beitreten. Wer noch kein Konto hat, sieht sie nach der ersten Anmeldung.
       </p>
       {teams.map((t) => (
         <TeamBlock key={t.id} team={t} ctx={ctx} />
@@ -624,7 +624,7 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
               <span className="set-lbl">
                 <span className="set-l">{i.email}</span>
                 <span className="set-h">
-                  eingeladen {ago(i.created_at)} · {roleText(i.role)}
+                  eingeladen {ago(i.created_at)} · wartet auf Zusage · {roleText(i.role)}
                 </span>
               </span>
             </span>

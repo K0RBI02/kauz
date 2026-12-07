@@ -1,0 +1,173 @@
+// Eingang: Anfragen, die auf eine Entscheidung warten (Team-Einladungen, Anmelde-Codes für andere Geräte)
+import { useEffect, useState } from 'react';
+import { answerTeamInvite, issueCode, myTeamInvites, rejectRequest, type MyInvite } from '../lib/team';
+import { deviceName } from '../lib/sync';
+import { ago, toast, useWatch } from './hooks';
+
+type AuthReq = { id: string; device: string; created_at: string };
+
+export type Req = { key: string; type: 'team'; inv: MyInvite } | { key: string; type: 'login'; req: AuthReq };
+
+const ROLE: Record<string, string> = { owner: 'verwalten', editor: 'bearbeiten', viewer: 'kommentieren' };
+
+/** Offene Anfragen an mich. Team-Einladungen kommen vom Server (minütlich und beim Zurückkommen ins Fenster). */
+export function useRequests(userId: string): { items: Req[]; reload: () => void } {
+  const [invites, setInvites] = useState<MyInvite[]>([]);
+  const reload = () =>
+    myTeamInvites()
+      .then(setInvites)
+      .catch(() => undefined);
+  useEffect(() => {
+    reload();
+    const t = setInterval(reload, 60000);
+    const f = () => document.visibilityState === 'visible' && reload();
+    document.addEventListener('visibilitychange', f);
+    window.addEventListener('focus', f);
+    return () => (clearInterval(t), document.removeEventListener('visibilitychange', f), window.removeEventListener('focus', f));
+  }, [userId]);
+
+  const reqs = useWatch<AuthReq>(
+    "SELECT id, device, created_at FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
+    [userId]
+  );
+  // Eigene Test-Anfrage und Anfragen älter als 10 Minuten nicht anbieten
+  const mine = `${deviceName()} · Test`;
+  const logins = reqs.filter((r) => r.device !== mine && Date.now() - Date.parse(r.created_at) < 10 * 60000);
+
+  return {
+    items: [
+      ...logins.map((req) => ({ key: 'a' + req.id, type: 'login' as const, req })),
+      ...invites.map((inv) => ({ key: 'i' + inv.id, type: 'team' as const, inv }))
+    ],
+    reload
+  };
+}
+
+/** Eine Anfrage als Zeile im Eingang (Startseite: desktop, Handy: mobile). */
+export function RequestRow({ r, reload, mobile }: { r: Req; reload: () => void; mobile?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState<{ code: string; until: number } | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!code) return;
+    const t = setInterval(() => (Date.now() > code.until ? setCode(null) : tick((n) => n + 1)), 500);
+    return () => clearInterval(t);
+  }, [code]);
+
+  const run = async (f: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      const m = String((e as Error).message);
+      toast(/could not find the function/i.test(m) ? 'Dafür fehlt auf dem Server noch die Datei 008_team_accept.sql.' : `Das hat nicht geklappt: ${m}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let lead: string, text: string, meta: string, acts: React.ReactNode;
+  if (r.type === 'team') {
+    const who = r.inv.inviter.split(/[\s@]/)[0] || 'Jemand';
+    lead = who;
+    text = `lädt dich ins Team „${r.inv.team}“ ein`;
+    meta = `Du kannst dort ${ROLE[r.inv.role] ?? 'mitarbeiten'} · ${ago(r.inv.created_at)}`;
+    acts = (
+      <>
+        <button
+          className={mobile ? 'm-tap m-rq-b' : 'kb st-sbtn'}
+          disabled={busy}
+          onClick={() => run(() => answerTeamInvite(r.inv.id, false).then(() => (toast('Einladung abgelehnt.'), reload())))}
+        >
+          Ablehnen
+        </button>
+        <button
+          className={mobile ? 'm-tap m-rq-b dark' : 'kb st-sbtn dark'}
+          disabled={busy}
+          onClick={() =>
+            run(() => answerTeamInvite(r.inv.id, true).then(() => (toast(`Du bist jetzt im Team „${r.inv.team}“. Es erscheint gleich links.`), reload())))
+          }
+        >
+          Beitreten
+        </button>
+      </>
+    );
+  } else if (code) {
+    lead = code.code.slice(0, 3) + ' ' + code.code.slice(3);
+    text = 'dort eingeben';
+    meta = `${r.req.device || 'Ein Gerät'} · noch ${Math.max(0, Math.ceil((code.until - Date.now()) / 1000))} Sekunden`;
+    acts = (
+      <button className={mobile ? 'm-tap m-rq-b' : 'kb st-sbtn'} onClick={() => setCode(null)}>
+        Fertig
+      </button>
+    );
+  } else {
+    lead = 'Anmeldung';
+    text = `auf ${r.req.device || 'einem neuen Gerät'} angefragt`;
+    meta = `Warst du das? · ${ago(r.req.created_at)}`;
+    acts = (
+      <>
+        <button
+          className={mobile ? 'm-tap m-rq-b' : 'kb st-sbtn'}
+          disabled={busy}
+          onClick={() => run(() => rejectRequest(r.req.id).then(() => toast('Abgelehnt. Es wurde kein Code erzeugt.')))}
+        >
+          Ablehnen
+        </button>
+        <button
+          className={mobile ? 'm-tap m-rq-b dark' : 'kb st-sbtn dark'}
+          disabled={busy}
+          onClick={() => run(async () => setCode({ code: await issueCode(r.req.id), until: Date.now() + 30000 }))}
+        >
+          Code zeigen
+        </button>
+      </>
+    );
+  }
+
+  const isCode = r.type === 'login' && !!code;
+  if (mobile)
+    return (
+      <div className="m-feed m-rq">
+        <span className="m-feed-tx">
+          <span className="m-feed-t">
+            <span className={isCode ? 'rq-otp' : undefined} style={{ fontWeight: 600 }}>
+              {lead}
+            </span>{' '}
+            {text}
+          </span>
+          <span className="m-feed-m">{meta}</span>
+        </span>
+        <span className="m-rq-acts">{acts}</span>
+      </div>
+    );
+  return (
+    <div className="row ib-row rq-row">
+      <span className="ic">
+        {r.type === 'team' ? (
+          <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="9" cy="8" r="3.2" />
+            <path d="M3.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5" />
+            <path d="M16 11.5a2.8 2.8 0 1 0 0-5.6M17.5 14.2c1.6.6 2.7 2.4 3 4.8" />
+          </svg>
+        ) : (
+          <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+            <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
+            <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+          </svg>
+        )}
+      </span>
+      <span className="tx ib-tx" style={{ cursor: 'default' }}>
+        <span className="ib-t">
+          <span className={isCode ? 'rq-otp' : undefined} style={{ fontWeight: 500 }}>
+            {lead}
+          </span>{' '}
+          {text}
+        </span>
+        <span className="m">{meta}</span>
+      </span>
+      <span className="set-acts rq-acts">{acts}</span>
+    </div>
+  );
+}

@@ -175,6 +175,12 @@ Unter Einstellungen → Team: Name ändern, Rechte vergeben, Mitglieder entferne
 
 1. `backend/migrations/007_teams.sql` im SQL-Editor ausführen.
 
+## Team-Einladungen mit Zusage (Migration 008)
+
+Wer ins Team eingeladen wird, ist nicht mehr automatisch Mitglied. Die Einladung erscheint im Eingang unter „Wartet auf dich“ mit „Beitreten“ und „Ablehnen“. Dort stehen auch Anmelde-Anfragen anderer Geräte mit „Code zeigen“. Freigaben einzelner Seiten gelten weiter sofort.
+
+1. `backend/migrations/008_team_accept.sql` im SQL-Editor ausführen.
+
 ## Status-Adresse (für WUNK oder anderes Monitoring)
 
 `backend/functions/status/index.ts` beantwortet `GET` und `POST` mit JSON:

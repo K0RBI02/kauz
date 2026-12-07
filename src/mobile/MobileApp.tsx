@@ -9,6 +9,7 @@ import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, useRoute, useWatch } from '../ui/hooks';
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
+import { RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
 import { protoDateLine } from '../ui/ProtoChrome';
 import type { Ctx } from '../ui/platform';
@@ -76,6 +77,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const feed = inboxItems(pages, tasks, mentions, open, ctx.userId).flatMap((g) => g.items);
   const todo = feed.filter((x) => x.ic !== 'person');
+  const rq = useRequests(ctx.userId);
   const [seen, setSeen] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('fude.seenMentions') || '[]');
@@ -157,6 +159,17 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
               </svg>
               Suchen
             </button>
+            {rq.items.length > 0 && (
+              <section>
+                <div className="m-sec2">
+                  <h2>Wartet auf dich</h2>
+                  <span>{rq.items.length}</span>
+                </div>
+                {rq.items.map((r) => (
+                  <RequestRow key={r.key} r={r} reload={rq.reload} mobile />
+                ))}
+              </section>
+            )}
             <section>
               <div className="m-sec2">
                 <h2>Aufgaben</h2>
@@ -200,7 +213,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
             <button key={k} className="m-tap m-tab" aria-current={tab === k} aria-label={l} onClick={() => go(to)}>
               <span style={{ position: 'relative', display: 'flex' }}>
                 <svg {...sv(1.8, 22)}>{ic}</svg>
-                {k === 'home' && todo.length + ments.length > 0 && <span className="m-dotb" aria-hidden="true" />}
+                {k === 'home' && todo.length + ments.length + rq.items.length > 0 && <span className="m-dotb" aria-hidden="true" />}
               </span>
               {l}
             </button>

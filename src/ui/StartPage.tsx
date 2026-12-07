@@ -66,6 +66,7 @@ type TaskRow = {
 import type { Ctx } from './platform';
 import { initial, tone } from './people';
 import { inboxItems } from './inbox';
+import { RequestRow, useRequests, type Req } from './requests';
 
 const KIND_LABEL: Record<PageKind, string> = {
   doc: 'Dokument',
@@ -140,7 +141,8 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const feed = inboxItems(pages, tasks, mentions, open, userId);
-  const feedN = feed.reduce((n, g) => n + g.items.length, 0);
+  const rq = useRequests(userId);
+  const feedN = feed.reduce((n, g) => n + g.items.length, 0) + rq.items.length;
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>
     open({ id: await createPage(ws, userId, kind, { folderId, title }), kind });
 
@@ -220,7 +222,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
             <div className="split">
               <section aria-live="polite" style={{ minWidth: 0 }}>
-                {route.pane === 'inbox' && <Inbox feed={feed} />}
+                {route.pane === 'inbox' && <Inbox feed={feed} reqs={rq.items} reload={rq.reload} />}
                 {route.pane === 'shared' && <SharedPane pages={pages.filter((p) => p.ws_owner && p.ws_owner !== userId)} onOpen={open} />}
                 {route.pane === 'folder' && (
                   <FolderPane
@@ -730,13 +732,21 @@ function Continue({
   );
 }
 
-function Inbox({ feed }: { feed: ReturnType<typeof inboxItems> }) {
+function Inbox({ feed, reqs, reload }: { feed: ReturnType<typeof inboxItems>; reqs: Req[]; reload: () => void }) {
   const whenOf = (n: number) => (n < 0 ? (n === -1 ? 'seit gestern' : `seit ${-n} Tagen`) : n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`);
   return (
     <>
       <div className="pane-head">
         <h2 className="serif">Eingang</h2>
       </div>
+      {reqs.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <p className="grp">Wartet auf dich</p>
+          {reqs.map((r) => (
+            <RequestRow key={r.key} r={r} reload={reload} />
+          ))}
+        </div>
+      )}
       {feed.map((g) => (
         <div key={g.label} style={{ marginTop: 12 }} id={g.label === 'Neu für dich' ? 'st-new' : undefined}>
           <p className="grp">{g.label}</p>
@@ -777,7 +787,7 @@ function Inbox({ feed }: { feed: ReturnType<typeof inboxItems> }) {
           ))}
         </div>
       ))}
-      {!feed.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
+      {!feed.length && !reqs.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
     </>
   );
 }

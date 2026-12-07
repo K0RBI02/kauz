@@ -5258,3 +5258,44 @@ input.set-team-name {
   color: #1f1e1d;
   padding: 0 6px;
 }
+
+/* Eingang · Anfragen */
+.rq-row {
+  align-items: center;
+}
+.rq-acts {
+  margin-left: auto;
+}
+.rq-otp {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.1em;
+  font-size: 1.15em;
+}
+.m-rq {
+  flex-wrap: wrap;
+}
+.m-rq-acts {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  justify-content: flex-end;
+}
+.m-rq-b {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #e6e3df;
+  background: #fff;
+  color: #1f1e1d;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+.m-rq-b.dark {
+  background: #1f1e1d;
+  border-color: #1f1e1d;
+  color: #fff;
+}
+.m-rq-b:disabled {
+  opacity: 0.5;
+}

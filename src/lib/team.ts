@@ -26,6 +26,18 @@ export async function invite(workspaceId: string, email: string, role: 'editor' 
   ok(await supabase.from('workspace_invites').insert({ workspace_id: workspaceId, email: email.trim(), role, invited_by: userId }));
 }
 
+export type MyInvite = { id: string; workspace_id: string; team: string; role: Role; inviter: string; created_at: string };
+
+/** Offene Team-Einladungen an mich (008_team_accept.sql). */
+export async function myTeamInvites(): Promise<MyInvite[]> {
+  return (ok(await supabase.rpc('my_team_invites')) as MyInvite[]) ?? [];
+}
+
+/** Team-Einladung annehmen oder ablehnen. */
+export async function answerTeamInvite(id: string, yes: boolean) {
+  ok(await supabase.rpc('answer_team_invite', { inv: id, yes }));
+}
+
 export async function cancelInvite(id: string) {
   ok(await supabase.from('workspace_invites').delete().eq('id', id));
 }
