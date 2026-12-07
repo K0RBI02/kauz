@@ -180,6 +180,9 @@ Unter Einstellungen → Team: Name ändern, Rechte vergeben, Mitglieder entferne
 Wer ins Team eingeladen wird, ist nicht mehr automatisch Mitglied. Die Einladung erscheint im Eingang unter „Wartet auf dich“ mit „Beitreten“ und „Ablehnen“. Dort stehen auch Anmelde-Anfragen anderer Geräte mit „Code zeigen“. Freigaben einzelner Seiten gelten weiter sofort.
 
 1. `backend/migrations/008_team_accept.sql` im SQL-Editor ausführen.
+2. `backend/migrations/009_auth_status.sql` ausführen: Der Code-Bildschirm merkt dann innerhalb weniger Sekunden, wenn die Anmeldung auf einem anderen Gerät abgelehnt wurde.
+
+**Ausgesperrt?** Im SQL-Editor die Zwei-Faktor-Anmeldung für das Konto ausschalten: `update public.profiles set mfa = 0 where email = '…';`
 
 ## Status-Adresse (für WUNK oder anderes Monitoring)
 

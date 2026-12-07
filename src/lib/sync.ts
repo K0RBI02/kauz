@@ -119,6 +119,12 @@ export async function openSession(session: Session): Promise<Gate> {
   }
 }
 
+/** Stand der eigenen Anmelde-Anfrage (009_auth_status.sql). null = nicht abfragbar. */
+export async function authStatus(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('auth_status');
+  return error ? null : (data as string);
+}
+
 /** Code vom Handy prüfen. */
 export async function verifyCode(code: string): Promise<'ok' | 'wrong' | 'locked' | 'expired' | 'rejected' | 'missing'> {
   const { data, error } = await supabase.rpc('verify_code', { code });
