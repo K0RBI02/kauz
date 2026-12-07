@@ -33,10 +33,13 @@ export async function ensureWorkspace(userId: string): Promise<string> {
     if (!f) {
       // Arbeitsbereich aus der Kladde-Zeit hat noch keinen Ordner
       f = await newId('folders');
-      await db.execute(
-        'INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)',
-        [f, existing.id, 'Privat', userId, now()]
-      );
+      await db.execute('INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)', [
+        f,
+        existing.id,
+        'Privat',
+        userId,
+        now()
+      ]);
     }
     if (f) await db.execute('UPDATE pages SET folder_id = ? WHERE workspace_id = ? AND folder_id IS NULL', [f, existing.id]);
     return existing.id;
@@ -57,19 +60,21 @@ export async function ensureWorkspace(userId: string): Promise<string> {
   const ws = uuid();
   const folder = await newId('folders');
   const t = now();
+  // Name und E-Mail gleich mitgeben (der Server füllt sie sonst erst nach dem Sync)
+  const me = await db.getOptional<{ name: string; email: string }>(
+    "SELECT name, email FROM workspace_members WHERE user_id = ? AND coalesce(email, '') <> '' LIMIT 1",
+    [userId]
+  );
   await db.writeTransaction(async (tx) => {
-    await tx.execute(
-      "INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'personal', ?)",
-      [ws, 'Meine Notizen', userId, t]
-    );
-    await tx.execute(
-      'INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)',
-      [uuid(), ws, userId, 'owner', t]
-    );
-    await tx.execute(
-      'INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)',
-      [folder, ws, 'Privat', userId, t]
-    );
+    await tx.execute("INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'personal', ?)", [ws, 'Meine Notizen', userId, t]);
+    await tx.execute('INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)', [uuid(), ws, userId, 'owner', t]);
+    await tx.execute('INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)', [
+      folder,
+      ws,
+      'Privat',
+      userId,
+      t
+    ]);
   });
   return ws;
 }
@@ -87,12 +92,7 @@ async function foldersOnServer(workspaceId: string): Promise<boolean> {
 async function personalOnServer(userId: string): Promise<string | null> {
   try {
     const { supabase } = await import('./sync');
-    const { data, error } = await supabase
-      .from('workspaces')
-      .select('id, kind')
-      .eq('owner_id', userId)
-      .order('created_at')
-      .limit(10);
+    const { data, error } = await supabase.from('workspaces').select('id, kind').eq('owner_id', userId).order('created_at').limit(10);
     if (error || !data) return null;
     const p = (data as { id: string; kind: string | null }[]).find((w) => (w.kind ?? 'personal') === 'personal');
     return p?.id ?? null;
@@ -106,21 +106,28 @@ export async function createTeam(userId: string, name: string) {
   const ws = uuid();
   const folder = await newId('folders');
   const t = now();
+  // Name und E-Mail gleich mitgeben (der Server füllt sie sonst erst nach dem Sync)
+  const me = await db.getOptional<{ name: string; email: string }>(
+    "SELECT name, email FROM workspace_members WHERE user_id = ? AND coalesce(email, '') <> '' LIMIT 1",
+    [userId]
+  );
   await db.writeTransaction(async (tx) => {
-    await tx.execute("INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'team', ?)", [
+    await tx.execute("INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'team', ?)", [ws, name, userId, t]);
+    await tx.execute("INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at, name, email) VALUES (?, ?, ?, 'owner', ?, ?, ?)", [
+      uuid(),
+      ws,
+      userId,
+      t,
+      me?.name ?? '',
+      me?.email ?? ''
+    ]);
+    await tx.execute('INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 1, 0, ?, ?)', [
+      folder,
       ws,
       name,
       userId,
       t
     ]);
-    await tx.execute(
-      "INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at) VALUES (?, ?, ?, 'owner', ?)",
-      [uuid(), ws, userId, t]
-    );
-    await tx.execute(
-      'INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 1, 0, ?, ?)',
-      [folder, ws, name, userId, t]
-    );
   });
   return ws;
 }
@@ -134,13 +141,16 @@ async function newId(table: 'pages' | 'folders' | 'tasks' | 'shares' | 'comments
 
 export async function createFolder(workspaceId: string, userId: string, name: string, team: boolean) {
   const id = await newId('folders');
-  const max = await db.get<{ p: number | null }>('SELECT max(pos) AS p FROM folders WHERE workspace_id = ?', [
-    workspaceId
+  const max = await db.get<{ p: number | null }>('SELECT max(pos) AS p FROM folders WHERE workspace_id = ?', [workspaceId]);
+  await db.execute('INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+    id,
+    workspaceId,
+    name,
+    team ? 1 : 0,
+    (max.p ?? -1) + 1,
+    userId,
+    now()
   ]);
-  await db.execute(
-    'INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, workspaceId, name, team ? 1 : 0, (max.p ?? -1) + 1, userId, now()]
-  );
   return id;
 }
 
@@ -160,10 +170,7 @@ export async function deleteFolder(id: string) {
 
 /** Erster Ordner eines Arbeitsbereichs (im eigenen Bereich „Privat"). */
 async function defaultFolder(workspaceId: string): Promise<string | null> {
-  const f = await db.getOptional<{ id: string }>(
-    'SELECT id FROM folders WHERE workspace_id = ? ORDER BY pos, created_at LIMIT 1',
-    [workspaceId]
-  );
+  const f = await db.getOptional<{ id: string }>('SELECT id FROM folders WHERE workspace_id = ? ORDER BY pos, created_at LIMIT 1', [workspaceId]);
   return f?.id ?? null;
 }
 
@@ -210,12 +217,10 @@ export async function renamePage(id: string, title: string) {
  * zieht die Seite mit allem Inhalt dorthin um. Ohne Ordner landet sie im privaten Workspace.
  */
 export async function movePage(id: string, folderId: string | null, personalWorkspaceId: string) {
-  const target = folderId
-    ? (await db.get<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [folderId])).workspace_id
-    : null;
+  const target = folderId ? (await db.get<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [folderId])).workspace_id : null;
   await db.writeTransaction(async (tx) => {
     const page = await tx.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [id]);
-    const ws = target ?? (folderId === null ? (await isTeam(tx, page.workspace_id)) ? personalWorkspaceId : page.workspace_id : page.workspace_id);
+    const ws = target ?? (folderId === null ? ((await isTeam(tx, page.workspace_id)) ? personalWorkspaceId : page.workspace_id) : page.workspace_id);
     await tx.execute('UPDATE pages SET folder_id = ?, workspace_id = ? WHERE id = ?', [folderId, ws, id]);
     if (ws !== page.workspace_id) {
       for (const table of ['page_updates', 'tasks', 'shares', 'comments']) {
@@ -272,10 +277,7 @@ export async function purgePage(id: string) {
 /** Papierkorb leeren; mit `olderThanDays` nur Seiten, die schon so lange drin liegen. */
 export async function emptyTrash(olderThanDays?: number) {
   const cutoff = olderThanDays === undefined ? now() : new Date(Date.now() - olderThanDays * 864e5).toISOString();
-  const rows = await db.getAll<{ id: string }>(
-    'SELECT id FROM pages WHERE trash_at IS NOT NULL AND trash_at <= ?',
-    [cutoff]
-  );
+  const rows = await db.getAll<{ id: string }>('SELECT id FROM pages WHERE trash_at IS NOT NULL AND trash_at <= ?', [cutoff]);
   for (const r of rows) await purgePage(r.id);
   return rows.length;
 }
@@ -386,10 +388,15 @@ export function expiryFor(mode: { days: number } | { date: string } | 'never'): 
 export async function createShare(pageId: string, userId: string, exp: string | null, role: 'read' | 'comment' | 'edit' = 'read') {
   const page = await db.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [pageId]);
   const id = await newId('shares');
-  await db.execute(
-    'INSERT INTO shares (id, page_id, workspace_id, role, exp, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, pageId, page.workspace_id, role, exp, userId, now()]
-  );
+  await db.execute('INSERT INTO shares (id, page_id, workspace_id, role, exp, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+    id,
+    pageId,
+    page.workspace_id,
+    role,
+    exp,
+    userId,
+    now()
+  ]);
   return id;
 }
 
@@ -405,10 +412,9 @@ export async function deleteShare(id: string) {
 
 /** Link erneuern: alte Teil-ID löschen, neue anlegen (gleiche Einstellungen). */
 export async function renewShare(id: string, userId: string) {
-  const old = await db.get<{ page_id: string; exp: string | null; role: 'read' | 'comment' | 'edit' }>(
-    'SELECT page_id, exp, role FROM shares WHERE id = ?',
-    [id]
-  );
+  const old = await db.get<{ page_id: string; exp: string | null; role: 'read' | 'comment' | 'edit' }>('SELECT page_id, exp, role FROM shares WHERE id = ?', [
+    id
+  ]);
   await deleteShare(id);
   return createShare(old.page_id, userId, old.exp, old.role);
 }
@@ -471,10 +477,7 @@ export async function saveUpdate(pageId: string, workspaceId: string, userId: st
  * gelöscht werden nur die Zeilen, die im neuen Update enthalten sind.
  */
 export async function compactPage(pageId: string, workspaceId: string, userId: string) {
-  const rows = await db.getAll<{ id: string; data: string }>(
-    'SELECT id, data FROM page_updates WHERE page_id = ?',
-    [pageId]
-  );
+  const rows = await db.getAll<{ id: string; data: string }>('SELECT id, data FROM page_updates WHERE page_id = ?', [pageId]);
   if (rows.length < 2) return 0;
   const merged = Y.mergeUpdates(rows.map((r) => fromBase64(r.data)));
   await db.writeTransaction(async (tx) => {

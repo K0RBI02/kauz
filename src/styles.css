@@ -5251,3 +5251,10 @@ input.set-team-name {
   letter-spacing: 0.2em;
   font-variant-numeric: tabular-nums;
 }
+.set-otp {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  color: #1f1e1d;
+  padding: 0 6px;
+}

@@ -18,6 +18,8 @@ import {
   setPassword,
   setRole,
   testAuth,
+  issueCode,
+  rejectRequest,
   type Device,
   type Invite,
   type Role
@@ -182,13 +184,13 @@ function Account({ ctx }: { ctx: Ctx }) {
             </button>
           )}
         </Row>
-        <TwoFactor on={!!profile?.mfa} />
+        <TwoFactor on={!!profile?.mfa} userId={ctx.userId} />
       </div>
     </>
   );
 }
 
-function TwoFactor({ on }: { on: boolean }) {
+function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
   const [busy, setBusy] = useState(false);
   const [test, setTest] = useState<'idle' | 'sent' | 'ok'>('idle');
   const [code, setCode] = useState('');
@@ -297,6 +299,86 @@ function TwoFactor({ on }: { on: boolean }) {
           )}
         </Row>
       )}
+      <CodeRequests userId={userId} />
+    </>
+  );
+}
+
+type AuthReq = { id: string; device: string; status: string; created_at: string };
+
+/** Anmelde-Anfragen anderer Geräte: Code hier zeigen (geht auch am Rechner, z. B. fürs Handy). */
+function CodeRequests({ userId }: { userId: string }) {
+  const reqs = useWatch<AuthReq>(
+    "SELECT id, device, status, created_at FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
+    [userId]
+  );
+  const [shown, setShown] = useState<{ id: string; code: string; until: number } | null>(null);
+  const [, tick] = useState(0);
+  const mine = `${deviceName()} · Test`;
+  // Eigene Test-Anfrage und alte Anfragen (älter als 10 Min.) nicht anbieten
+  const open = reqs.filter((r) => r.device !== mine && Date.now() - Date.parse(r.created_at) < 10 * 60000);
+
+  useEffect(() => {
+    if (!shown) return;
+    const t = setInterval(() => {
+      if (Date.now() > shown.until) setShown(null);
+      tick((n) => n + 1);
+    }, 500);
+    return () => clearInterval(t);
+  }, [shown]);
+
+  const show = async (r: AuthReq) => {
+    try {
+      setShown({ id: r.id, code: await issueCode(r.id), until: Date.now() + 30000 });
+    } catch (e) {
+      toast(`Code geht gerade nicht: ${failed(e)}`);
+    }
+  };
+
+  return (
+    <>
+      {open.map((r) => {
+        const s = shown?.id === r.id ? shown : null;
+        return (
+          <Row
+            key={r.id}
+            label={s ? 'Diesen Code dort eingeben' : 'Anmeldung angefragt'}
+            hint={
+              s
+                ? `${r.device || 'Ein Gerät'} · noch ${Math.max(0, Math.ceil((s.until - Date.now()) / 1000))} Sekunden`
+                : `${r.device || 'Ein Gerät'} · ${ago(r.created_at)}`
+            }
+          >
+            {s ? (
+              <span className="set-acts">
+                <span className="set-otp" aria-live="polite">
+                  {s.code.slice(0, 3)} {s.code.slice(3)}
+                </span>
+                <button className="kb st-sbtn" onClick={() => setShown(null)}>
+                  Fertig
+                </button>
+              </span>
+            ) : (
+              <span className="set-acts">
+                <button
+                  className="kb st-sbtn danger"
+                  onClick={() =>
+                    rejectRequest(r.id).then(
+                      () => toast('Abgelehnt. Es wurde kein Code erzeugt.'),
+                      (e) => toast(failed(e))
+                    )
+                  }
+                >
+                  Ablehnen
+                </button>
+                <button className="kb st-sbtn dark" onClick={() => show(r)}>
+                  Code zeigen
+                </button>
+              </span>
+            )}
+          </Row>
+        );
+      })}
     </>
   );
 }
@@ -422,7 +504,7 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
     const bad = list.filter((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
     if (!list.length) return;
     if (bad.length) return toast(`Das sieht nicht nach einer E-Mail aus: ${bad.join(', ')}`);
-    const known = new Set(members.map((m) => m.email.toLowerCase()));
+    const known = new Set(members.map((m) => (m.email ?? '').toLowerCase()));
     const fresh = list.filter((x) => !known.has(x));
     let done = 0;
     for (const x of fresh) {
@@ -499,10 +581,10 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
                 </span>
                 <span className="set-lbl">
                   <span className="set-l">
-                    {m.name || m.email.split('@')[0]}
+                    {m.name || (m.email ?? '').split('@')[0] || 'Neues Mitglied'}
                     {me && <span className="set-h"> (du)</span>}
                   </span>
-                  <span className="set-h">{m.email}</span>
+                  {m.email && <span className="set-h">{m.email}</span>}
                 </span>
               </span>
               <span className="set-acts">
