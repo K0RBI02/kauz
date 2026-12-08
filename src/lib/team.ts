@@ -81,6 +81,29 @@ export async function setMfa(enabled: boolean) {
   ok(await supabase.rpc('set_mfa', { enabled }));
 }
 
+/** Anmeldung auf einem anderen Gerät bestätigen (Zahlenabgleich). 'wrong' lehnt sie ab. */
+export async function approveRequest(id: string, pick: number): Promise<'ok' | 'wrong' | 'missing'> {
+  return ok(await supabase.rpc('approve_request', { req: id, pick })) as 'ok' | 'wrong' | 'missing';
+}
+
+export async function newRecoveryCodes(): Promise<string[]> {
+  return ok(await supabase.rpc('new_recovery_codes')) as string[];
+}
+
+export async function recoveryLeft(): Promise<number> {
+  return ok(await supabase.rpc('recovery_left')) as number;
+}
+
+export type Trusted = { id: string; device: string; created_at: string; last_used: string; expires_at: string };
+export async function listTrusted(): Promise<Trusted[]> {
+  return ok(await supabase.rpc('list_trusted')) as Trusted[];
+}
+
+/** Vertrauen entziehen: ein Gerät oder alle (null). */
+export async function untrust(id: string | null) {
+  ok(await supabase.rpc('untrust', { id }));
+}
+
 /** Anmeldung testen: Anfrage ans Handy schicken (007_teams.sql). */
 export async function testAuth(device: string) {
   ok(await supabase.rpc('test_auth', { device: `${device} · Test` }));

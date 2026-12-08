@@ -18,13 +18,17 @@ import {
   setPassword,
   setRole,
   testAuth,
-  issueCode,
-  rejectRequest,
+  listTrusted,
+  newRecoveryCodes,
+  recoveryLeft,
+  untrust,
+  type Trusted,
   type Device,
   type Invite,
   type Role
 } from '../lib/team';
-import { deviceName, verifyCode } from '../lib/sync';
+import { deviceName, supabase } from '../lib/sync';
+import { RequestRow, useRequests } from './requests';
 import { getCfg, setCfg } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
 import type { Ctx } from './platform';
@@ -190,26 +194,64 @@ function Account({ ctx }: { ctx: Ctx }) {
   );
 }
 
+type TestReq = { id: string; status: string; num: number | null };
+
+/** Zwei-Faktor-Anmeldung wie bei großen Anbietern: Gerät bestätigen, Authenticator-App, Wiederherstellungscodes, vertraute Geräte. */
 function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
   const [busy, setBusy] = useState(false);
-  const [test, setTest] = useState<'idle' | 'sent' | 'ok'>('idle');
-  const [code, setCode] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
+  const [factor, setFactor] = useState<{ id: string } | null>(null);
+  const [enroll, setEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
+  const [appCode, setAppCode] = useState('');
+  const [removing, setRemoving] = useState(false);
+  const [trusted, setTrusted] = useState<Trusted[]>([]);
+  const [testing, setTesting] = useState(false);
+  const mineTest = `${deviceName()} · Test`;
+  const [test] = useWatch<TestReq>('SELECT id, status, num FROM auth_reqs WHERE user_id = ? AND device = ? ORDER BY created_at DESC LIMIT 1', [
+    userId,
+    mineTest
+  ]);
+  const { items } = useRequests(userId);
+  const logins = items.filter((r) => r.type === 'login');
+
+  const loadFactor = () =>
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => setFactor(data?.totp?.find((f) => f.status === 'verified') ?? null))
+      .catch(() => undefined);
+  const loadRest = () => {
+    recoveryLeft()
+      .then(setLeft)
+      .catch(() => setLeft(null));
+    listTrusted()
+      .then(setTrusted)
+      .catch(() => setTrusted([]));
+  };
+  useEffect(() => {
+    loadFactor();
+    loadRest();
+  }, [on]);
 
   const toggle = async () => {
     if (busy) return;
     setBusy(true);
     try {
       if (!on) {
-        // Ohne ein zweites angemeldetes Gerät (Handy) käme man auf neuen Geräten nicht mehr rein
+        // Ohne zweites angemeldetes Gerät oder Authenticator-App sperrt man sich aus
         const devs = await listDevices();
-        if (!devs.some((d) => !d.current)) {
-          toast('Melde dich zuerst in der Fude-App auf deinem Handy an. Von dort kommt später der Code.');
+        if (!factor && !devs.some((d) => !d.current)) {
+          toast('Richte zuerst die Authenticator-App ein oder melde dich auf deinem Handy an. Sonst kannst du die Anmeldung nicht bestätigen.');
           return;
         }
       }
       await setMfa(!on);
-      toast(on ? 'Zwei-Faktor-Anmeldung aus.' : 'Zwei-Faktor-Anmeldung an. Teste sie am besten gleich einmal.');
-      setTest('idle');
+      if (!on) {
+        // Gleich Wiederherstellungscodes erzeugen, wie bei großen Anbietern
+        setCodes(await newRecoveryCodes().catch(() => null));
+        toast('Zwei-Faktor-Anmeldung an. Sichere dir jetzt die Wiederherstellungscodes.');
+      } else toast('Zwei-Faktor-Anmeldung aus.');
+      loadRest();
     } catch (e) {
       toast(`Das hat nicht geklappt: ${failed(e)}`);
     } finally {
@@ -217,168 +259,239 @@ function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
     }
   };
 
-  const send = async () => {
+  const startEnroll = async () => {
     try {
-      await testAuth(deviceName());
-      setCode('');
-      setTest('sent');
-      toast('Anfrage ist unterwegs, schau aufs Handy.');
+      const { data: all } = await supabase.auth.mfa.listFactors();
+      // halb eingerichtete Faktoren wegräumen, sonst lehnt Supabase den neuen ab
+      for (const f of all?.all ?? []) if (f.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: f.id });
+      const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Fude ${new Date().toISOString().slice(0, 10)}` });
+      if (error) throw error;
+      setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+      setAppCode('');
     } catch (e) {
-      toast(`Das hat nicht geklappt: ${failed(e)}`);
+      toast(`Einrichten geht gerade nicht: ${failed(e)}`);
     }
   };
 
-  const check = async (c: string) => {
+  const confirmApp = async (c: string) => {
+    const id = removing ? factor?.id : enroll?.id;
+    if (!id) return;
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: id, code: c });
+    if (error) {
+      setAppCode('');
+      return toast('Der Code stimmt nicht. Nimm den aktuellen aus der App.');
+    }
+    if (removing) {
+      const r = await supabase.auth.mfa.unenroll({ factorId: id });
+      if (r.error) return toast(`Entfernen ging nicht: ${r.error.message}`);
+      setRemoving(false);
+      toast('Authenticator-App entfernt.');
+    } else {
+      setEnroll(null);
+      toast('Authenticator-App eingerichtet. Beim Anmelden kannst du jetzt ihren Code nehmen.');
+    }
+    setAppCode('');
+    loadFactor();
+  };
+
+  const codeInput = (
+    <input
+      className="set-field set-code"
+      autoFocus
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      maxLength={6}
+      value={appCode}
+      onChange={(e) => {
+        const c = e.target.value.replace(/\D/g, '').slice(0, 6);
+        setAppCode(c);
+        if (c.length === 6) confirmApp(c);
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && (setEnroll(null), setRemoving(false))}
+      placeholder="000000"
+      aria-label="Code aus der Authenticator-App"
+    />
+  );
+
+  const sendTest = async () => {
     try {
-      const r = await verifyCode(c);
-      if (r === 'ok') {
-        setTest('ok');
-        toast('Passt. So meldest du dich auf neuen Geräten an.');
-      } else {
-        setCode('');
-        toast(
-          r === 'wrong'
-            ? 'Der Code stimmt nicht. Noch ein Versuch.'
-            : r === 'expired'
-              ? 'Der Code ist abgelaufen. Tipp am Handy noch einmal auf „Code zeigen“.'
-              : r === 'rejected'
-                ? 'Am Handy abgelehnt.'
-                : 'Zu viele Fehlversuche. Schick eine neue Anfrage.'
-        );
-        if (r !== 'wrong' && r !== 'expired') setTest('idle');
-      }
+      await testAuth(deviceName());
+      setTesting(true);
+      toast('Anfrage ist unterwegs. Schau auf dein anderes Gerät.');
     } catch (e) {
       toast(`Das hat nicht geklappt: ${failed(e)}`);
     }
   };
+  const testOpen = testing && test && ['pending', 'shown', 'locked'].includes(test.status);
 
   return (
     <>
-      <Row label="Zwei-Faktor-Anmeldung" hint="Beim Anmelden auf einem neuen Gerät zusätzlich ein Code aus der Fude-App auf deinem Handy">
+      <Row label="Zwei-Faktor-Anmeldung" hint="Auf einem neuen Gerät fragt Fude nach dem Passwort zusätzlich nach einer Bestätigung">
         <button className="k-sw" role="switch" aria-checked={on} aria-busy={busy} aria-label="Zwei-Faktor-Anmeldung" onClick={toggle} />
       </Row>
-      {on && (
-        <Row
-          label="Anmeldung testen"
-          hint={
-            test === 'sent'
-              ? 'Am Handy auf die Glocke tippen, „Code zeigen“ und den Code hier eingeben'
-              : test === 'ok'
-                ? 'Hat geklappt'
-                : 'Schickt eine Anfrage ans Handy, ohne dich abzumelden'
-          }
-        >
-          {test === 'sent' ? (
-            <span className="set-acts">
-              <input
-                className="set-field set-code"
-                autoFocus
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={code}
-                onChange={(e) => {
-                  const c = e.target.value.replace(/\D/g, '').slice(0, 6);
-                  setCode(c);
-                  if (c.length === 6) check(c);
-                }}
-                onKeyDown={(e) => e.key === 'Escape' && setTest('idle')}
-                placeholder="000000"
-                aria-label="Code vom Handy"
-              />
-              <button className="kb st-sbtn" onClick={send}>
-                Neu senden
+
+      <Row label="Bestätigen auf einem anderen Gerät" hint="Das neue Gerät zeigt eine Zahl, du tippst sie im Eingang deines Handys oder Rechners an">
+        <span className="set-live">immer dabei</span>
+      </Row>
+
+      {enroll ? (
+        <div className="set-row2 set-enroll">
+          <img className="set-qr" src={enroll.qr} alt="QR-Code für die Authenticator-App" width={148} height={148} />
+          <span className="set-lbl">
+            <span className="set-l">Authenticator-App einrichten</span>
+            <span className="set-h">
+              1. QR-Code mit der App scannen (Google Authenticator, Microsoft Authenticator, 1Password …). Geht kein Scan, diesen Schlüssel eintippen:
+            </span>
+            <code className="set-secret">{enroll.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+            <span className="set-h">2. Den 6-stelligen Code aus der App hier eingeben:</span>
+            <span className="set-acts" style={{ marginTop: 4 }}>
+              {codeInput}
+              <button className="kb st-sbtn" onClick={() => setEnroll(null)}>
+                Abbrechen
               </button>
             </span>
-          ) : test === 'ok' ? (
-            <span className="set-live">funktioniert</span>
+          </span>
+        </div>
+      ) : (
+        <Row
+          label="Authenticator-App"
+          hint={
+            removing
+              ? 'Zum Entfernen einmal den aktuellen Code aus der App eingeben'
+              : factor
+                ? 'Eingerichtet · beim Anmelden „Code aus der Authenticator-App“ wählen'
+                : 'Codes aus einer App, funktioniert auch ohne Internet am Handy'
+          }
+        >
+          {removing ? (
+            <span className="set-acts">
+              {codeInput}
+              <button className="kb st-sbtn" onClick={() => setRemoving(false)}>
+                Abbrechen
+              </button>
+            </span>
+          ) : factor ? (
+            <button className="kb st-sbtn danger" onClick={() => (setAppCode(''), setRemoving(true))}>
+              Entfernen
+            </button>
           ) : (
-            <button className="kb st-sbtn" onClick={send}>
-              Testen
+            <button className="kb st-sbtn" onClick={startEnroll}>
+              Einrichten
             </button>
           )}
         </Row>
       )}
-      <CodeRequests userId={userId} />
-    </>
-  );
-}
 
-type AuthReq = { id: string; device: string; status: string; created_at: string };
-
-/** Anmelde-Anfragen anderer Geräte: Code hier zeigen (geht auch am Rechner, z. B. fürs Handy). */
-function CodeRequests({ userId }: { userId: string }) {
-  const reqs = useWatch<AuthReq>(
-    "SELECT id, device, status, created_at FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
-    [userId]
-  );
-  const [shown, setShown] = useState<{ id: string; code: string; until: number } | null>(null);
-  const [, tick] = useState(0);
-  const mine = `${deviceName()} · Test`;
-  // Eigene Test-Anfrage und alte Anfragen (älter als 10 Min.) nicht anbieten
-  const open = reqs.filter((r) => r.device !== mine && Date.now() - Date.parse(r.created_at) < 10 * 60000);
-
-  useEffect(() => {
-    if (!shown) return;
-    const t = setInterval(() => {
-      if (Date.now() > shown.until) setShown(null);
-      tick((n) => n + 1);
-    }, 500);
-    return () => clearInterval(t);
-  }, [shown]);
-
-  const show = async (r: AuthReq) => {
-    try {
-      setShown({ id: r.id, code: await issueCode(r.id), until: Date.now() + 30000 });
-    } catch (e) {
-      toast(`Code geht gerade nicht: ${failed(e)}`);
-    }
-  };
-
-  return (
-    <>
-      {open.map((r) => {
-        const s = shown?.id === r.id ? shown : null;
-        return (
-          <Row
-            key={r.id}
-            label={s ? 'Diesen Code dort eingeben' : 'Anmeldung angefragt'}
-            hint={
-              s
-                ? `${r.device || 'Ein Gerät'} · noch ${Math.max(0, Math.ceil((s.until - Date.now()) / 1000))} Sekunden`
-                : `${r.device || 'Ein Gerät'} · ${ago(r.created_at)}`
+      {codes ? (
+        <div className="set-row2 set-enroll">
+          <span className="set-lbl">
+            <span className="set-l">Deine Wiederherstellungscodes</span>
+            <span className="set-h">
+              Jeder Code funktioniert einmal, falls du kein Gerät zur Hand hast. Speicher sie an einem sicheren Ort (Passwort-Manager, ausgedruckt). Du siehst
+              sie nur jetzt.
+            </span>
+            <span className="set-codes">
+              {codes.map((c) => (
+                <code key={c}>{c}</code>
+              ))}
+            </span>
+            <span className="set-acts" style={{ marginTop: 6 }}>
+              <button
+                className="kb st-sbtn"
+                onClick={() =>
+                  navigator.clipboard.writeText(`Fude – Wiederherstellungscodes\n\n${codes.join('\n')}\n`).then(
+                    () => toast('Codes kopiert.'),
+                    () => toast('Kopieren ging nicht, schreib sie bitte ab.')
+                  )
+                }
+              >
+                Kopieren
+              </button>
+              <button className="kb st-sbtn dark" onClick={() => (setCodes(null), loadRest())}>
+                Gesichert
+              </button>
+            </span>
+          </span>
+        </div>
+      ) : (
+        <Row
+          label="Wiederherstellungscodes"
+          hint={
+            left == null
+              ? 'Für den Notfall ohne Gerät'
+              : left
+                ? `${left} von 10 übrig · für den Notfall ohne Gerät`
+                : 'Noch keine erzeugt · für den Notfall ohne Gerät'
+          }
+        >
+          <button
+            className="kb st-sbtn"
+            onClick={() =>
+              newRecoveryCodes().then(
+                (c) => setCodes(c),
+                (e) => toast(failed(e))
+              )
             }
           >
-            {s ? (
-              <span className="set-acts">
-                <span className="set-otp" aria-live="polite">
-                  {s.code.slice(0, 3)} {s.code.slice(3)}
-                </span>
-                <button className="kb st-sbtn" onClick={() => setShown(null)}>
-                  Fertig
-                </button>
-              </span>
-            ) : (
-              <span className="set-acts">
-                <button
-                  className="kb st-sbtn danger"
-                  onClick={() =>
-                    rejectRequest(r.id).then(
-                      () => toast('Abgelehnt. Es wurde kein Code erzeugt.'),
-                      (e) => toast(failed(e))
-                    )
-                  }
-                >
-                  Ablehnen
-                </button>
-                <button className="kb st-sbtn dark" onClick={() => show(r)}>
-                  Code zeigen
-                </button>
-              </span>
-            )}
-          </Row>
-        );
-      })}
+            {left ? 'Neue erzeugen' : 'Erzeugen'}
+          </button>
+        </Row>
+      )}
+
+      <Row
+        label="Vertrauenswürdige Geräte"
+        hint={trusted.length ? 'Fragen 30 Tage lang nicht nach, auch nach Ab- und Anmelden' : 'Beim Anmelden „Diesem Gerät vertrauen“ anhaken'}
+      >
+        {trusted.length > 1 && (
+          <button className="kb st-sbtn danger" onClick={() => untrust(null).then(loadRest, (e) => toast(failed(e)))}>
+            Allen entziehen
+          </button>
+        )}
+      </Row>
+      {trusted.map((t) => (
+        <div key={t.id} className="set-row2 set-sub">
+          <span className="set-lbl">
+            <span className="set-l">{t.device || 'Gerät'}</span>
+            <span className="set-h">
+              zuletzt {ago(t.last_used)} · bis {new Date(t.expires_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}
+            </span>
+          </span>
+          <button className="kb st-sbtn" onClick={() => untrust(t.id).then(loadRest, (e) => toast(failed(e)))}>
+            Entfernen
+          </button>
+        </div>
+      ))}
+
+      {on && (
+        <Row
+          label="Anmeldung testen"
+          hint={
+            testOpen
+              ? test?.num != null
+                ? `Tippe auf deinem anderen Gerät im Eingang auf ${test.num}`
+                : 'Bestätige auf deinem anderen Gerät im Eingang'
+              : testing && test?.status === 'ok'
+                ? 'Hat geklappt'
+                : testing && test?.status === 'rejected'
+                  ? 'Abgelehnt oder falsche Zahl getippt'
+                  : 'Schickt eine Anfrage an dein anderes Gerät, ohne dich abzumelden'
+          }
+        >
+          {testOpen ? (
+            <span className="set-otp">{test?.num ?? '··'}</span>
+          ) : testing && test?.status === 'ok' ? (
+            <span className="set-live">funktioniert</span>
+          ) : (
+            <button className="kb st-sbtn" onClick={sendTest}>
+              {testing ? 'Noch mal' : 'Testen'}
+            </button>
+          )}
+        </Row>
+      )}
+
+      {logins.map((r) => (
+        <RequestRow key={r.key} r={r} reload={() => undefined} />
+      ))}
     </>
   );
 }

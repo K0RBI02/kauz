@@ -1,10 +1,37 @@
 // Eingang: Anfragen, die auf eine Entscheidung warten (Team-Einladungen, Anmelde-Codes für andere Geräte)
 import { useEffect, useState } from 'react';
-import { answerTeamInvite, issueCode, myTeamInvites, rejectRequest, type MyInvite } from '../lib/team';
+import { answerTeamInvite, approveRequest, issueCode, myTeamInvites, rejectRequest, type MyInvite } from '../lib/team';
 import { deviceName } from '../lib/sync';
 import { ago, toast, useWatch } from './hooks';
 
-type AuthReq = { id: string; device: string; created_at: string };
+type AuthReq = { id: string; device: string; created_at: string; num?: number | null };
+
+/** Drei Zahlen zum Antippen: die richtige und zwei andere, fest pro Anfrage gemischt. */
+export function numChoices(id: string, num: number): number[] {
+  let h = 2166136261;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const out = new Set<number>([num]);
+  let k = h;
+  while (out.size < 3) {
+    k = Math.imul(k ^ (k >>> 13), 1274126177) >>> 0;
+    out.add(10 + (k % 90));
+  }
+  const arr = [...out];
+  const shift = h % 3;
+  return [...arr.slice(shift), ...arr.slice(0, shift)];
+}
+
+/** Anmeldung bestätigen: richtige Zahl antippen. Falsch = abgelehnt (Schutz gegen Anfragen-Flut). */
+export async function pickNumber(id: string, n: number) {
+  const r = await approveRequest(id, n);
+  toast(
+    r === 'ok'
+      ? 'Bestätigt. Das andere Gerät ist jetzt angemeldet.'
+      : r === 'wrong'
+        ? 'Falsche Zahl. Die Anmeldung wurde sicherheitshalber abgelehnt.'
+        : 'Die Anfrage gibt es nicht mehr.'
+  );
+}
 
 export type Req = { key: string; type: 'team'; inv: MyInvite } | { key: string; type: 'login'; req: AuthReq };
 
@@ -27,7 +54,7 @@ export function useRequests(userId: string): { items: Req[]; reload: () => void 
   }, [userId]);
 
   const reqs = useWatch<AuthReq>(
-    "SELECT id, device, created_at FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
+    "SELECT id, device, created_at, num FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
     [userId]
   );
   // Eigene Test-Anfrage und Anfragen älter als 10 Minuten nicht anbieten
@@ -91,6 +118,27 @@ export function RequestRow({ r, reload, mobile }: { r: Req; reload: () => void; 
         >
           Beitreten
         </button>
+      </>
+    );
+  } else if (r.req.num != null) {
+    lead = 'Anmeldung';
+    text = `auf ${r.req.device || 'einem neuen Gerät'}`;
+    meta = `Warst du das? Tippe die Zahl, die dort steht · ${ago(r.req.created_at)}`;
+    const num = r.req.num;
+    acts = (
+      <>
+        <button
+          className={mobile ? 'm-tap m-rq-b' : 'kb st-sbtn danger'}
+          disabled={busy}
+          onClick={() => run(() => rejectRequest(r.req.id).then(() => toast('Abgelehnt. Das andere Gerät bleibt abgemeldet.')))}
+        >
+          Nein
+        </button>
+        {numChoices(r.req.id, num).map((n) => (
+          <button key={n} className={mobile ? 'm-tap m-rq-b rq-num' : 'kb st-sbtn rq-num'} disabled={busy} onClick={() => run(() => pickNumber(r.req.id, n))}>
+            {n}
+          </button>
+        ))}
       </>
     );
   } else if (code) {

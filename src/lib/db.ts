@@ -128,6 +128,7 @@ const auth_reqs = new Table({
   status: column.text, // 'pending' | 'shown' | 'rejected' | 'ok' | 'locked'
   code_exp: column.text,
   tries: column.integer,
+  num: column.integer, // Zahl für den Abgleich (010_two_factor.sql)
   created_at: column.text
 });
 

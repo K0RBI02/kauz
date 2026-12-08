@@ -45,4 +45,4 @@ streams:
     auto_subscribe: true
     queries:
       - SELECT id, name, email, mfa FROM profiles WHERE id = auth.user_id()
-      - SELECT id, user_id, device, status, code_exp, tries, created_at FROM auth_reqs WHERE user_id = auth.user_id()
+      - SELECT id, user_id, device, status, code_exp, tries, num, created_at FROM auth_reqs WHERE user_id = auth.user_id()

@@ -9,7 +9,7 @@ import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, useRoute, useWatch } from '../ui/hooks';
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
-import { RequestRow, useRequests } from '../ui/requests';
+import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
 import { protoDateLine } from '../ui/ProtoChrome';
 import type { Ctx } from '../ui/platform';
@@ -478,11 +478,11 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
 
 // ── Glocke: Anmelde-Anfragen und Abmelden ─────────────────────────────────
 
-type Req = { id: string; device: string; status: string; created_at: string };
+type Req = { id: string; device: string; status: string; created_at: string; num?: number | null };
 
 function Bell({ ctx }: { ctx: Ctx }) {
   const reqs = useWatch<Req>(
-    "SELECT id, device, status, created_at FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
+    "SELECT id, device, status, created_at, num FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
     [ctx.userId]
   );
   // Alte Anfragen (älter als 10 Min.) nicht mehr anbieten
@@ -550,20 +550,50 @@ function Bell({ ctx }: { ctx: Ctx }) {
                 >
                   {r.device || 'Ein Rechner'} · {ago(r.created_at)}
                 </p>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    className="m-tap m-deny"
-                    onClick={() => {
-                      close();
-                      rejectRequest(r.id).then(() => toast('Anmeldung abgelehnt.'));
-                    }}
-                  >
-                    Ablehnen
-                  </button>
-                  <button className="m-tap m-show" onClick={() => show(r)}>
-                    Code zeigen
-                  </button>
-                </div>
+                {r.num != null ? (
+                  <>
+                    <p style={{ margin: '-4px 0 10px', fontSize: 13, color: '#6B6863' }}>Warst du das? Tippe die Zahl, die dort angezeigt wird.</p>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {numChoices(r.id, r.num).map((n) => (
+                        <button
+                          key={n}
+                          className="m-tap m-show m-num"
+                          onClick={() => {
+                            close();
+                            pickNumber(r.id, n).catch((e) => toast(`Das hat nicht geklappt: ${(e as Error).message}`));
+                          }}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      className="m-tap m-deny"
+                      style={{ width: '100%', marginTop: 8 }}
+                      onClick={() => {
+                        close();
+                        rejectRequest(r.id).then(() => toast('Anmeldung abgelehnt.'));
+                      }}
+                    >
+                      Nein, das war ich nicht
+                    </button>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      className="m-tap m-deny"
+                      onClick={() => {
+                        close();
+                        rejectRequest(r.id).then(() => toast('Anmeldung abgelehnt.'));
+                      }}
+                    >
+                      Ablehnen
+                    </button>
+                    <button className="m-tap m-show" onClick={() => show(r)}>
+                      Code zeigen
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
             {!open.length && (

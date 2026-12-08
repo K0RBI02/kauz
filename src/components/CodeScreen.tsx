@@ -1,135 +1,252 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { authStatus, openSession, signOut, unlock, verifyCode } from '../lib/sync';
+import { myRequest, openSession, redeemRecoveryCode, renewRequest, signOut, supabase, trustThisDevice, unlock, verifyCode } from '../lib/sync';
 
-const MSG: Record<string, string> = {
-  wrong: 'Der Code stimmt nicht. Noch ein Versuch.',
-  locked: 'Zweimal falsch. Lass dir einen neuen Code anzeigen.',
-  expired: 'Der Code ist abgelaufen. Lass dir einen neuen anzeigen.',
-  rejected: 'Diese Anmeldung wurde auf einem anderen Gerät abgelehnt. Schick eine neue Anfrage, wenn du das warst.',
-  missing: 'Keine Anfrage gefunden. Melde dich bitte neu an.'
-};
+type Method = 'device' | 'app' | 'recovery';
 
-/** Zweiter Faktor: Code aus der Fude-App am Handy eingeben. */
+/**
+ * Zweiter Faktor beim Anmelden, wie man es von großen Anbietern kennt:
+ * auf einem angemeldeten Gerät die angezeigte Zahl antippen, Code aus der Authenticator-App
+ * oder Wiederherstellungscode. Optional: diesem Gerät 30 Tage vertrauen.
+ */
 export function CodeScreen({ session, onOk }: { session: Session; onOk: () => void }) {
-  const [code, setCode] = useState('');
+  const [method, setMethod] = useState<Method>('device');
+  const [factor, setFactor] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [trust, setTrust] = useState(true);
+  const [req, setReq] = useState<{ status: string; num?: number | null } | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [val, setVal] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
 
-  const [rejected, setRejected] = useState(false);
-
-  useEffect(() => input.current?.focus(), []);
-
-  // Alle 3 Sekunden nachsehen, ob die Anfrage woanders abgelehnt (oder freigegeben) wurde
+  // Authenticator-App eingerichtet? Dann als erste Wahl anbieten
   useEffect(() => {
-    if (rejected) return;
-    let alive = true;
-    const t = setInterval(async () => {
-      const st = await authStatus().catch(() => null);
-      if (!alive || !st) return;
-      if (st === 'rejected') {
-        setRejected(true);
-        setMsg(MSG.rejected);
-        setCode('');
-      } else if (st === 'ok') {
-        await unlock(session);
-        onOk();
-      }
-    }, 3000);
-    return () => ((alive = false), clearInterval(t));
-  }, [rejected]);
+    supabase.auth.mfa
+      .listFactors()
+      .then(({ data }) => {
+        const f = data?.totp?.find((x) => x.status === 'verified');
+        if (f) setFactor(f.id);
+      })
+      .catch(() => undefined);
+  }, []);
 
-  const resend = async () => {
-    setMsg('');
+  const finish = async () => {
+    if (done.current) return;
+    done.current = true;
+    if (trust) await trustThisDevice(session.user.id).catch(() => undefined);
     const g = await openSession(session);
-    if (g === 'ok') {
-      await unlock(session);
-      onOk();
-    } else {
-      setRejected(false);
-      setMsg('Neue Anfrage ist unterwegs. Lass dir auf einem angemeldeten Gerät den Code zeigen.');
-      input.current?.focus();
+    if (g !== 'ok') {
+      done.current = false;
+      setMsg('Freigegeben, aber der Server antwortet nicht. Versuch es gleich noch einmal.');
+      return;
     }
+    await unlock(session);
+    onOk();
   };
 
-  const submit = async (c: string) => {
-    if (c.length !== 6 || busy) return;
+  // Stand der Anfrage alle 2,5 Sekunden (bestätigt oder abgelehnt auf einem anderen Gerät)
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      const r = await myRequest().catch(() => null);
+      if (!alive || !r) return;
+      setReq(r);
+      if (r.status === 'ok') finish();
+    };
+    poll();
+    const t = setInterval(poll, 2500);
+    return () => ((alive = false), clearInterval(t));
+  }, []);
+
+  useEffect(() => {
+    setVal('');
+    setMsg('');
+    if (method !== 'device') setTimeout(() => input.current?.focus(), 30);
+  }, [method]);
+
+  const submit = async () => {
+    const c = val.trim();
+    if (busy || !c) return;
     setBusy(true);
     setMsg('');
     try {
-      const r = await verifyCode(c);
-      if (r === 'ok') {
-        await unlock(session);
-        onOk();
-        return;
+      if (method === 'app' && factor) {
+        const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor, code: c });
+        if (error) {
+          setMsg(/invalid|expired/i.test(error.message) ? 'Der Code stimmt nicht. Nimm den aktuellen aus der App.' : error.message);
+          setVal('');
+          return;
+        }
+        await finish();
+      } else if (method === 'recovery') {
+        const r = await redeemRecoveryCode(c);
+        if (r === 'ok') return void (await finish());
+        setMsg(
+          r === 'wrong'
+            ? 'Diesen Wiederherstellungscode gibt es nicht oder er wurde schon benutzt.'
+            : r === 'locked'
+              ? 'Zu viele Fehlversuche. Melde dich ab und neu an.'
+              : 'Keine Anfrage gefunden. Melde dich bitte neu an.'
+        );
+      } else if (method === 'device') {
+        // Alte Anfrage ohne Zahl: 6-stelliger Code vom anderen Gerät
+        const r = await verifyCode(c);
+        if (r === 'ok') return void (await finish());
+        setMsg(r === 'wrong' ? 'Der Code stimmt nicht.' : 'Lass dir einen neuen Code anzeigen.');
+        setVal('');
       }
-      setMsg(MSG[r] ?? 'Das hat nicht geklappt.');
-      setCode('');
-    } catch {
-      setMsg('Keine Verbindung. Für die Anmeldung braucht es Internet.');
+    } catch (e) {
+      setMsg(
+        /could not find the function/i.test(String((e as Error).message))
+          ? 'Das kann der Server noch nicht (010_two_factor.sql fehlt).'
+          : 'Keine Verbindung. Für die Anmeldung braucht es Internet.'
+      );
     } finally {
       setBusy(false);
-      input.current?.focus();
     }
   };
+
+  const renew = async () => {
+    setMsg('');
+    try {
+      await renewRequest();
+      setReq(await myRequest());
+    } catch {
+      // Server ohne 010: alte Variante
+      const g = await openSession(session);
+      if (g === 'ok') return void (await unlock(session), onOk());
+      setReq(await myRequest());
+    }
+  };
+
+  const rejected = req?.status === 'rejected';
+  const legacy = req && req.num == null && !rejected && req.status !== 'missing';
+
+  const options: [Method, string, string][] = [
+    ['device', 'Auf einem anderen Gerät bestätigen', 'Handy oder Rechner, auf dem du angemeldet bist'],
+    ...(factor ? ([['app', 'Code aus der Authenticator-App', '6 Ziffern, ändern sich alle 30 Sekunden']] as [Method, string, string][]) : []),
+    ['recovery', 'Wiederherstellungscode', 'Einer der 10 Codes, die du dir gesichert hast']
+  ];
 
   return (
     <div className="login">
       <form
+        className="tfa"
         onSubmit={(e) => {
           e.preventDefault();
-          submit(code);
+          submit();
         }}
       >
         <span className="wordmark" style={{ fontSize: 40, marginBottom: 4 }}>
           Fude
         </span>
         <h1 className="serif" style={{ fontSize: 28 }}>
-          {rejected ? 'Anmeldung abgelehnt' : 'Code bestätigen'}
+          {picking ? 'Wie möchtest du bestätigen?' : 'Bestätige, dass du es bist'}
         </h1>
-        <p style={{ margin: '0 0 8px', color: 'var(--mute)', fontSize: 14 }}>
-          {rejected
-            ? 'Auf einem deiner Geräte wurde diese Anmeldung abgelehnt. Warst du das selbst, schick einfach eine neue Anfrage.'
-            : 'Öffne Fude auf einem Gerät, auf dem du schon angemeldet bist (Handy oder Rechner). Im Eingang steht diese Anmeldung; tippe auf „Code zeigen“ und gib die 6 Ziffern hier ein.'}
-        </p>
-        <input
-          ref={input}
-          className="field code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={6}
-          value={code}
-          aria-label="6-stelliger Code"
-          onChange={(e) => {
-            const v = e.target.value.replace(/\D/g, '').slice(0, 6);
-            setCode(v);
-            if (v.length === 6) submit(v);
-          }}
-          disabled={busy || rejected}
-        />
+        <p className="tfa-who">{session.user.email}</p>
+
+        {picking ? (
+          <div className="tfa-opts" role="list">
+            {options.map(([k, l, h]) => (
+              <button key={k} type="button" role="listitem" className="tfa-opt" aria-current={k === method} onClick={() => (setMethod(k), setPicking(false))}>
+                <span className="tfa-ol">{l}</span>
+                <span className="tfa-oh">{h}</span>
+              </button>
+            ))}
+          </div>
+        ) : method === 'device' ? (
+          rejected ? (
+            <>
+              <p className="tfa-txt">Diese Anmeldung wurde auf einem deiner Geräte abgelehnt. Warst du das selbst, schick einfach eine neue Anfrage.</p>
+              <button className="btn dark tfa-main" type="button" onClick={renew}>
+                Neue Anfrage senden
+              </button>
+            </>
+          ) : legacy ? (
+            <>
+              <p className="tfa-txt">Öffne Fude auf einem angemeldeten Gerät, tippe dort im Eingang auf „Code zeigen“ und gib die 6 Ziffern hier ein.</p>
+              <input
+                ref={input}
+                className="field code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={val}
+                aria-label="6-stelliger Code"
+                onChange={(e) => setVal(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                disabled={busy}
+              />
+              <button className="btn dark tfa-main" type="submit" disabled={busy || val.length !== 6}>
+                Weiter
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="tfa-txt">
+                Öffne Fude auf deinem Handy oder einem anderen angemeldeten Gerät. Im Eingang steht diese Anmeldung, tippe dort diese Zahl an:
+              </p>
+              <p className="tfa-num" aria-live="polite">
+                {req?.num ?? '··'}
+              </p>
+              <p className="tfa-wait">
+                <span className="tfa-dot" aria-hidden="true" /> Warte auf Bestätigung …
+              </p>
+            </>
+          )
+        ) : (
+          <>
+            <p className="tfa-txt">
+              {method === 'app'
+                ? 'Öffne deine Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator, 1Password) und gib den Code für Fude ein.'
+                : 'Gib einen deiner Wiederherstellungscodes ein. Jeder Code funktioniert nur einmal.'}
+            </p>
+            <input
+              ref={input}
+              className={method === 'app' ? 'field code' : 'field'}
+              inputMode={method === 'app' ? 'numeric' : 'text'}
+              autoComplete="one-time-code"
+              maxLength={method === 'app' ? 6 : 14}
+              value={val}
+              placeholder={method === 'app' ? '' : 'xxxxx-xxxxx'}
+              aria-label={method === 'app' ? '6-stelliger Code' : 'Wiederherstellungscode'}
+              onChange={(e) => {
+                const v = method === 'app' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value;
+                setVal(v);
+              }}
+              disabled={busy}
+            />
+            <button className="btn dark tfa-main" type="submit" disabled={busy || (method === 'app' ? val.length !== 6 : val.trim().length < 10)}>
+              Weiter
+            </button>
+          </>
+        )}
+
         {msg && (
           <p className="err" role="alert" style={{ margin: 0 }}>
             {msg}
           </p>
         )}
-        {rejected ? (
-          <button className="btn dark" type="button" onClick={resend} style={{ height: 44, justifyContent: 'center' }}>
-            Neue Anfrage senden
-          </button>
-        ) : (
-          <button className="btn dark" type="submit" disabled={busy || code.length !== 6} style={{ height: 44, justifyContent: 'center' }}>
-            Anmelden
-          </button>
+
+        {!picking && (
+          <label className="tfa-trust">
+            <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
+            <span>
+              Diesem Gerät vertrauen
+              <small>30 Tage lang hier nicht mehr fragen</small>
+            </span>
+          </label>
         )}
-        {!rejected && (
-          <button className="btn" type="button" style={{ justifyContent: 'center' }} onClick={resend}>
-            Anfrage erneut senden
+
+        <div className="tfa-links">
+          <button type="button" className="tfa-link" onClick={() => setPicking(!picking)}>
+            {picking ? 'Zurück' : 'Andere Möglichkeit wählen'}
           </button>
-        )}
-        <button className="btn" type="button" style={{ justifyContent: 'center' }} onClick={() => signOut()}>
-          Abbrechen und abmelden
-        </button>
+          <button type="button" className="tfa-link" onClick={() => signOut()}>
+            Abbrechen und abmelden
+          </button>
+        </div>
       </form>
     </div>
   );

@@ -109,14 +109,48 @@ const gateKey = (sid: string) => `fude.gate.${sid}`;
 export async function openSession(session: Session): Promise<Gate> {
   const sid = sessionIdOf(session);
   try {
-    const { data, error } = await supabase.rpc('session_open', { device: deviceName() });
-    if (error) throw error;
-    if (data === 'ok' && sid) localStorage.setItem(gateKey(sid), 'ok');
-    return data === 'ok' ? 'ok' : 'code';
+    const trust = localStorage.getItem(trustKey(session.user.id));
+    let r = await supabase.rpc('session_open', { device: deviceName(), trust });
+    // Server noch ohne 010_two_factor.sql
+    if (r.error && /could not find the function/i.test(r.error.message)) r = await supabase.rpc('session_open', { device: deviceName() });
+    if (r.error) throw r.error;
+    if (r.data === 'ok' && sid) localStorage.setItem(gateKey(sid), 'ok');
+    return r.data === 'ok' ? 'ok' : 'code';
   } catch (e) {
     console.warn('session_open fehlgeschlagen (offline?)', e);
     return sid && localStorage.getItem(gateKey(sid)) === 'ok' ? 'ok' : 'code';
   }
+}
+
+const trustKey = (uid: string) => `fude.trust.${uid}`;
+
+/** „Diesem Gerät vertrauen“: Token für 30 Tage holen und merken. */
+export async function trustThisDevice(userId: string) {
+  const { data, error } = await supabase.rpc('trust_device', { device: deviceName() });
+  if (!error && data) localStorage.setItem(trustKey(userId), data as string);
+}
+
+export type MyRequest = { status: string; num?: number | null; created_at?: string };
+
+/** Stand und Zahl der eigenen Anmelde-Anfrage (010). null = nicht abfragbar. */
+export async function myRequest(): Promise<MyRequest | null> {
+  const { data, error } = await supabase.rpc('my_request');
+  if (!error) return data as MyRequest;
+  const st = await authStatus();
+  return st ? { status: st } : null;
+}
+
+/** Nach Ablehnung: neue Anfrage mit neuer Zahl. */
+export async function renewRequest() {
+  const { error } = await supabase.rpc('renew_request', { device: deviceName() });
+  if (error) throw error;
+}
+
+/** Mit Wiederherstellungscode anmelden. */
+export async function redeemRecoveryCode(code: string): Promise<'ok' | 'wrong' | 'locked' | 'missing'> {
+  const { data, error } = await supabase.rpc('use_recovery_code', { code });
+  if (error) throw error;
+  return data;
 }
 
 /** Stand der eigenen Anmelde-Anfrage (009_auth_status.sql). null = nicht abfragbar. */

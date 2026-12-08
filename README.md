@@ -182,6 +182,17 @@ Wer ins Team eingeladen wird, ist nicht mehr automatisch Mitglied. Die Einladung
 1. `backend/migrations/008_team_accept.sql` im SQL-Editor ausführen.
 2. `backend/migrations/009_auth_status.sql` ausführen: Der Code-Bildschirm merkt dann innerhalb weniger Sekunden, wenn die Anmeldung auf einem anderen Gerät abgelehnt wurde.
 
+## Zwei-Faktor-Anmeldung wie bei großen Anbietern (Migration 010)
+
+- **Auf einem anderen Gerät bestätigen:** Das neue Gerät zeigt eine Zahl, im Eingang des Handys oder Rechners tippt man dieselbe an. Eine falsche Zahl lehnt die Anmeldung ab.
+- **Authenticator-App** (Google Authenticator, Microsoft Authenticator, 1Password …) über Supabase Auth (TOTP). Einrichten unter Einstellungen → Konto.
+- **Wiederherstellungscodes:** 10 Einmal-Codes, werden beim Einschalten erzeugt.
+- **Diesem Gerät vertrauen:** 30 Tage keine Abfrage auf diesem Gerät, auch nach Ab- und Anmelden. Liste und Entziehen unter Einstellungen → Konto.
+
+1. `backend/migrations/010_two_factor.sql` im SQL-Editor ausführen.
+2. `backend/sync-config.yaml` in PowerSync neu deployen (auth_reqs bekommt die Spalte `num`).
+3. TOTP muss in Supabase unter Authentication → Multi-Factor aktiviert sein (bei neuen Projekten Standard).
+
 **Ausgesperrt?** Im SQL-Editor die Zwei-Faktor-Anmeldung für das Konto ausschalten: `update public.profiles set mfa = 0 where email = '…';`
 
 ## Status-Adresse (für WUNK oder anderes Monitoring)
