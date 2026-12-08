@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { answerTeamInvite, approveRequest, issueCode, myTeamInvites, rejectRequest, type MyInvite } from '../lib/team';
 import { deviceName } from '../lib/sync';
-import { ago, toast, useWatch } from './hooks';
+import { ago, toast, ts, useWatch } from './hooks';
 
 type AuthReq = { id: string; device: string; created_at: string; num?: number | null };
 
@@ -59,7 +59,7 @@ export function useRequests(userId: string): { items: Req[]; reload: () => void 
   );
   // Eigene Test-Anfrage und Anfragen älter als 10 Minuten nicht anbieten
   const mine = `${deviceName()} · Test`;
-  const logins = reqs.filter((r) => r.device !== mine && Date.now() - Date.parse(r.created_at) < 10 * 60000);
+  const logins = reqs.filter((r) => r.device !== mine && Date.now() - ts(r.created_at) < 10 * 60000);
 
   return {
     items: [

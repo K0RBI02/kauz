@@ -19,6 +19,8 @@ import {
   setRole,
   testAuth,
   listTrusted,
+  setTrust,
+  trustedSessions,
   newRecoveryCodes,
   recoveryLeft,
   untrust,
@@ -27,7 +29,7 @@ import {
   type Invite,
   type Role
 } from '../lib/team';
-import { deviceName, supabase } from '../lib/sync';
+import { deviceName, forgetTrustHere, supabase, trustThisDevice } from '../lib/sync';
 import { RequestRow, useRequests } from './requests';
 import { getCfg, setCfg } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
@@ -67,7 +69,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
         <section aria-live="polite" style={{ minWidth: 0 }}>
           {cur === 'account' && <Account ctx={ctx} />}
           {cur === 'team' && <Team ctx={ctx} />}
-          {cur === 'devices' && <Devices />}
+          {cur === 'devices' && <Devices ctx={ctx} />}
           {cur === 'links' && <Links />}
           {cur === 'data' && <Data />}
         </section>
@@ -443,7 +445,15 @@ function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
         hint={trusted.length ? 'Fragen 30 Tage lang nicht nach, auch nach Ab- und Anmelden' : 'Beim Anmelden „Diesem Gerät vertrauen“ anhaken'}
       >
         {trusted.length > 1 && (
-          <button className="kb st-sbtn danger" onClick={() => untrust(null).then(loadRest, (e) => toast(failed(e)))}>
+          <button
+            className="kb st-sbtn danger"
+            onClick={() =>
+              untrust(null).then(
+                () => (forgetTrustHere(userId), loadRest()),
+                (e) => toast(failed(e))
+              )
+            }
+          >
             Allen entziehen
           </button>
         )}
@@ -809,42 +819,86 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
 
 // ── Geräte ────────────────────────────────────────────────────────────────
 
-function Devices() {
+function Devices({ ctx }: { ctx: Ctx }) {
   const [rows, setRows] = useState<Device[] | null>(null);
+  const [trusted, setTrustedIds] = useState<Set<string>>(new Set());
   const [err, setErr] = useState('');
   const [armed, setArmed] = useState(false);
-  const load = () =>
+  const load = () => {
     listDevices()
       .then((r) => {
         setRows(r);
         setErr('');
       })
       .catch(() => setErr('Die Geräteliste braucht eine Verbindung.'));
+    trustedSessions()
+      .then((ids) => setTrustedIds(new Set(ids)))
+      .catch(() => undefined);
+  };
   useEffect(() => {
     load();
   }, []);
   const others = rows?.filter((d) => !d.current) ?? [];
+
+  const flip = async (d: Device) => {
+    const on = !trusted.has(d.session_id);
+    try {
+      await setTrust(d.session_id, on);
+      if (d.current) {
+        if (on) await trustThisDevice(ctx.userId);
+        else forgetTrustHere(ctx.userId);
+      }
+      toast(
+        on
+          ? d.current
+            ? 'Dieses Gerät ist vertrauenswürdig. 30 Tage keine Bestätigung mehr.'
+            : `${d.device || 'Das Gerät'} ist vertrauenswürdig, sobald es das nächste Mal startet.`
+          : `${d.device || 'Das Gerät'} fragt wieder nach der Bestätigung.`
+      );
+      load();
+    } catch (e) {
+      toast(`Das hat nicht geklappt: ${failed(e)}`);
+    }
+  };
+
   return (
     <>
       <Head>Geräte</Head>
+      <p className="set-note" style={{ margin: '6px 12px 8px' }}>
+        Vertrauenswürdige Geräte fragen bei eingeschalteter Zwei-Faktor-Anmeldung 30 Tage lang nicht nach einer Bestätigung, auch nach Ab- und Anmelden. Wer ein
+        Gerät abmeldet, nimmt ihm auch das Vertrauen.
+      </p>
       <div className="set-list">
         {err && <Row label="Keine Verbindung" hint={err} />}
-        {rows?.map((d) => (
-          <Row key={d.session_id} label={d.device || 'Gerät'} hint={d.current ? 'Dieses Gerät' : `angemeldet ${ago(d.created_at)} · zuletzt ${ago(d.seen_at)}`}>
-            {d.current ? (
-              <span className="set-live">gerade aktiv</span>
-            ) : (
-              <button className="kb st-sbtn" style={{ color: '#B3261E' }} onClick={() => revokeDevice(d.session_id).then(load)}>
-                Abmelden
-              </button>
-            )}
-          </Row>
-        ))}
+        {rows?.map((d) => {
+          const tr = trusted.has(d.session_id);
+          return (
+            <Row
+              key={d.session_id}
+              label={d.device || 'Gerät'}
+              hint={`${d.current ? 'Dieses Gerät' : `angemeldet ${ago(d.created_at)} · zuletzt ${ago(d.seen_at)}`}${tr ? ' · vertrauenswürdig' : ''}`}
+            >
+              <span className="set-acts">
+                <label className="set-trust" title="30 Tage keine Bestätigung beim Anmelden">
+                  <span>Vertrauen</span>
+                  <button className="k-sw" role="switch" aria-checked={tr} aria-label={`${d.device || 'Gerät'} vertrauen`} onClick={() => flip(d)} />
+                </label>
+                {d.current ? (
+                  <span className="set-live">gerade aktiv</span>
+                ) : (
+                  <button className="kb st-sbtn danger" onClick={() => revokeDevice(d.session_id).then(load)}>
+                    Abmelden
+                  </button>
+                )}
+              </span>
+            </Row>
+          );
+        })}
         {others.length > 0 && (
-          <Row label="Überall sonst abmelden" hint="Zum Beispiel, wenn ein Handy verloren gegangen ist">
+          <Row label="Überall sonst abmelden" hint="Zum Beispiel, wenn ein Handy verloren gegangen ist. Nimmt den Geräten auch das Vertrauen.">
             <button
-              className="kb st-sbtn"
-              style={{ color: '#B3261E', fontWeight: armed ? 600 : 400 }}
+              className="kb st-sbtn danger"
+              style={{ fontWeight: armed ? 600 : 400 }}
               onClick={async () => {
                 if (!armed) {
                   setArmed(true);

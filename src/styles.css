@@ -5485,3 +5485,12 @@ input.set-team-name {
 .set-sub {
   padding-left: 28px;
 }
+.set-trust {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mute);
+  margin-right: 8px;
+  cursor: pointer;
+}

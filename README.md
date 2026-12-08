@@ -193,6 +193,8 @@ Wer ins Team eingeladen wird, ist nicht mehr automatisch Mitglied. Die Einladung
 2. `backend/sync-config.yaml` in PowerSync neu deployen (auth_reqs bekommt die Spalte `num`).
 3. TOTP muss in Supabase unter Authentication → Multi-Factor aktiviert sein (bei neuen Projekten Standard).
 
+Geräte lassen sich unter Einstellungen → Geräte mit dem Schalter „Vertrauen“ als vertrauenswürdig markieren, auch andere angemeldete Geräte (sie holen sich das Vertrauen beim nächsten Start). Dafür `backend/migrations/011_trust_devices.sql` ausführen.
+
 **Ausgesperrt?** Im SQL-Editor die Zwei-Faktor-Anmeldung für das Konto ausschalten: `update public.profiles set mfa = 0 where email = '…';`
 
 ## Status-Adresse (für WUNK oder anderes Monitoring)

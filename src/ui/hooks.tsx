@@ -97,17 +97,7 @@ export function usePop(ms = 120) {
   return { open, closing, show, close, toggle };
 }
 
-export function Pop({
-  state,
-  children,
-  style,
-  label
-}: {
-  state: ReturnType<typeof usePop>;
-  children: ReactNode;
-  style?: React.CSSProperties;
-  label?: string;
-}) {
+export function Pop({ state, children, style, label }: { state: ReturnType<typeof usePop>; children: ReactNode; style?: React.CSSProperties; label?: string }) {
   useEffect(() => {
     if (!state.open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && state.close();
@@ -192,13 +182,24 @@ export function useSyncStatus() {
 
 const MONTHS = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
 const hm = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
-const sameDay = (a: Date, b: Date) =>
-  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /** „gerade eben“, „vor 12 Min.“, „heute 14:20“, „gestern 9:05“, „3. Dez.“ */
+/** Zeitstempel aus Postgres/PowerSync robust lesen ("2026-12-08 16:00:00.123456+00" mag nicht jede WebView). */
+export function ts(iso: string | null | undefined): number {
+  if (!iso) return NaN;
+  let s = iso.trim().replace(' ', 'T');
+  if (!s.includes('T')) return Date.parse(iso);
+  s = s.replace(/(\.\d{3})\d+/, '$1');
+  s = s.replace(/([+-]\d{2})$/, '$1:00').replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  if (!/[zZ]|[+-]\d{2}:\d{2}$/.test(s)) s += 'Z';
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? Date.parse(iso) : t;
+}
+
 export function ago(iso: string | null | undefined): string {
   if (!iso) return '';
-  const d = new Date(iso);
+  const d = new Date(ts(iso));
   const now = new Date();
   const s = (now.getTime() - d.getTime()) / 1000;
   if (s < 60) return 'gerade eben';

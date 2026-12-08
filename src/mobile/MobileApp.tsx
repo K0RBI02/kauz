@@ -7,7 +7,7 @@ import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, ty
 import { signOut } from '../lib/sync';
 import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
-import { ago, dateLine, go, greeting, href, toast, Toaster, useRoute, useWatch } from '../ui/hooks';
+import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
@@ -486,7 +486,7 @@ function Bell({ ctx }: { ctx: Ctx }) {
     [ctx.userId]
   );
   // Alte Anfragen (älter als 10 Min.) nicht mehr anbieten
-  const open = reqs.filter((r) => Date.now() - Date.parse(r.created_at) < 10 * 60000);
+  const open = reqs.filter((r) => Date.now() - ts(r.created_at) < 10 * 60000);
   const [on, setOn] = useState(false);
   const [closing, setClosing] = useState(false);
   const [code, setCode] = useState<{

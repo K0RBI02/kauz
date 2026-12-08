@@ -115,6 +115,8 @@ export async function openSession(session: Session): Promise<Gate> {
     if (r.error && /could not find the function/i.test(r.error.message)) r = await supabase.rpc('session_open', { device: deviceName() });
     if (r.error) throw r.error;
     if (r.data === 'ok' && sid) localStorage.setItem(gateKey(sid), 'ok');
+    // Unter Einstellungen → Geräte als vertrauenswürdig markiert? Dann Token abholen
+    if (r.data === 'ok' && !trust) claimTrust(session.user.id);
     return r.data === 'ok' ? 'ok' : 'code';
   } catch (e) {
     console.warn('session_open fehlgeschlagen (offline?)', e);
@@ -123,6 +125,17 @@ export async function openSession(session: Session): Promise<Gate> {
 }
 
 const trustKey = (uid: string) => `fude.trust.${uid}`;
+
+async function claimTrust(userId: string) {
+  const { data, error } = await supabase.rpc('claim_trust', { device: deviceName() });
+  if (!error && data) localStorage.setItem(trustKey(userId), data as string);
+}
+
+/** Dieses Gerät hat ein Vertrauens-Token. */
+export const isTrustedHere = (userId: string) => !!localStorage.getItem(trustKey(userId));
+
+/** Token auf diesem Gerät vergessen (wenn das Vertrauen entzogen wurde). */
+export const forgetTrustHere = (userId: string) => localStorage.removeItem(trustKey(userId));
 
 /** „Diesem Gerät vertrauen“: Token für 30 Tage holen und merken. */
 export async function trustThisDevice(userId: string) {

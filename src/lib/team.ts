@@ -94,6 +94,16 @@ export async function recoveryLeft(): Promise<number> {
   return ok(await supabase.rpc('recovery_left')) as number;
 }
 
+/** Session-IDs der vertrauenswürdigen Geräte (011). */
+export async function trustedSessions(): Promise<string[]> {
+  return (ok(await supabase.rpc('trusted_sessions')) as string[]) ?? [];
+}
+
+/** Ein angemeldetes Gerät als vertrauenswürdig markieren oder das Vertrauen entziehen. */
+export async function setTrust(sid: string, on: boolean) {
+  ok(await supabase.rpc('set_trust', { sid, on_: on }));
+}
+
 export type Trusted = { id: string; device: string; created_at: string; last_used: string; expires_at: string };
 export async function listTrusted(): Promise<Trusted[]> {
   return ok(await supabase.rpc('list_trusted')) as Trusted[];

@@ -18,6 +18,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [val, setVal] = useState('');
+  const [typeCode, setTypeCode] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
 
@@ -122,7 +123,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
   };
 
   const rejected = req?.status === 'rejected';
-  const legacy = req && req.num == null && !rejected && req.status !== 'missing';
+  const legacy = (typeCode || (req && req.num == null && req.status !== 'missing')) && !rejected;
 
   const options: [Method, string, string][] = [
     ['device', 'Auf einem anderen Gerät bestätigen', 'Handy oder Rechner, auf dem du angemeldet bist'],
@@ -150,7 +151,14 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
         {picking ? (
           <div className="tfa-opts" role="list">
             {options.map(([k, l, h]) => (
-              <button key={k} type="button" role="listitem" className="tfa-opt" aria-current={k === method} onClick={() => (setMethod(k), setPicking(false))}>
+              <button
+                key={k}
+                type="button"
+                role="listitem"
+                className="tfa-opt"
+                aria-current={k === method}
+                onClick={() => (setMethod(k), setPicking(false), setTypeCode(false))}
+              >
                 <span className="tfa-ol">{l}</span>
                 <span className="tfa-oh">{h}</span>
               </button>
@@ -181,6 +189,11 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
               <button className="btn dark tfa-main" type="submit" disabled={busy || val.length !== 6}>
                 Weiter
               </button>
+              {typeCode && req?.num != null && (
+                <button type="button" className="tfa-link" style={{ alignSelf: 'center' }} onClick={() => setTypeCode(false)}>
+                  Zurück zur Zahl
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -193,6 +206,14 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
               <p className="tfa-wait">
                 <span className="tfa-dot" aria-hidden="true" /> Warte auf Bestätigung …
               </p>
+              <button
+                type="button"
+                className="tfa-link"
+                style={{ alignSelf: 'center' }}
+                onClick={() => (setTypeCode(true), setTimeout(() => input.current?.focus(), 30))}
+              >
+                Dort steht „Code zeigen“? Code hier eingeben
+              </button>
             </>
           )
         ) : (
