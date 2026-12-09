@@ -1,7 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte für das Hauptfenster",
-  "windows": ["main"],
-  "permissions": ["core:default", "powersync:default", "log:default", "stt:default", "deep-link:default"]
+  "description": "Rechte f\u00fcr das Hauptfenster",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "powersync:default",
+    "log:default",
+    "stt:default",
+    "deep-link:default",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen"
+  ]
 }

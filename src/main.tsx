@@ -6,6 +6,9 @@ import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Crash } from './components/Crash';
+import { listenFullscreen } from './lib/fullscreen';
+
+listenFullscreen();
 
 // Bewusst ohne <StrictMode>: das doppelte Mounten würde Y.Doc-Instanzen zerstören.
 createRoot(document.getElementById('root')!).render(

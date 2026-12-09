@@ -2014,6 +2014,7 @@ nav.areas {
   align-items: center;
 }
 .m-tabs2 {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2036,10 +2037,32 @@ nav.areas {
   font-weight: 500;
   color: #8a867f;
 }
+.m-tab {
+  position: relative;
+  z-index: 1;
+  transition: color 0.2s ease;
+}
 .m-tab[aria-current='true'] {
-  background: #f4f3f1;
   color: #1f1e1d;
   font-weight: 600;
+}
+/* Die Pille wandert zum aktiven Bereich */
+.m-tabpill {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  width: calc((100% - 12px) / 3);
+  border-radius: 14px;
+  background: #f4f3f1;
+  transition:
+    transform 0.32s cubic-bezier(0.3, 0.7, 0.2, 1),
+    opacity 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-tabpill {
+    transition: none;
+  }
 }
 .m-dotb {
   position: absolute;
@@ -5308,8 +5331,25 @@ input.set-team-name {
 }
 .m-num {
   flex: 1;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 22px;
+  height: 72px !important;
+  border-radius: 16px !important;
+  font-family: var(--serif);
+  font-weight: 400 !important;
+  font-size: 34px !important;
+}
+.m-rq-b.rq-num {
+  flex: 1;
+  height: 56px;
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 400;
+}
+.m-rq-acts:has(.rq-num) .m-rq-b:not(.rq-num) {
+  order: 9;
+  flex-basis: 100%;
+}
+.m-rq-acts:has(.rq-num) {
+  flex-wrap: wrap;
 }
 
 /* Anmeldung · zweiter Faktor */
@@ -5529,5 +5569,85 @@ input.set-team-name {
   }
   ::-webkit-scrollbar-button {
     display: none;
+  }
+}
+
+/* Anmelden und Bestätigen am Handy: ganze Breite, größere Schrift und Flächen */
+@media (max-width: 640px) {
+  .login {
+    align-items: stretch;
+    padding: calc(env(safe-area-inset-top, 0px) + 48px) 24px calc(env(safe-area-inset-bottom, 0px) + 32px);
+  }
+  .login form {
+    max-width: none;
+    gap: 16px;
+    justify-content: center;
+    min-height: 100%;
+  }
+  .login .wordmark {
+    font-size: 48px !important;
+  }
+  .login h1 {
+    font-size: 32px !important;
+    line-height: 1.2;
+  }
+  .login .field {
+    height: 56px;
+    font-size: 17px;
+    border-radius: 14px;
+    padding: 0 16px;
+  }
+  .login .field.code {
+    font-size: 30px;
+    letter-spacing: 0.3em;
+  }
+  .login .btn {
+    height: 56px !important;
+    font-size: 17px;
+    border-radius: 14px;
+  }
+  .login label {
+    font-size: 15px;
+  }
+  .tfa-who,
+  .tfa-txt {
+    font-size: 16px;
+  }
+  .tfa-num {
+    font-size: 112px;
+    margin: 24px 0 8px;
+  }
+  .tfa-wait {
+    font-size: 15px;
+  }
+  .tfa-opt {
+    padding: 18px 18px;
+  }
+  .tfa-ol {
+    font-size: 17px;
+  }
+  .tfa-oh {
+    font-size: 14px;
+  }
+  .tfa-trust {
+    font-size: 16px;
+    padding: 6px 0;
+  }
+  .tfa-trust input {
+    width: 22px;
+    height: 22px;
+  }
+  .tfa-trust small {
+    font-size: 13px;
+  }
+  .tfa-links {
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .tfa-link {
+    font-size: 15px;
+    padding: 8px 0;
   }
 }

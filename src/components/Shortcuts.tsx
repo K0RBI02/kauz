@@ -10,6 +10,7 @@ const GROUPS: [string, [string[], string][]][] = [
       [['Alt', '←'], 'Zurück zur Startseite'],
       [['Strg', ','], 'Einstellungen'],
       [['Strg', 'Umschalt', 'D'], 'Sync-Details'],
+      [['F11'], 'Vollbild an/aus'],
       [['Strg', '/'], 'Diese Übersicht']
     ]
   ],

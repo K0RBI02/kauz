@@ -111,6 +111,9 @@ jobs:
       - name: Android-Projekt erzeugen
         run: npm run tauri android init -- --ci
 
+      - name: App-Symbol (Fude-Logo statt Tauri-Standard)
+        run: cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
+
       - name: Signierschlüssel
         id: sign
         env:

@@ -195,6 +195,14 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
       </main>
       <nav className="m-nav" aria-label="Bereiche">
         <div className="m-tabs2">
+          <span
+            className="m-tabpill"
+            aria-hidden="true"
+            style={{
+              transform: `translateX(${Math.max(0, ['home', 'folders', 'search'].indexOf(tab)) * 100}%)`,
+              opacity: ['home', 'folders', 'search'].includes(tab) ? 1 : 0
+            }}
+          />
           {(
             [
               ['home', 'Start', '#/', <path key="h" d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z" />],
