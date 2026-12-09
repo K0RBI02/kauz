@@ -73,6 +73,8 @@ async fn disconnect<R: Runtime>(app: AppHandle<R>, handle: usize) -> Result<(), 
     Ok(())
 }
 
+mod desktop;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let client = http_client();
@@ -89,7 +91,18 @@ pub fn run() {
         }
     }));
 
+    // Am PC: Fenster merkt Größe/Position, Schnelltaste, Autostart
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .plugin(desktop::shortcut_plugin());
+
     builder
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -112,6 +125,8 @@ pub fn run() {
                 }
             }
             app.manage(SessionState(Arc::new(RwLock::new(None))));
+            #[cfg(desktop)]
+            desktop::setup(app)?;
             app.manage(client);
             // fude:// unter Linux und Windows auch im Entwicklungsmodus registrieren
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -121,7 +136,12 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_session, connect, disconnect])
+        .invoke_handler(tauri::generate_handler![
+            set_session,
+            connect,
+            disconnect,
+            desktop::set_close_to_tray
+        ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten von Fude");
 }

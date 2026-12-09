@@ -6,6 +6,7 @@ Diktat über die Android-Spracheingabe
 
 - `allow-available`
 - `allow-listen`
+- `allow-shared`
 
 ## Permission Table
 
@@ -64,6 +65,32 @@ Enables the listen command without any pre-configured scope.
 <td>
 
 Denies the listen command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:allow-shared`
+
+</td>
+<td>
+
+Enables the shared command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:deny-shared`
+
+</td>
+<td>
+
+Denies the shared command without any pre-configured scope.
 
 </td>
 </tr>

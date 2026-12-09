@@ -3,6 +3,8 @@ package dev.k0rbi02.dictate
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.webkit.WebView
+import androidx.core.view.WindowCompat
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -18,9 +20,52 @@ class ListenArgs {
     var prompt: String? = null
 }
 
-/** Spracheingabe von Android: ein Satz pro Aufruf, das System kümmert sich um Mikrofon und Erkennung. */
+/**
+ * Android-Anbindung von Fude: Spracheingabe (ein Satz pro Aufruf), „Teilen mit Fude“ aus anderen Apps
+ * und dunkle Symbole in der hellen Statusleiste.
+ */
 @TauriPlugin
 class DictatePlugin(private val activity: Activity) : Plugin(activity) {
+
+    private var pendingShare: String? = null
+
+    override fun load(webView: WebView) {
+        super.load(webView)
+        activity.runOnUiThread {
+            try {
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightStatusBars = true
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightNavigationBars = true
+            } catch (_: Exception) {}
+        }
+        takeShare(activity.intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        if (takeShare(intent)) {
+            val r = JSObject()
+            r.put("text", pendingShare ?: "")
+            trigger("shared", r)
+        }
+    }
+
+    /** Text aus „Teilen“ einer anderen App merken. */
+    private fun takeShare(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_SEND) return false
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return false
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+        pendingShare = if (!subject.isNullOrBlank() && !text.startsWith(subject)) "$subject\n$text" else text
+        intent.action = null
+        return true
+    }
+
+    /** Geteilten Text abholen (einmalig). */
+    @Command
+    fun shared(invoke: Invoke) {
+        val r = JSObject()
+        r.put("text", pendingShare ?: "")
+        pendingShare = null
+        invoke.resolve(r)
+    }
 
     private fun intent(language: String, prompt: String?): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {

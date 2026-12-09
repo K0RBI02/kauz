@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
+import { queueAction } from './system';
 
 /** fude://d/<id>, fude://p/<id>, fude://f/<id> → Hash-Route der App. */
 export function routeOf(url: string): string | null {
@@ -13,6 +14,12 @@ export async function listenDeepLinks(): Promise<() => void> {
     const { getCurrent, onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
     const go = (urls: string[] | null) => {
       for (const u of urls ?? []) {
+        // Kurzbefehle am App-Symbol: fude://new, fude://record
+        const a = /^fude:\/\/\/?(new|record)\b/.exec(u.trim());
+        if (a) {
+          queueAction(a[1] === 'new' ? 'quick-note' : 'record');
+          return;
+        }
         const r = routeOf(u);
         if (r) {
           location.hash = r;

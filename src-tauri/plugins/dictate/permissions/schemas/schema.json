@@ -319,10 +319,22 @@
           "markdownDescription": "Denies the listen command without any pre-configured scope."
         },
         {
-          "description": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`",
+          "description": "Enables the shared command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-shared",
+          "markdownDescription": "Enables the shared command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the shared command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-shared",
+          "markdownDescription": "Denies the shared command without any pre-configured scope."
+        },
+        {
+          "description": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`\n- `allow-shared`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`"
+          "markdownDescription": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`\n- `allow-shared`"
         }
       ]
     }

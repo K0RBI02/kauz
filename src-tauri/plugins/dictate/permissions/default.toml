@@ -2,4 +2,4 @@
 
 [default]
 description = "Diktat über die Android-Spracheingabe"
-permissions = ["allow-available", "allow-listen"]
+permissions = ["allow-available", "allow-listen", "allow-shared"]

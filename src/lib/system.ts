@@ -1,0 +1,119 @@
+// Einbindung ins Betriebssystem: Schnellnotiz/Tray/Kurzbefehle, „Teilen mit Fude“, Mitteilungen.
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
+import * as Y from 'yjs';
+import { docSchema } from '../editor/docSchema';
+import { createPage, saveUpdate } from './pages';
+import { go, href } from '../ui/hooks';
+import { getCfg } from '../ui/cfg';
+
+export const isApp = () => isTauri();
+export const isAndroid = () => /Android/i.test(navigator.userAgent);
+export const isDesktopApp = () => isTauri() && !isAndroid();
+
+type Who = { workspaceId: string; userId: string };
+
+/** Neues Dokument, optional gleich mit Text (Schnellnotiz, „Teilen mit Fude“). */
+export async function quickNote(who: Who, text?: string, title?: string) {
+  const lines = (text ?? '').split(/\r?\n/).map((l) => l.trim());
+  const first = lines.find(Boolean) ?? '';
+  const id = await createPage(who.workspaceId, who.userId, 'doc', {
+    title: title ?? (first ? first.slice(0, 80) : 'Schnellnotiz')
+  });
+  if (text?.trim()) {
+    const content = lines
+      .filter((l, i) => l || lines[i - 1])
+      .map((l) => (l ? { type: 'paragraph', content: [{ type: 'text', text: l }] } : { type: 'paragraph' }));
+    const y = prosemirrorJSONToYDoc(docSchema(), { type: 'doc', content }, 'default');
+    await saveUpdate(id, who.workspaceId, who.userId, Y.encodeStateAsUpdate(y));
+    y.destroy();
+  }
+  go(href.page('doc', id));
+  return id;
+}
+
+/** Protokoll anlegen und direkt aufnehmen. */
+export async function recordNow(who: Who) {
+  const t = new Date();
+  const id = await createPage(who.workspaceId, who.userId, 'proto', {
+    title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
+  });
+  sessionStorage.setItem('fude.autoRec', id);
+  go(href.page('proto', id));
+}
+
+/** Aktion aus Tray, Schnelltaste, Kurzbefehl am App-Symbol oder fude://-Link ausführen. */
+export function runAction(who: Who, action: string) {
+  if (action === 'quick-note') return quickNote(who);
+  if (action === 'new-doc') return quickNote(who, undefined, 'Neues Dokument');
+  if (action === 'record') return recordNow(who);
+}
+
+let handler: ((a: string) => void) | null = null;
+const queue: string[] = [];
+
+/** Aktion ausführen, sobald die App bereit ist (z. B. fude://new beim Kaltstart). */
+export function queueAction(a: string) {
+  if (handler) handler(a);
+  else queue.push(a);
+}
+
+/** Aktionen von außen (Tray, Strg+Alt+N, fude://new, „Teilen mit Fude“) entgegennehmen. */
+export function listenSystem(who: Who): () => void {
+  handler = (a) => runAction(who, a);
+  queue.splice(0).forEach((a) => handler?.(a));
+  if (!isTauri()) return () => (handler = null);
+  const offs: (() => void)[] = [() => (handler = null)];
+  let alive = true;
+
+  listen<string>('fude-action', (e) => runAction(who, e.payload)).then((u) => (alive ? offs.push(u) : u()));
+
+  // Android: Text aus „Teilen“ einer anderen App wird eine neue Notiz
+  if (isAndroid()) {
+    const pull = async () => {
+      const r = await invoke<{ text: string }>('plugin:dictate|shared').catch(() => ({ text: '' }));
+      if (alive && r.text.trim()) quickNote(who, r.text);
+    };
+    pull();
+    const vis = () => document.visibilityState === 'visible' && pull();
+    document.addEventListener('visibilitychange', vis);
+    offs.push(() => document.removeEventListener('visibilitychange', vis));
+  }
+
+  // Einstellung „im Infobereich weiterlaufen“ an Rust melden
+  if (isDesktopApp()) invoke('set_close_to_tray', { on: !!getCfg().closeToTray }).catch(() => undefined);
+
+  return () => {
+    alive = false;
+    offs.forEach((f) => f());
+  };
+}
+
+// ── Mitteilungen ───────────────────────────────────────────────────────────
+
+let notifyOk: boolean | null = null;
+
+/** Darf Fude Mitteilungen schicken? Fragt beim ersten Mal nach. */
+export async function ensureNotify(ask = false): Promise<boolean> {
+  if (!isTauri() || getCfg().notify === false) return false;
+  if (notifyOk !== null && !ask) return notifyOk;
+  try {
+    const n = await import('@tauri-apps/plugin-notification');
+    let ok = await n.isPermissionGranted();
+    if (!ok && ask) ok = (await n.requestPermission()) === 'granted';
+    notifyOk = ok;
+    return ok;
+  } catch {
+    notifyOk = false;
+    return false;
+  }
+}
+
+/** System-Mitteilung, nur wenn Fude gerade nicht im Vordergrund ist. */
+export async function notify(title: string, body: string) {
+  if (document.visibilityState === 'visible' && document.hasFocus()) return;
+  if (!(await ensureNotify())) return;
+  const n = await import('@tauri-apps/plugin-notification');
+  n.sendNotification({ title, body });
+}

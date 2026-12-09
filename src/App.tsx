@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listenDeepLinks } from './lib/deeplink';
+import { listenSystem } from './lib/system';
+import { useNotifier } from './ui/notifier';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
 import { configMissing, connect, signOut, startAuthSync, syncInfo, type Gate } from './lib/sync';
@@ -41,8 +43,7 @@ export function App() {
     };
   }, []);
 
-  if (configMissing)
-    return <Center>.env fehlt – siehe README (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
+  if (configMissing) return <Center>.env fehlt – siehe README (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
   if (session === undefined) return <Center>Starte …</Center>;
   if (!session) return <Login />;
   if (gate === 'checking') return <Center>Melde an …</Center>;
@@ -98,6 +99,10 @@ function Main({ userId, email }: { userId: string; email: string }) {
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, []);
+
+  // Tray, Strg+Alt+N, Kurzbefehle am App-Symbol, „Teilen mit Fude“
+  useEffect(() => (workspaceId ? listenSystem({ workspaceId, userId }) : undefined), [workspaceId, userId]);
+  useNotifier(userId, name);
 
   if (wsError) return <Center>Workspace-Fehler: {wsError}</Center>;
   if (!workspaceId) return <WaitSync />;

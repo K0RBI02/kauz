@@ -30,6 +30,8 @@ import {
   type Role
 } from '../lib/team';
 import { deviceName, forgetTrustHere, supabase, trustThisDevice } from '../lib/sync';
+import { ensureNotify, isAndroid, isApp, isDesktopApp } from '../lib/system';
+import { invoke } from '@tauri-apps/api/core';
 import { RequestRow, useRequests } from './requests';
 import { getCfg, setCfg } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
@@ -39,6 +41,7 @@ const TABS = [
   ['account', 'Konto'],
   ['team', 'Team'],
   ['devices', 'Geräte'],
+  ['app', 'Diese App'],
   ['links', 'Öffentliche Links'],
   ['data', 'Daten']
 ] as const;
@@ -70,6 +73,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
           {cur === 'account' && <Account ctx={ctx} />}
           {cur === 'team' && <Team ctx={ctx} />}
           {cur === 'devices' && <Devices ctx={ctx} />}
+          {cur === 'app' && <AppTab />}
           {cur === 'links' && <Links />}
           {cur === 'data' && <Data />}
         </section>
@@ -914,6 +918,103 @@ function Devices({ ctx }: { ctx: Ctx }) {
               {armed ? 'Wirklich abmelden?' : 'Abmelden'}
             </button>
           </Row>
+        )}
+      </div>
+    </>
+  );
+}
+
+function AppTab() {
+  const [cfg, set] = useState(getCfg());
+  const [auto, setAuto] = useState<boolean | null>(null);
+  const [perm, setPerm] = useState<boolean | null>(null);
+  const desk = isDesktopApp();
+
+  useEffect(() => {
+    if (desk) import('@tauri-apps/plugin-autostart').then((a) => a.isEnabled()).then(setAuto, () => setAuto(null));
+    ensureNotify().then(setPerm);
+  }, []);
+
+  const patch = (p: Partial<typeof cfg>) => {
+    setCfg(p);
+    set(getCfg());
+  };
+
+  return (
+    <>
+      <Head>Diese App</Head>
+      <div className="set-list">
+        <Row
+          label="Mitteilungen"
+          hint={
+            !isApp()
+              ? 'Nur in der installierten App'
+              : perm === false && cfg.notify
+                ? 'Vom System blockiert. In den Systemeinstellungen für Fude erlauben.'
+                : 'Erwähnungen, Anmelde-Anfragen und Team-Einladungen, wenn Fude im Hintergrund ist'
+          }
+        >
+          <button
+            className="k-sw"
+            role="switch"
+            aria-checked={cfg.notify}
+            aria-label="Mitteilungen"
+            disabled={!isApp()}
+            onClick={async () => {
+              patch({ notify: !cfg.notify });
+              if (!cfg.notify) setPerm(await ensureNotify(true));
+            }}
+          />
+        </Row>
+        {desk && (
+          <>
+            <Row label="Mit dem System starten" hint="Fude startet beim Anmelden am PC unsichtbar im Infobereich">
+              <button
+                className="k-sw"
+                role="switch"
+                aria-checked={!!auto}
+                aria-label="Mit dem System starten"
+                disabled={auto === null}
+                onClick={async () => {
+                  const a = await import('@tauri-apps/plugin-autostart');
+                  if (auto) await a.disable();
+                  else await a.enable();
+                  setAuto(await a.isEnabled());
+                }}
+              />
+            </Row>
+            <Row
+              label="Beim Schließen weiterlaufen"
+              hint="Das Fenster verschwindet in den Infobereich, Mitteilungen kommen weiter. Beenden über das Fude-Symbol dort."
+            >
+              <button
+                className="k-sw"
+                role="switch"
+                aria-checked={cfg.closeToTray}
+                aria-label="Beim Schließen weiterlaufen"
+                onClick={() => {
+                  patch({ closeToTray: !cfg.closeToTray });
+                  invoke('set_close_to_tray', { on: !cfg.closeToTray }).catch(() => undefined);
+                }}
+              />
+            </Row>
+            <Row label="Schnellnotiz von überall" hint="Holt Fude nach vorn und legt eine neue Notiz an, auch wenn Fude im Hintergrund ist">
+              <span className="set-keys">
+                <kbd>Strg</kbd> <kbd>Alt</kbd> <kbd>N</kbd>
+              </span>
+            </Row>
+            <Row label="Vollbild" hint="Ein- und ausschalten">
+              <span className="set-keys">
+                <kbd>F11</kbd>
+              </span>
+            </Row>
+          </>
+        )}
+        {isAndroid() && (
+          <Row
+            label="Am Handy"
+            hint="Lange aufs Fude-Symbol drücken: Schnellnotiz oder Protokoll aufnehmen. Text aus anderen Apps über „Teilen“ → Fude als Notiz speichern."
+          />
         )}
       </div>
     </>

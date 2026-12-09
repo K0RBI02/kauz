@@ -13,9 +13,14 @@
     "windows": [
       {
         "title": "Fude",
-        "width": 1000,
-        "height": 700,
-        "label": "main"
+        "width": 1280,
+        "height": 820,
+        "label": "main",
+        "minWidth": 760,
+        "minHeight": 520,
+        "decorations": false,
+        "backgroundColor": "#ffffff",
+        "center": true
       }
     ],
     "security": {

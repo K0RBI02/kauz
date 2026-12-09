@@ -47,9 +47,24 @@ async fn listen<R: Runtime>(app: AppHandle<R>, language: Option<String>, prompt:
     }
 }
 
+/// Text aus „Teilen mit Fude“ (Android), einmalig.
+#[tauri::command]
+async fn shared<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
+    #[cfg(target_os = "android")]
+    {
+        let h = app.state::<Handle<R>>();
+        return h.0.run_mobile_plugin::<Value>("shared", json!({})).map_err(|e| e.to_string());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(json!({ "text": "" }))
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("dictate")
-        .invoke_handler(tauri::generate_handler![available, listen])
+        .invoke_handler(tauri::generate_handler![available, listen, shared])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {
