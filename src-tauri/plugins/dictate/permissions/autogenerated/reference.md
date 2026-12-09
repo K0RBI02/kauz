@@ -1,0 +1,70 @@
+## Default Permission
+
+Diktat über die Android-Spracheingabe
+
+#### This default permission set includes the following:
+
+- `allow-available`
+- `allow-listen`
+
+## Permission Table
+
+<table>
+<tr>
+<th>Identifier</th>
+<th>Description</th>
+</tr>
+
+
+<tr>
+<td>
+
+`dictate:allow-available`
+
+</td>
+<td>
+
+Enables the available command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:deny-available`
+
+</td>
+<td>
+
+Denies the available command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:allow-listen`
+
+</td>
+<td>
+
+Enables the listen command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:deny-listen`
+
+</td>
+<td>
+
+Denies the listen command without any pre-configured scope.
+
+</td>
+</tr>
+</table>

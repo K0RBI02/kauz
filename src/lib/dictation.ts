@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import {
   installModel,
   isAvailable,
@@ -13,7 +14,7 @@ import {
 
 /**
  * Diktat ins Protokoll. Am PC läuft whisper.cpp lokal: Das Ergebnis kommt, wenn man stoppt.
- * Am Handy liefert Android die Erkennung (dort ggf. über Google).
+ * Am Handy übernimmt die Spracheingabe von Android (eigenes kleines Plugin, src-tauri/plugins/dictate).
  */
 export type DictationEvents = {
   onText: (text: string) => void;
@@ -22,6 +23,37 @@ export type DictationEvents = {
 
 const android = /Android/i.test(navigator.userAgent);
 let unlisten: (() => void)[] = [];
+let looping = false;
+
+/**
+ * Handy: Spracheingabe von Android (Mikrofon-Fenster des Systems, meist Google). Ein Satz pro Fenster;
+ * danach öffnet es sich gleich wieder, bis man es mit Zurück oder Antippen daneben schließt.
+ */
+async function androidLoop(ev: DictationEvents) {
+  const a = await invoke<{ available: boolean }>('plugin:dictate|available').catch(() => ({ available: false }));
+  if (!a.available) {
+    ev.onStatus({ state: 'idle', error: 'Auf diesem Handy ist keine Spracheingabe eingerichtet. Installier die Google-App oder „Spracheingabe von Google“.' });
+    return;
+  }
+  looping = true;
+  ev.onStatus({ state: 'listening' });
+  try {
+    while (looping) {
+      const r = await invoke<{ text: string; cancelled: boolean }>('plugin:dictate|listen', {
+        language: 'de-DE',
+        prompt: 'Sprich jetzt. Zurück beendet das Diktat.'
+      });
+      if (r.cancelled) break;
+      if (r.text.trim()) ev.onText(r.text.trim());
+    }
+  } catch (e) {
+    ev.onStatus({ state: 'idle', error: `Diktat geht gerade nicht: ${(e as Error)?.message ?? e}` });
+    looping = false;
+    return;
+  }
+  looping = false;
+  ev.onStatus({ state: 'idle' });
+}
 
 /** Am PC: Whisper-Modell sicherstellen (beim ersten Mal ca. 140 MB laden). */
 async function ensureModel(onProgress: (p: number) => void) {
@@ -43,6 +75,7 @@ async function ensureModel(onProgress: (p: number) => void) {
 }
 
 export async function startDictation(ev: DictationEvents) {
+  if (android) return androidLoop(ev);
   await stopDictation();
   const avail = await isAvailable().catch(() => ({ available: false }));
   if (!avail.available && android) {
@@ -71,6 +104,12 @@ export async function startDictation(ev: DictationEvents) {
 }
 
 export async function stopDictation(ev?: DictationEvents) {
+  if (android) {
+    // Das System-Fenster schließt man selbst; nach dem aktuellen Satz geht es nicht weiter
+    looping = false;
+    ev?.onStatus({ state: 'idle' });
+    return;
+  }
   if (!unlisten.length) return;
   ev?.onStatus({ state: 'processing' });
   try {
@@ -79,9 +118,12 @@ export async function stopDictation(ev?: DictationEvents) {
     /* lief schon nicht mehr */
   }
   // Whisper liefert das Ergebnis erst nach dem Stoppen; kurz warten, dann abmelden
-  setTimeout(() => {
-    unlisten.forEach((u) => u());
-    unlisten = [];
-    ev?.onStatus({ state: 'idle' });
-  }, android ? 300 : 15000);
+  setTimeout(
+    () => {
+      unlisten.forEach((u) => u());
+      unlisten = [];
+      ev?.onStatus({ state: 'idle' });
+    },
+    android ? 300 : 15000
+  );
 }

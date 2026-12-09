@@ -102,6 +102,7 @@ pub fn run() {
         // Diktat: am PC whisper.cpp (Modell wird beim ersten Mal geladen), am Handy die
         // Spracherkennung von Android
         .plugin(tauri_plugin_stt::init())
+        .plugin(tauri_plugin_dictate::init())
         .setup(move |app| {
             // Ordner für die lokale Datenbank anlegen. SQLite legt keine Ordner an, und bei
             // einer frischen Installation (z. B. Windows) gibt es ihn noch nicht.
