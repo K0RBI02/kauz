@@ -10,7 +10,28 @@ const NO_DRAG =
 
 export function WindowChrome() {
   const [max, setMax] = useState(false);
+  const [top, setTop] = useState(16);
   const on = isDesktopApp();
+
+  // Knöpfe mittig zur Kopfzeile der aktuellen Seite ausrichten
+  useEffect(() => {
+    if (!on) return;
+    const fit = () => {
+      const h = document.querySelector<HTMLElement>('.st-hdr, .pg-hdr, .khdr');
+      const r = h?.getBoundingClientRect();
+      setTop(r && r.height > 0 && r.top < 10 ? Math.max(6, Math.round(r.top + r.height / 2 - 16)) : 12);
+    };
+    fit();
+    const mo = new MutationObserver(fit);
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', fit);
+    window.addEventListener('scroll', fit, { passive: true });
+    return () => {
+      mo.disconnect();
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', fit);
+    };
+  }, [on]);
 
   useEffect(() => {
     if (!on) return;
@@ -37,27 +58,27 @@ export function WindowChrome() {
   if (!on) return null;
   const w = getCurrentWindow();
   return (
-    <div className="win-ctl" role="group" aria-label="Fenster">
+    <div className="win-ctl" role="group" aria-label="Fenster" style={{ top }}>
       <button aria-label="Minimieren" title="Minimieren" onClick={() => w.minimize()}>
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M0 5.5h10" stroke="currentColor" />
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <path d="M3 7h8" />
         </svg>
       </button>
       <button aria-label={max ? 'Verkleinern' : 'Maximieren'} title={max ? 'Verkleinern' : 'Maximieren'} onClick={() => w.toggleMaximize()}>
         {max ? (
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor">
-            <rect x="0.5" y="2.5" width="7" height="7" />
-            <path d="M2.5 2.5v-2h7v7h-2" />
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+            <rect x="2.75" y="4.75" width="6.5" height="6.5" rx="1.5" />
+            <path d="M5 2.75h4.75a1.5 1.5 0 0 1 1.5 1.5V9" strokeLinecap="round" />
           </svg>
         ) : (
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor">
-            <rect x="0.5" y="0.5" width="9" height="9" />
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <rect x="2.75" y="2.75" width="8.5" height="8.5" rx="2" />
           </svg>
         )}
       </button>
       <button className="win-close" aria-label="Schließen" title="Schließen" onClick={() => w.close()}>
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" stroke="currentColor" />
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
         </svg>
       </button>
     </div>

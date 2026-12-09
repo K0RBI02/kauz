@@ -5652,53 +5652,54 @@ input.set-team-name {
   }
 }
 
-/* Eigene Fensterleiste (Desktop-App ohne Systemrahmen) */
+/* Eigene Fensterleiste (Desktop-App ohne Systemrahmen): Knöpfe im Fude-Stil, mittig zur Kopfzeile */
 .win-ctl {
   position: fixed;
-  top: 0;
-  right: 0;
+  right: 16px;
   z-index: 2000;
   display: flex;
-  height: 34px;
+  gap: 2px;
+  padding-left: 14px;
+  border-left: 1px solid #eceae7;
 }
 .win-ctl button {
-  width: 46px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 0;
+  border-radius: 10px;
   background: transparent;
-  color: #4a4743;
-  cursor: default;
+  color: #8a867f;
+  cursor: pointer;
   transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 .win-ctl button:hover {
-  background: rgba(31, 30, 29, 0.07);
+  background: #f4f3f1;
   color: #1f1e1d;
 }
 .win-ctl button:active {
-  background: rgba(31, 30, 29, 0.12);
+  background: #eceae7;
 }
 .win-ctl .win-close:hover {
-  background: #c42b1c;
-  color: #fff;
+  background: #fbeceb;
+  color: #b3261e;
 }
 .win-ctl .win-close:active {
-  background: #b0281b;
-  color: #fff;
+  background: #f6dcda;
 }
 .win-ctl button:focus-visible {
   outline: 2px solid #2e62b8;
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 /* Platz für die Knöpfe in den Kopfzeilen */
 body.chrome .st-hdr,
 body.chrome .pg-hdr,
 body.chrome .khdr {
-  padding-right: 156px;
+  padding-right: 150px;
 }
 body.chrome .st-hdr {
   -webkit-user-select: none;
