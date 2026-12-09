@@ -5,9 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Fude</title>
       <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"%3E %3Crect id="bg" width="1024" height="1024" rx="228" fill="#1F1E1D"/%3E %3Cg id="mark" transform="translate%28612 372%29 rotate%2845%29 translate%28-512 -512%29"%3E %3Cpath d="M484 184 A28 28 0 0 1 540 184 L552 446 L472 446 Z" fill="#FAF8F5"/%3E %3Crect x="462" y="462" width="100" height="70" rx="14" fill="#FAF8F5" opacity="0.55"/%3E %3Cpath d="M456 548 L568 548 C 590 630%2C 586 712%2C 556 772 C 540 804%2C 520 826%2C 486 846 C 500 814%2C 494 782%2C 480 748 C 452 680%2C 440 612%2C 456 548 Z" fill="#FAF8F5"/%3E %3Cpath d="M522 560 C 528 610%2C 526 650%2C 512 694" fill="none" stroke="#1F1E1D" stroke-width="9" stroke-linecap="round"/%3E %3C/g%3E %3Ccircle cx="206" cy="742" r="26" fill="#D9693B"/%3E%3Cpath d="M262 742 C 360 724%2C 460 758%2C 600 736" fill="none" stroke="#FAF8F5" stroke-width="22" stroke-linecap="round"/%3E%3Crect x="180" y="806" width="300" height="22" rx="11" fill="#FAF8F5" opacity=".45"/%3E %3C/svg%3E">
+    <style>
+      .splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #fff; z-index: 5; }
+      .splash-ic { width: 96px; height: 96px; filter: drop-shadow(0 10px 24px rgba(31, 30, 29, 0.18)); }
+      .splash-msg { font: 14px/1.5 system-ui, sans-serif; color: #8a867f; min-height: 21px; text-align: center; padding: 0 24px; }
+      .splash-dot { transform-box: fill-box; transform-origin: center; animation: spDot 2.6s cubic-bezier(.3,.7,.2,1) infinite; }
+      .splash-l1 { stroke-dasharray: 100; animation: spL1 2.6s ease-in-out infinite; }
+      .splash-l2 { transform-box: fill-box; transform-origin: left center; animation: spL2 2.6s ease-in-out infinite; }
+      .splash-brush { animation: spBrush 2.6s ease-in-out infinite; }
+      @keyframes spDot { 0% { transform: scale(0); } 12% { transform: scale(1.25); } 20%, 88% { transform: scale(1); } 100% { transform: scale(0); } }
+      @keyframes spL1 { 0%, 16% { stroke-dashoffset: 100; } 52%, 88% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+      @keyframes spL2 { 0%, 50% { transform: scaleX(0); opacity: .45; } 74%, 88% { transform: scaleX(1); opacity: .45; } 100% { transform: scaleX(1); opacity: 0; } }
+      @keyframes spBrush { 0%, 14% { transform: translate(-70px, 40px); } 52% { transform: translate(20px, 30px); } 74% { transform: translate(0, 0); } 100% { transform: translate(-70px, 40px); } }
+      @media (prefers-reduced-motion: reduce) { .splash-dot, .splash-l1, .splash-l2, .splash-brush { animation: none; } .splash-l2 { opacity: .45; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="splash"><svg class="splash-ic" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="228" fill="#1F1E1D"/><g class="splash-brush"><g transform="translate(612 372) rotate(45) translate(-512 -512)"><path d="M484 184 A28 28 0 0 1 540 184 L552 446 L472 446 Z" fill="#FAF8F5"/><rect x="462" y="462" width="100" height="70" rx="14" fill="#FAF8F5" opacity="0.55"/><path d="M456 548 L568 548 C 590 630, 586 712, 556 772 C 540 804, 520 826, 486 846 C 500 814, 494 782, 480 748 C 452 680, 440 612, 456 548 Z" fill="#FAF8F5"/><path d="M522 560 C 528 610, 526 650, 512 694" fill="none" stroke="#1F1E1D" stroke-width="9" stroke-linecap="round"/></g></g><circle class="splash-dot" cx="206" cy="742" r="26" fill="#D9693B"/><path class="splash-l1" d="M262 742 C 360 724, 460 758, 600 736" fill="none" stroke="#FAF8F5" stroke-width="22" stroke-linecap="round" pathLength="100"/><rect class="splash-l2" x="180" y="806" width="300" height="22" rx="11" fill="#FAF8F5"/></svg><div class="splash-msg"></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

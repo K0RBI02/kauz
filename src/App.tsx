@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listenDeepLinks } from './lib/deeplink';
 import { listenSystem } from './lib/system';
+import { Splash } from './components/Splash';
 import { useNotifier } from './ui/notifier';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
@@ -44,9 +45,9 @@ export function App() {
   }, []);
 
   if (configMissing) return <Center>.env fehlt – siehe README (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
-  if (session === undefined) return <Center>Starte …</Center>;
+  if (session === undefined) return <Splash />;
   if (!session) return <Login />;
-  if (gate === 'checking') return <Center>Melde an …</Center>;
+  if (gate === 'checking') return <Splash />;
   if (gate === 'code') return <CodeScreen session={session} onOk={() => setGate('ok')} />;
   return <Main userId={session.user.id} email={session.user.email ?? ''} />;
 }
@@ -148,8 +149,8 @@ function WaitSync() {
   const df = st.dataFlowStatus;
   const errs = [syncInfo.error, df?.downloadError?.message, df?.uploadError?.message].filter(Boolean);
   return (
-    <div className="login" style={{ color: 'var(--mute-2)', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
-      <div>Warte auf den ersten Abgleich … (beim ersten Anmelden braucht es Internet)</div>
+    <Splash>
+      <div>{t >= 3 ? 'Erster Abgleich … beim ersten Anmelden braucht es Internet' : ''}</div>
       {(t >= 8 || errs.length > 0) && (
         <div style={{ fontSize: 13, lineHeight: 1.6, maxWidth: 560, userSelect: 'text' }}>
           <div>Schritt: {syncInfo.step}</div>
@@ -173,6 +174,6 @@ function WaitSync() {
           </div>
         </div>
       )}
-    </div>
+    </Splash>
   );
 }
