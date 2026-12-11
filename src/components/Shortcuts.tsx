@@ -9,7 +9,7 @@ const GROUPS: [string, [string[], string][]][] = [
       [['Strg', '↵'], 'In der Suche: neue Seite mit dem Suchbegriff'],
       [['Alt', '←'], 'Zurück zur Startseite'],
       [['Strg', ','], 'Einstellungen'],
-      [['Strg', 'Umschalt', 'D'], 'Sync-Details'],
+      // Strg+Umschalt+D (Sync-Details) bleibt als Entwickler-Werkzeug ungelistet
       [['F11'], 'Vollbild an/aus'],
       [['Strg', '/'], 'Diese Übersicht']
     ]

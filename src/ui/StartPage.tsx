@@ -979,12 +979,12 @@ function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[];
  * Alles bleibt in der Kopfzeile. Klick aufs Profil öffnet die Einstellungen.
  */
 function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
-  const items = [
+  const items: [string, () => void][] = [
     ['Einstellungen', () => go('#/settings')],
     ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
-    ['Sync-Details', () => ctx.onDebug()],
+    // Sync-Details ist ein Entwickler-Werkzeug: nicht in der Leiste, weiter über Strg+Umschalt+D
     ['Abmelden', () => signOut()]
-  ] as const;
+  ];
   return (
     <div className="st-mewrap">
       <button className="st-mebtn" title={ctx.email} onClick={() => go('#/settings')}>
