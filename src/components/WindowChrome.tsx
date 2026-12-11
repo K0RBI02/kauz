@@ -8,7 +8,7 @@ import { isDesktopApp } from '../lib/system';
 // Gezogen wird erst, wenn sich die Maus ein paar Pixel bewegt; Doppelklick maximiert.
 const HEADERS = '.st-hdr, .pg-hdr, .khdr';
 const ACTIVE =
-  'button, a, input, textarea, select, label, [contenteditable="true"], [role="button"], [role="switch"], [role="menu"], [role="listbox"], [role="dialog"], [tabindex]:not([tabindex="-1"]), .st-sw, .kbub, .kpop, .pop, .wordmark-link';
+  'button, a, input, textarea, select, label, [contenteditable="true"], [role="button"], [role="switch"], [role="menu"], [role="listbox"], [role="dialog"], [tabindex]:not([tabindex="-1"]), .st-sw, .kcrumb, .st-pmenu, .kbub, .kpop, .pop, .wordmark-link';
 const GAP = 12; // Abstand zu Bedienelementen in px
 const MOVE = 4; // so weit muss die Maus wandern, bevor gezogen wird
 const LOGIN_TOP = 48; // Anmeldebildschirme ohne Kopfzeile: oberer Streifen

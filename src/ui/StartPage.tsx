@@ -1,5 +1,5 @@
 import { SettingsBody } from './SettingsPage';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { db, ftsAvailable } from '../lib/db';
 import {
   createFolder,
@@ -493,82 +493,7 @@ function Header({
         )}
       </div>
 
-      <div className="st-mewrap">
-        <div className="st-me">
-          <button className="st-mebtn" aria-haspopup="menu" title={ctx.email} onClick={() => go('#/settings')}>
-            <span className="avatar">{initial(name || '?')}</span>
-            {name}
-            <svg
-              className="st-chev"
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </button>
-          <div role="menu" className="st-meic">
-            {(
-              [
-                ['Einstellungen', () => go('#/settings')],
-                ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
-                ['Sync-Details', () => ctx.onDebug()],
-                ['Abmelden', () => signOut()]
-              ] as const
-            ).map(([l, run]) => (
-              <span key={l} className="st-miw">
-                <button className="kb st-mi" role="menuitem" aria-label={l} onClick={run}>
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    {l === 'Einstellungen' && (
-                      <>
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
-                      </>
-                    )}
-                    {l === 'Tastenkürzel' && (
-                      <>
-                        <rect x="3" y="6" width="18" height="12" rx="2" />
-                        <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
-                      </>
-                    )}
-                    {l === 'Sync-Details' && (
-                      <>
-                        <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
-                        <path d="M18 3v4h-4M6 21v-4h4" />
-                      </>
-                    )}
-                    {l === 'Abmelden' && (
-                      <>
-                        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
-                        <path d="M10 16l-4-4 4-4M6 12h10" />
-                      </>
-                    )}
-                  </svg>
-                </button>
-                <span className="st-avn st-mitip" role="tooltip">
-                  {l}
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
+      <ProfileMenu ctx={ctx} name={name} />
     </header>
   );
 }
@@ -1045,5 +970,83 @@ function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[];
         ))}
       </Pop>
     </span>
+  );
+}
+
+/**
+ * Profil oben rechts. Klick klappt das Menü direkt unter dem Profil auf; Profil und
+ * Menü bilden dabei eine Fläche (wie ein aufgeklappter Reiter).
+ */
+function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
+  const pop = usePop();
+  const open = pop.open && !pop.closing;
+  useEffect(() => {
+    if (!pop.open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && pop.close();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [pop.open, pop.close]);
+  const items = [
+    ['Einstellungen', () => go('#/settings')],
+    ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
+    ['Sync-Details', () => ctx.onDebug()],
+    ['Abmelden', () => signOut()]
+  ] as const;
+  return (
+    <div className="st-mewrap" data-open={open}>
+      {pop.open && <div className="scrim" onClick={pop.close} aria-hidden="true" />}
+      <button className="st-mebtn" aria-haspopup="menu" aria-expanded={open} title={ctx.email} onClick={pop.toggle}>
+        <span className="avatar">{initial(name || '?')}</span>
+        {name}
+        <svg className="st-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {pop.open && (
+        <div className="st-pmenu" role="menu" aria-label="Konto" data-closing={pop.closing}>
+          {items.map(([l, run]) => (
+            <Fragment key={l}>
+              {l === 'Abmelden' && <div className="st-psep" />}
+              <button
+                className={`st-pi${l === 'Abmelden' ? ' out' : ''}`}
+                role="menuitem"
+                onClick={() => {
+                  pop.close();
+                  run();
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {l === 'Einstellungen' && (
+                      <>
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" />
+                      </>
+                    )}
+                    {l === 'Tastenkürzel' && (
+                      <>
+                        <rect x="3" y="6" width="18" height="12" rx="2" />
+                        <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+                      </>
+                    )}
+                    {l === 'Sync-Details' && (
+                      <>
+                        <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
+                        <path d="M18 3v4h-4M6 21v-4h4" />
+                      </>
+                    )}
+                    {l === 'Abmelden' && (
+                      <>
+                        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" />
+                        <path d="M10 16l-4-4 4-4M6 12h10" />
+                      </>
+                    )}
+                </svg>
+                {l}
+              </button>
+            </Fragment>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

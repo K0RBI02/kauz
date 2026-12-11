@@ -4492,33 +4492,40 @@ body.scrolled .pg-hdr {
 }
 .st-mewrap {
   position: relative;
-  z-index: 9;
   justify-self: end;
-  width: 132px;
-  height: 40px;
-}
-.st-me {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
-.st-mebtn {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+}
+.st-mewrap[data-open='true'] {
+  z-index: 60;
+}
+.st-mebtn {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
   gap: 8px;
-  height: 40px;
-  border: 0;
+  height: 44px;
+  padding: 0 12px 0 6px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background: transparent;
-  padding: 0 4px 0 0;
   font: inherit;
   font-size: 14px;
   color: #1f1e1d;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.st-mebtn:hover {
+  background: #f7f6f4;
+}
+/* Offen: Profil und Menü werden eine Fläche */
+.st-mebtn[aria-expanded='true'] {
+  background: #fff;
+  border-color: #e8e6e3;
+  border-bottom-color: #fff;
+  border-radius: 12px 12px 0 0;
 }
 .st-chev {
   color: #8a867f;
@@ -4527,71 +4534,66 @@ body.scrolled .pg-hdr {
 .st-mebtn:hover .st-chev {
   color: #1f1e1d;
 }
-.st-meic {
+.st-mebtn[aria-expanded='true'] .st-chev {
+  transform: rotate(180deg);
+}
+.st-pmenu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% - 1px);
+  right: 0;
+  min-width: 230px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
   gap: 2px;
-  padding-top: 2px;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-4px);
-  transition: opacity 0.18s ease 0.25s, transform 0.18s ease 0.25s, visibility 0s linear 0.43s;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e8e6e3;
+  border-radius: 12px 0 12px 12px;
+  box-shadow: 0 16px 32px -14px rgba(31, 30, 29, 0.2);
+  animation: popIn 0.16s var(--ease);
 }
-.st-me:hover .st-meic,
-.st-me:focus-within .st-meic {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition: opacity 0.18s ease 0.22s, transform 0.18s ease 0.22s, visibility 0s linear 0.22s;
-}
-.st-me:hover .st-chev,
-.st-me:focus-within .st-chev {
-  transform: rotate(180deg);
-  transition-delay: 0.22s;
-}
-.st-miw {
-  position: relative;
-  display: flex;
-}
-.st-mi {
-  padding: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #55524e;
-}
-.st-mi[aria-label='Abmelden']:hover {
-  color: #c0504d !important;
-  background-color: #fbe4e1 !important;
-}
-.st-avn {
-  position: absolute;
-  background: #1f1e1d;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  padding: 6px 8px;
-  border-radius: 6px;
-  white-space: nowrap;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.12s ease;
+.st-pmenu[data-closing='true'] {
+  animation: popOut 0.12s ease-in forwards;
   pointer-events: none;
 }
-.st-mitip {
-  top: 50%;
-  right: calc(100% + 8px);
-  transform: translateY(-50%);
+.st-pi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: #1f1e1d;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
 }
-.st-miw:hover .st-mitip,
-.st-mi:focus-visible + .st-mitip {
-  opacity: 1;
-  visibility: visible;
+.st-pi svg {
+  color: #6b6863;
+  flex: none;
+}
+.st-pi:hover,
+.st-pi:focus-visible {
+  background: #f7f6f4;
+}
+.st-pi.out,
+.st-pi.out svg {
+  color: #b3261e;
+}
+.st-pi.out:hover {
+  background: #fbe4e1;
+}
+.st-psep {
+  height: 1px;
+  background: #eceae7;
+  margin: 4px;
 }
 .ib-av {
   width: 24px;
@@ -5719,23 +5721,6 @@ body.chrome .st-hdr {
   background: #fff;
   color: #1f1e1d;
 }
-
-/* Desktop-Fenster: Die Fensterknöpfe stehen ganz rechts, das Profil rückt nach links.
-   Die Symbolspalte des Profilmenüs bleibt trotzdem am rechten Rand, direkt unter den
-   Fensterknöpfen, so wie ohne eigene Fensterleiste. */
-body.chrome .st-meic {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: -131px;
-  padding-top: 0;
-  gap: 4px;
-}
-/* Unsichtbare Brücke vom Profil zur Spalte, damit das Menü beim Hinfahren offen bleibt */
-body.chrome .st-me::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: -140px;
-  height: 16px;
+.st-mewrap .scrim {
+  z-index: 0;
 }
