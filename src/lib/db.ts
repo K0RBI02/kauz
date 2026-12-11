@@ -106,6 +106,16 @@ const comments = new Table(
 );
 
 // Einzelne Seiten, mit Personen geteilt (Name/E-Mail füllt der Server)
+const page_contributors = new Table(
+  {
+    page_id: column.text,
+    workspace_id: column.text,
+    user_id: column.text,
+    last_at: column.text
+  },
+  { indexes: { by_page: ['page_id'] } }
+);
+
 const page_members = new Table(
   {
     page_id: column.text,
@@ -135,6 +145,7 @@ const auth_reqs = new Table({
 export const AppSchema = new Schema({
   workspaces,
   page_members,
+  page_contributors,
   workspace_members,
   folders,
   pages,

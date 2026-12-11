@@ -65,6 +65,9 @@ type TaskRow = {
 
 import type { Ctx } from './platform';
 import { initial, tone } from './people';
+import { useOnline, type Online } from '../lib/presence';
+import { PresenceFaces } from './presenceUi';
+import { AuthorsChip } from './DocChrome';
 import { inboxItems } from './inbox';
 import { RequestRow, useRequests, type Req } from './requests';
 
@@ -137,7 +140,13 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     [userId, since, userId]
   );
   // „gerade aktiv“ oben: nur Leute aus meinen Teams (nicht wer nur in einer geteilten Seite ist)
-  const activePeople = Array.from(new Map(active.filter((a) => a.team).map((a) => [a.id, a])).values());
+  const live = useOnline();
+  const activePeople: Online[] = Array.from(
+    new Map<string, Online>([
+      ...active.filter((a) => a.team).map((a) => [a.id, { id: a.id, name: a.name || 'Jemand', page: a.page_id }] as [string, Online]),
+      ...live.map((o) => [o.id, o] as [string, Online])
+    ]).values()
+  );
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const feed = inboxItems(pages, tasks, mentions, open, userId);
@@ -150,7 +159,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   return (
     <>
-      <Header ctx={ctx} name={Name} pages={pages} onNew={newPage} />
+      <Header ctx={ctx} name={Name} pages={pages} onNew={newPage} online={activePeople} />
       <main className="st">
         {settings !== undefined ? (
           <SettingsBody tab={settings} ctx={ctx} />
@@ -180,45 +189,10 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                     {mentions.length === 1 ? '1 Erwähnung' : `${mentions.length} Erwähnungen`}
                   </button>
                 )}
-                {activePeople.length > 0 && (
-                  <span className="chip" title={activePeople.map((a) => a.name || 'Jemand').join(', ')}>
-                    <span style={{ display: 'flex' }}>
-                      {activePeople.slice(0, 3).map((a, i) => (
-                        <span
-                          key={a.id}
-                          className="kav20"
-                          style={{
-                            marginLeft: i ? -6 : 0,
-                            background: tone(a.id).bg,
-                            color: tone(a.id).fg,
-                            boxShadow: '0 0 0 2px #fff'
-                          }}
-                        >
-                          {initial(a.name || '?')}
-                        </span>
-                      ))}
-                      {activePeople.length > 3 && (
-                        <span
-                          className="kav20"
-                          style={{
-                            marginLeft: -6,
-                            padding: '0 5px',
-                            background: '#EFEDEA',
-                            color: '#3F3C39',
-                            boxShadow: '0 0 0 2px #fff'
-                          }}
-                        >
-                          +{activePeople.length - 3}
-                        </span>
-                      )}
-                    </span>
-                    gerade aktiv
-                  </span>
-                )}
               </div>
             </div>
 
-            <Continue pages={pages} onOpen={open} onNew={newPage} active={active} userId={userId} />
+            <Continue pages={pages} onOpen={open} onNew={newPage} active={active} userId={userId} ctx={ctx} />
 
             <div className="split">
               <section aria-live="polite" style={{ minWidth: 0 }}>
@@ -287,12 +261,14 @@ function Header({
   ctx,
   name,
   pages,
-  onNew
+  onNew,
+  online
 }: {
   ctx: Ctx;
   name: string;
   pages: PageRow[];
   onNew: (kind: PageKind, folderId?: string | null, title?: string) => void;
+  online: Online[];
 }) {
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
@@ -493,7 +469,7 @@ function Header({
         )}
       </div>
 
-      <ProfileMenu ctx={ctx} name={name} />
+      <ProfileMenu ctx={ctx} name={name} online={online} />
     </header>
   );
 }
@@ -511,13 +487,15 @@ function Continue({
   onOpen,
   onNew,
   active,
-  userId
+  userId,
+  ctx
 }: {
   pages: PageRow[];
   onOpen: (p: PageRow) => void;
   onNew: (kind: PageKind) => void;
   active: Active[];
   userId: string;
+  ctx: Ctx;
 }) {
   const hero = pages[0];
   const rest = pages.slice(1, 4);
@@ -610,7 +588,10 @@ function Continue({
               {who}
             </span>
           ) : (
-            <span>{ago(hero.updated_at)}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <AuthorsChip pageId={hero.id} ownerId={hero.owner_id ?? ''} ctx={ctx} />
+              <span>{ago(hero.updated_at)}</span>
+            </span>
           )}
           <span className="open">
             Öffnen <IcArrow />
@@ -978,7 +959,7 @@ function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[];
  * Profil nach links, der Pfeil zeigt nach rechts und rechts daneben fahren die Symbole aus.
  * Alles bleibt in der Kopfzeile. Klick aufs Profil öffnet die Einstellungen.
  */
-function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
+function ProfileMenu({ ctx, name, online }: { ctx: Ctx; name: string; online: Online[] }) {
   const items: [string, () => void][] = [
     ['Einstellungen', () => go('#/settings')],
     ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
@@ -987,6 +968,7 @@ function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
   ];
   return (
     <div className="st-mewrap">
+      <PresenceFaces people={online} label="Gerade aktiv" compact />
       <button className="st-mebtn" title={ctx.email} onClick={() => go('#/settings')}>
         <span className="avatar">{initial(name || '?')}</span>
         <span className="st-pname">{name}</span>

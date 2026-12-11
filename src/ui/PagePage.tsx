@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePresencePage } from '../lib/presence';
+import { DocPeers } from './presenceUi';
 import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
@@ -50,6 +52,7 @@ type Row = {
 export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const { userId } = ctx;
   useScrollLine();
+  usePresencePage(id);
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
             coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
@@ -183,6 +186,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           </div>
           {!row.trash_at && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <DocPeers pageId={id} />
               {!reader && <ModeMenu mode={effMode} setMode={setMode} canEdit={canEdit} />}
               {!reader && <ShareMenu page={row} ctx={ctx} isOwner={isOwner} ownerName={ownerName} />}
             </div>
@@ -276,6 +280,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
         {!row.trash_at && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            <DocPeers pageId={row.id} />
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
               <Clock start={row.created_at} end={row.ended_at} />
               {!row.ended_at && !viewer && (

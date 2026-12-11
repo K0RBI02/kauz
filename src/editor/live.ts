@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import type { RealtimeChannel } from '@supabase/supabase-js';
@@ -16,12 +16,50 @@ export const LIVE = Symbol('live');
 const COLORS = ['#2e62b8', '#b3261e', '#2f7d4f', '#8a4fb3', '#b36b1e', '#1e8a8a'];
 export const colorFor = (id: string) => COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 
+// Wer ist gerade im selben Dokument (aus den Cursor-Daten), je Seite
+export type Peer = { id: string; name: string; page: string | null };
+const peers = new Map<string, Peer[]>();
+const peerSubs = new Set<() => void>();
+const NONE: Peer[] = [];
+
+/** Andere Personen, die dieses Dokument gerade geöffnet haben. */
+export function useDocPeers(pageId: string): Peer[] {
+  return useSyncExternalStore(
+    (f) => {
+      peerSubs.add(f);
+      return () => peerSubs.delete(f);
+    },
+    () => peers.get(pageId) ?? NONE
+  );
+}
+
 export function useLive(pageId: string, ydoc: Y.Doc, me: { id: string; name: string }, enabled: boolean) {
   const awareness = useMemo(() => new Awareness(ydoc), [ydoc]);
 
   useEffect(() => {
-    awareness.setLocalStateField('user', { name: me.name || 'Jemand', color: colorFor(me.id) });
+    awareness.setLocalStateField('user', { name: me.name || 'Jemand', color: colorFor(me.id), id: me.id });
   }, [awareness, me.id, me.name]);
+
+  useEffect(() => {
+    const update = () => {
+      const m = new Map<string, Peer>();
+      awareness.getStates().forEach((st, client) => {
+        const u = (st as { user?: { id?: string; name?: string } }).user;
+        if (client === awareness.clientID || !u || u.id === me.id) return;
+        const id = u.id || `c${client}`;
+        m.set(id, { id, name: u.name || 'Jemand', page: pageId });
+      });
+      peers.set(pageId, Array.from(m.values()));
+      for (const f of peerSubs) f();
+    };
+    awareness.on('change', update);
+    update();
+    return () => {
+      awareness.off('change', update);
+      peers.delete(pageId);
+      for (const f of peerSubs) f();
+    };
+  }, [awareness, pageId, me.id]);
 
   useEffect(() => {
     if (!enabled) return;

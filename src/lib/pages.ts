@@ -457,7 +457,12 @@ export function fromBase64(b64: string): Uint8Array {
   return out;
 }
 
-/** Speichert ein lokales Yjs-Update und schiebt „zuletzt bearbeitet“ nach vorn. */
+/**
+ * Speichert ein lokales Yjs-Update und schiebt „zuletzt bearbeitet“ nach vorn.
+ * Mit Migration 012 wird zusätzlich vermerkt, wer an der Seite mitgearbeitet hat
+ * (page_contributors). Das bleibt erhalten, auch wenn page_updates später
+ * zusammengeführt werden.
+ */
 export async function saveUpdate(pageId: string, workspaceId: string, userId: string, update: Uint8Array) {
   const id = uuid();
   const t = now();
@@ -469,7 +474,26 @@ export async function saveUpdate(pageId: string, workspaceId: string, userId: st
     );
     await tx.execute('UPDATE pages SET updated_at = ? WHERE id = ?', [t, pageId]);
   });
+  noteContributor(pageId, workspaceId, userId, t).catch(() => {});
   return id;
+}
+
+/** Beteiligung höchstens alle zehn Minuten neu schreiben, sonst Upload bei jedem Tippen. */
+async function noteContributor(pageId: string, workspaceId: string, userId: string, t: string) {
+  const { hasTeamExtras } = await import('./features');
+  if (!(await hasTeamExtras())) return;
+  const cid = `${pageId}:${userId}`;
+  const seen = await db.getOptional<{ last_at: string }>('SELECT last_at FROM page_contributors WHERE id = ?', [cid]);
+  if (seen && Date.now() - new Date(seen.last_at.replace(' ', 'T')).getTime() < 10 * 60000) return;
+  if (seen) await db.execute('UPDATE page_contributors SET last_at = ? WHERE id = ?', [t, cid]);
+  else
+    await db.execute('INSERT INTO page_contributors (id, page_id, workspace_id, user_id, last_at) VALUES (?, ?, ?, ?, ?)', [
+      cid,
+      pageId,
+      workspaceId,
+      userId,
+      t
+    ]);
 }
 
 /**
@@ -477,7 +501,12 @@ export async function saveUpdate(pageId: string, workspaceId: string, userId: st
  * gelöscht werden nur die Zeilen, die im neuen Update enthalten sind.
  */
 export async function compactPage(pageId: string, workspaceId: string, userId: string) {
-  const rows = await db.getAll<{ id: string; data: string }>('SELECT id, data FROM page_updates WHERE page_id = ?', [pageId]);
+  // Nur die eigenen Änderungen zusammenführen. So bleibt erkennbar, wer sonst noch
+  // an der Seite mitgeschrieben hat (Beteiligte), auch ohne Migration 012.
+  const rows = await db.getAll<{ id: string; data: string }>(
+    'SELECT id, data FROM page_updates WHERE page_id = ? AND (created_by = ? OR created_by IS NULL)',
+    [pageId, userId]
+  );
   if (rows.length < 2) return 0;
   const merged = Y.mergeUpdates(rows.map((r) => fromBase64(r.data)));
   await db.writeTransaction(async (tx) => {

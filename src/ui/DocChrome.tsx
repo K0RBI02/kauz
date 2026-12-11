@@ -848,9 +848,11 @@ export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId:
               (SELECT coalesce(nullif(m.name, ''), m.email) FROM workspace_members m WHERE m.user_id = a.user_id ORDER BY m.workspace_id = (SELECT workspace_id FROM pages WHERE id = ?) DESC LIMIT 1),
               (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = a.user_id LIMIT 1)
             ) AS name
-     FROM (SELECT ? AS user_id, 0 AS o UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL) a
+     FROM (SELECT ? AS user_id, 0 AS o
+           UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL
+           UNION SELECT user_id, 1 FROM page_contributors WHERE page_id = ?) a
      GROUP BY a.user_id ORDER BY min(a.o)`,
-    [pageId, ownerId, pageId]
+    [pageId, ownerId, pageId, pageId]
   );
   const list = rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.name || 'Jemand' }));
   if (!list.length) return null;

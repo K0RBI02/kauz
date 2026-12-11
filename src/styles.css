@@ -5752,3 +5752,23 @@ body.chrome .st-hdr {
   background: #fff;
   color: #1f1e1d;
 }
+
+/* Wer ist gerade da (Kopfzeilen): Kürzel mit grünem Punkt, Namen im Tooltip */
+.kpres {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-right: 8px;
+  font-size: 12px;
+  color: #6b6863;
+  white-space: nowrap;
+  cursor: default;
+}
+.kpres-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2f7d4f;
+  box-shadow: 0 0 0 3px #e3f1e8;
+}

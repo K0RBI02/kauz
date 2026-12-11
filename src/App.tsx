@@ -3,6 +3,8 @@ import { listenDeepLinks } from './lib/deeplink';
 import { listenSystem } from './lib/system';
 import { Splash } from './components/Splash';
 import { useNotifier } from './ui/notifier';
+import { useTeamPresence } from './lib/presence';
+import { useTeamIds } from './ui/presenceUi';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
 import { configMissing, connect, signOut, startAuthSync, syncInfo, type Gate } from './lib/sync';
@@ -104,6 +106,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
   // Tray, Strg+Alt+N, Kurzbefehle am App-Symbol, „Teilen mit Fude“
   useEffect(() => (workspaceId ? listenSystem({ workspaceId, userId }) : undefined), [workspaceId, userId]);
   useNotifier(userId, name);
+  useTeamPresence(userId, name, useTeamIds(userId));
 
   if (wsError) return <Center>Workspace-Fehler: {wsError}</Center>;
   if (!workspaceId) return <WaitSync />;

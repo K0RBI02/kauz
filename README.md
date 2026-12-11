@@ -259,3 +259,11 @@ Windows zeigt beim unsignierten Installer „Der Computer wurde durch Windows ge
 - Echte Push-Benachrichtigung bei Anmelde-Anfragen, wenn die App am Handy zu ist (FCM). Bis dahin erscheint die Anfrage, sobald Fude am Handy offen ist.
 - Automatische Updates (braucht einen eigenen Signaturschlüssel).
 - Vorlagen kommen nach dem ersten echten Test.
+
+## Beteiligte und Team-Präsenz (Migration 012, optional)
+
+Ohne diese Migration funktioniert alles wie bisher. Mit ihr bleibt dauerhaft gespeichert, wer an einem Dokument mitgearbeitet hat, und oben rechts sieht man live, wer aus dem Team gerade in Fude ist.
+
+1. `backend/migrations/012_contributors_presence.sql` im SQL-Editor ausführen.
+2. Danach `backend/sync-config.yaml` in PowerSync neu deployen (erst die Migration, dann die Sync-Regeln).
+3. Fude neu starten.
