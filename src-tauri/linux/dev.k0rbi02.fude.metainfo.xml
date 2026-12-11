@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Angaben für Software-Center unter Linux (GNOME Software, KDE Discover). Version und
+     Datum setzt der Release-Build ein. -->
+<component type="desktop-application">
+  <id>dev.k0rbi02.fude</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>Fude</name>
+  <summary>Dokumente und Protokolle, offline und im Team</summary>
+  <developer id="dev.k0rbi02">
+    <name>K0RBI02</name>
+  </developer>
+  <description>
+    <p>
+      Fude ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle.
+      Alles liegt zuerst auf deinem Gerät und funktioniert auch ohne Internet.
+      Sobald eine Verbindung da ist, gleicht Fude deine Geräte im Hintergrund ab.
+    </p>
+    <p>Was Fude kann:</p>
+    <ul>
+      <li>Dokumente und Protokolle mit Checklisten, Aufgaben und Fristen</li>
+      <li>Gemeinsam im Team schreiben, mit Live-Cursorn und Kommentaren</li>
+      <li>Sehen, wer gerade aktiv ist und wer an einem Dokument beteiligt war</li>
+      <li>Seiten per Link teilen oder als Datei exportieren</li>
+      <li>Diktieren, Schnellnotiz über Strg+Alt+N und Symbol im Infobereich</li>
+      <li>Anmeldung mit Bestätigung auf einem zweiten Gerät oder Authenticator-App</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">Fude.desktop</launchable>
+  <icon type="stock">fude</icon>
+  <url type="homepage">https://getfude.app</url>
+  <categories>
+    <category>Office</category>
+  </categories>
+  <keywords>
+    <keyword>Notizen</keyword>
+    <keyword>Dokumente</keyword>
+    <keyword>Protokoll</keyword>
+    <keyword>Team</keyword>
+    <keyword>Offline</keyword>
+  </keywords>
+  <provides>
+    <binary>fude</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@VERSION@" date="@DATE@">
+      <description>
+        <p>Testbuild @BUILD@.</p>
+      </description>
+    </release>
+  </releases>
+</component>

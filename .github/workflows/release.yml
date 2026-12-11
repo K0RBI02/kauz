@@ -58,6 +58,15 @@ jobs:
 
       - run: npm ci
 
+      # Jede Build-Nummer bekommt eine eigene Version (0.1.<Build>), damit Installer und
+      # Software-Center Updates erkennen. Das Linux-Software-Center bekommt Version und Datum.
+      - name: Version setzen
+        shell: bash
+        run: |
+          V="0.1.${{ github.run_number }}"
+          node -e "const f='src-tauri/tauri.conf.json',c=JSON.parse(require('fs').readFileSync(f));c.version='$V';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          sed -i -e "s/@VERSION@/$V/" -e "s/@DATE@/$(date -u +%F)/" -e "s/@BUILD@/${{ github.run_number }}/" src-tauri/linux/dev.k0rbi02.fude.metainfo.xml
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -110,6 +119,10 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      - name: Version setzen
+        run: |
+          node -e "const f='src-tauri/tauri.conf.json',c=JSON.parse(require('fs').readFileSync(f));c.version='0.1.${{ github.run_number }}';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
       - name: Android-Projekt erzeugen
         run: npm run tauri android init -- --ci
 
