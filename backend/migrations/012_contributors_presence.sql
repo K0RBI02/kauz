@@ -21,12 +21,12 @@ create index if not exists page_contributors_ws on public.page_contributors (wor
 
 -- Bisherige Beteiligte nachtragen (nur echte Konten)
 insert into public.page_contributors (id, page_id, workspace_id, user_id, last_at)
-select distinct on (u.page_id, u.created_by::uuid)
-       u.page_id || ':' || u.created_by, u.page_id, p.workspace_id, u.created_by::uuid, now()
+select distinct on (u.page_id, u.created_by)
+       u.page_id || ':' || u.created_by::text, u.page_id, p.workspace_id, u.created_by, now()
 from public.page_updates u
 join public.pages p on p.id = u.page_id
-where u.created_by ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-  and exists (select 1 from auth.users a where a.id = u.created_by::uuid)
+where u.created_by is not null
+  and exists (select 1 from auth.users a where a.id = u.created_by)
 on conflict (id) do nothing;
 
 alter table public.page_contributors enable row level security;
