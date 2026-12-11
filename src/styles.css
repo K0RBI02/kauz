@@ -5719,3 +5719,23 @@ body.chrome .st-hdr {
   background: #fff;
   color: #1f1e1d;
 }
+
+/* Desktop-Fenster: Die Fensterknöpfe stehen ganz rechts, das Profil rückt nach links.
+   Die Symbolspalte des Profilmenüs bleibt trotzdem am rechten Rand, direkt unter den
+   Fensterknöpfen, so wie ohne eigene Fensterleiste. */
+body.chrome .st-meic {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -131px;
+  padding-top: 0;
+  gap: 4px;
+}
+/* Unsichtbare Brücke vom Profil zur Spalte, damit das Menü beim Hinfahren offen bleibt */
+body.chrome .st-me::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: -140px;
+  height: 16px;
+}

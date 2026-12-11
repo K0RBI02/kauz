@@ -3,10 +3,40 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktopApp } from '../lib/system';
 
 // Eigene Fensterleiste im Fude-Stil: Fude zeichnet den Rahmen selbst (decorations: false).
-// Die Kopfzeilen der Seiten dienen als Griff zum Verschieben, Doppelklick maximiert.
-const HANDLE = '.st-hdr, .pg-hdr, .khdr, .login, .win-drag';
-const NO_DRAG =
-  'button, a, input, textarea, select, label, [contenteditable="true"], [role="button"], [role="switch"], [role="menu"], [role="listbox"], .kbub, .wordmark-link';
+// Verschoben wird nur an freien Stellen der Kopfzeile: nicht auf Knöpfen, Feldern oder
+// Menüs und auch nicht direkt daneben (Abstand GAP), damit man nicht aus Versehen zieht.
+// Gezogen wird erst, wenn sich die Maus ein paar Pixel bewegt; Doppelklick maximiert.
+const HEADERS = '.st-hdr, .pg-hdr, .khdr';
+const ACTIVE =
+  'button, a, input, textarea, select, label, [contenteditable="true"], [role="button"], [role="switch"], [role="menu"], [role="listbox"], [role="dialog"], [tabindex]:not([tabindex="-1"]), .st-sw, .kbub, .kpop, .pop, .wordmark-link';
+const GAP = 12; // Abstand zu Bedienelementen in px
+const MOVE = 4; // so weit muss die Maus wandern, bevor gezogen wird
+const LOGIN_TOP = 48; // Anmeldebildschirme ohne Kopfzeile: oberer Streifen
+
+function near(x: number, y: number, el: Element) {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return false;
+  return x > r.left - GAP && x < r.right + GAP && y > r.top - GAP && y < r.bottom + GAP;
+}
+
+/** Darf an dieser Stelle das Fenster gezogen werden? */
+function canDrag(t: HTMLElement, x: number, y: number) {
+  if (t.closest(ACTIVE) || t.closest('.win-ctl')) return false;
+  const ctl = document.querySelector('.win-ctl');
+  if (ctl && near(x, y, ctl)) return false;
+  const hdr = t.closest(HEADERS);
+  if (hdr) {
+    for (const el of hdr.querySelectorAll(ACTIVE)) if (near(x, y, el)) return false;
+    return true;
+  }
+  // Anmelden, Code-Eingabe, Fehlerseite: nur der leere Streifen ganz oben
+  const login = t.closest('.login');
+  if (login && y < LOGIN_TOP) {
+    for (const el of login.querySelectorAll(ACTIVE)) if (near(x, y, el)) return false;
+    return true;
+  }
+  return false;
+}
 
 export function WindowChrome() {
   const [max, setMax] = useState(false);
@@ -40,17 +70,37 @@ export function WindowChrome() {
     const sync = () => w.isMaximized().then(setMax, () => undefined);
     sync();
     const offP = w.onResized(sync);
+    let start: { x: number; y: number } | null = null;
     const down = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      const t = e.target as HTMLElement;
-      if (!t.closest(HANDLE) || t.closest(NO_DRAG) || t.closest('.win-ctl')) return;
-      if (e.detail === 2) w.toggleMaximize();
-      else w.startDragging();
+      start = null;
+      if (e.button !== 0 || !canDrag(e.target as HTMLElement, e.clientX, e.clientY)) return;
+      if (e.detail === 2) {
+        w.toggleMaximize();
+        return;
+      }
+      start = { x: e.clientX, y: e.clientY };
+    };
+    const move = (e: MouseEvent) => {
+      if (!start) return;
+      if (!(e.buttons & 1)) {
+        start = null;
+        return;
+      }
+      if (Math.abs(e.clientX - start.x) + Math.abs(e.clientY - start.y) < MOVE) return;
+      start = null;
+      w.startDragging();
+    };
+    const up = () => {
+      start = null;
     };
     document.addEventListener('mousedown', down);
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
     return () => {
       document.body.classList.remove('chrome');
       document.removeEventListener('mousedown', down);
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
       offP.then((f) => f());
     };
   }, [on]);
