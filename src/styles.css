@@ -4490,110 +4490,141 @@ body.scrolled .pg-hdr {
 .khdr {
   transition: border-color 0.2s ease;
 }
+/* Breite 0: Das Profil ragt nach links aus seiner Spalte. So verschiebt das Ausfahren
+   der Leiste das Raster (und damit die Suche) nicht. */
 .st-mewrap {
   position: relative;
   justify-self: end;
+  width: 0;
   display: flex;
+  justify-content: flex-end;
   align-items: center;
 }
-.st-mewrap[data-open='true'] {
-  z-index: 60;
+/* Name macht beim Ausfahren Platz, damit die Leiste auch in schmalen Fenstern passt */
+.st-pname {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: max-width 0.26s var(--ease) 0.3s, opacity 0.18s ease 0.3s;
+}
+.st-mewrap:hover .st-pname,
+.st-mewrap:focus-within .st-pname {
+  max-width: 0;
+  opacity: 0;
+  transition: max-width 0.26s var(--ease) 0.18s, opacity 0.14s ease 0.18s;
 }
 .st-mebtn {
-  position: relative;
-  z-index: 2;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
-  padding: 0 12px 0 6px;
-  border: 1px solid transparent;
-  border-radius: 12px;
+  height: 40px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
   font: inherit;
   font-size: 14px;
   color: #1f1e1d;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
-}
-.st-mebtn:hover {
-  background: #f7f6f4;
-}
-/* Offen: Profil und Menü werden eine Fläche */
-.st-mebtn[aria-expanded='true'] {
-  background: #fff;
-  border-color: #e8e6e3;
-  border-bottom-color: #fff;
-  border-radius: 12px 12px 0 0;
 }
 .st-chev {
   color: #8a867f;
-  transition: transform 0.2s ease, color 0.15s ease;
+  transition: transform 0.22s ease 0.18s, color 0.15s ease;
 }
-.st-mebtn:hover .st-chev {
-  color: #1f1e1d;
+/* Leiste: zu Beginn ohne Breite, fährt beim Drüberfahren rechts neben dem Profil aus.
+   Das Profil steht rechtsbündig und gleitet dadurch nach links. Die Verzögerungen
+   sind der Puffer: kurz drüberstreifen öffnet nichts, kurz wegrutschen schließt nichts. */
+.st-pbar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition: grid-template-columns 0.26s var(--ease) 0.3s, opacity 0.18s ease 0.3s;
 }
-.st-mebtn[aria-expanded='true'] .st-chev {
-  transform: rotate(180deg);
-}
-.st-pmenu {
-  position: absolute;
-  z-index: 1;
-  top: calc(100% - 1px);
-  right: 0;
-  min-width: 230px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px;
-  background: #fff;
-  border: 1px solid #e8e6e3;
-  border-radius: 12px 0 12px 12px;
-  box-shadow: 0 16px 32px -14px rgba(31, 30, 29, 0.2);
-  animation: popIn 0.16s var(--ease);
-}
-.st-pmenu[data-closing='true'] {
-  animation: popOut 0.12s ease-in forwards;
-  pointer-events: none;
-}
-.st-pi {
+.st-pbar-in {
+  min-width: 0;
+  /* schneidet seitlich ab (für das Ausfahren), lässt unten Platz für den Tooltip */
+  clip-path: inset(-6px 0 -48px -6px);
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
+  gap: 2px;
+}
+.st-mewrap:hover .st-pbar,
+.st-mewrap:focus-within .st-pbar {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  transition: grid-template-columns 0.26s var(--ease) 0.18s, opacity 0.18s ease 0.22s;
+}
+.st-mewrap:hover .st-chev,
+.st-mewrap:focus-within .st-chev {
+  transform: rotate(-90deg);
   color: #1f1e1d;
-  text-align: left;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.12s ease;
 }
-.st-pi svg {
-  color: #6b6863;
+.st-pbar-in::before {
+  content: '';
   flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 6px 0 2px;
+  background: #eceae7;
 }
-.st-pi:hover,
-.st-pi:focus-visible {
-  background: #f7f6f4;
+.st-pwrap {
+  position: relative;
+  display: flex;
 }
-.st-pi.out,
-.st-pi.out svg {
-  color: #b3261e;
+.st-pic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #55524e;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
-.st-pi.out:hover {
+.st-pic:hover,
+.st-pic:focus-visible {
+  background: #f4f3f1;
+  color: #1f1e1d;
+}
+.st-pic.out:hover {
+  color: #c0504d;
   background: #fbe4e1;
 }
-.st-psep {
-  height: 1px;
-  background: #eceae7;
-  margin: 4px;
+.st-ptip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1f1e1d;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.st-pwrap:last-child .st-ptip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.st-pwrap:hover .st-ptip,
+.st-pic:focus-visible + .st-ptip {
+  opacity: 1;
+  visibility: visible;
 }
 .ib-av {
   width: 24px;
@@ -5720,7 +5751,4 @@ body.chrome .st-hdr {
   border-radius: 6px;
   background: #fff;
   color: #1f1e1d;
-}
-.st-mewrap .scrim {
-  z-index: 0;
 }

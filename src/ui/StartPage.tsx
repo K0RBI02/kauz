@@ -1,5 +1,5 @@
 import { SettingsBody } from './SettingsPage';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, ftsAvailable } from '../lib/db';
 import {
   createFolder,
@@ -974,18 +974,11 @@ function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[];
 }
 
 /**
- * Profil oben rechts. Klick klappt das Menü direkt unter dem Profil auf; Profil und
- * Menü bilden dabei eine Fläche (wie ein aufgeklappter Reiter).
+ * Profil oben rechts. Beim Drüberfahren (mit kurzer Verzögerung als Puffer) gleitet das
+ * Profil nach links, der Pfeil zeigt nach rechts und rechts daneben fahren die Symbole aus.
+ * Alles bleibt in der Kopfzeile. Klick aufs Profil öffnet die Einstellungen.
  */
 function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
-  const pop = usePop();
-  const open = pop.open && !pop.closing;
-  useEffect(() => {
-    if (!pop.open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && pop.close();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [pop.open, pop.close]);
   const items = [
     ['Einstellungen', () => go('#/settings')],
     ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
@@ -993,29 +986,20 @@ function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
     ['Abmelden', () => signOut()]
   ] as const;
   return (
-    <div className="st-mewrap" data-open={open}>
-      {pop.open && <div className="scrim" onClick={pop.close} aria-hidden="true" />}
-      <button className="st-mebtn" aria-haspopup="menu" aria-expanded={open} title={ctx.email} onClick={pop.toggle}>
+    <div className="st-mewrap">
+      <button className="st-mebtn" title={ctx.email} onClick={() => go('#/settings')}>
         <span className="avatar">{initial(name || '?')}</span>
-        {name}
+        <span className="st-pname">{name}</span>
         <svg className="st-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
-      {pop.open && (
-        <div className="st-pmenu" role="menu" aria-label="Konto" data-closing={pop.closing}>
+      <div className="st-pbar" role="menu" aria-label="Konto">
+        <div className="st-pbar-in">
           {items.map(([l, run]) => (
-            <Fragment key={l}>
-              {l === 'Abmelden' && <div className="st-psep" />}
-              <button
-                className={`st-pi${l === 'Abmelden' ? ' out' : ''}`}
-                role="menuitem"
-                onClick={() => {
-                  pop.close();
-                  run();
-                }}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <span key={l} className="st-pwrap">
+              <button className={`st-pic${l === 'Abmelden' ? ' out' : ''}`} role="menuitem" aria-label={l} onClick={run}>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   {l === 'Einstellungen' && (
                       <>
                         <circle cx="12" cy="12" r="3" />
@@ -1041,12 +1025,14 @@ function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
                       </>
                     )}
                 </svg>
-                {l}
               </button>
-            </Fragment>
+              <span className="st-ptip" role="tooltip">
+                {l}
+              </span>
+            </span>
           ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }
