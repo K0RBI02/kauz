@@ -31,6 +31,9 @@ on conflict (id) do nothing;
 
 alter table public.page_contributors enable row level security;
 
+-- Für den Offline-Sync freigeben
+alter publication powersync add table public.page_contributors;
+
 drop policy if exists pc_r on public.page_contributors;
 create policy pc_r on public.page_contributors for select to authenticated
   using (public.session_ok() and public.can_read_page(page_id));
