@@ -6033,6 +6033,10 @@ body.chrome .st-hdr {
     margin: 20pt 0 6pt;
     break-after: avoid;
   }
+  .kbody > :first-child,
+  .kdocbody {
+    margin-top: 0 !important;
+  }
   .kbody h3 {
     font-size: 11.5pt;
     font-weight: 600;
@@ -6070,19 +6074,61 @@ body.chrome .st-hdr {
   .kbody li[data-checked='true'] > div {
     color: #8a867f;
   }
+  /* Tabellen: ohne Bearbeitungs-Spalten (Zeilennummern, Buchstaben, Löschen, + Zeile/Spalte),
+     Breite passt sich dem Blatt an */
   .kbody .tableWrapper,
   .ktable,
-  .kgrid {
+  .kgrid,
+  [data-chart],
+  .react-renderer {
     break-inside: avoid;
-    font-size: 9.5pt;
+  }
+  .kletters,
+  .kgut,
+  .kresize,
+  .kmodfoot .knp,
+  .kgrid th[aria-hidden='true'],
+  .kgrid td:has(> .kdel),
+  .kgrid td:has(> :only-child.kdel),
+  .kgrid tr > :last-child:empty {
+    display: none !important;
+  }
+  .kgrid {
+    overflow: visible !important;
+  }
+  .kgrid table {
+    width: 100% !important;
+    table-layout: auto !important;
+    font-size: 9.5pt !important;
+  }
+  .kgrid th,
+  .kgrid td {
+    width: auto !important;
+  }
+  .kgrid .kcell {
+    overflow: visible !important;
+    text-overflow: clip !important;
+    /* Eingabefelder so breit wie ihr Inhalt, damit nichts abgeschnitten wird */
+    field-sizing: content;
+    min-width: 100% !important;
+  }
+  /* Überschrift mit ihrer Unterzeile und dem ersten Absatz zusammenhalten */
+  .kbody h2 + p,
+  .kbody h2 + p + p,
+  .kbody h3 + p {
+    break-after: avoid;
+  }
+  .kbody ul[data-type='taskList'] {
+    break-inside: avoid;
   }
   /* Kopfbereich wie in der App (Titel, Chips, Teilnehmer), darunter ein feiner Strich */
   .kmeta,
   .mpage-m,
   .pr-dabei {
-    margin: 8pt 0 22pt !important;
+    margin: 9pt 0 20pt !important;
     padding-bottom: 14pt !important;
-    border-bottom: 0.5pt solid #d6d5d0 !important;
+    /* kräftig genug, dass er auch auf Laser- und Tintendruckern sauber kommt */
+    border-bottom: 1.2pt solid #8f8c86 !important;
   }
   .pr-pp-x,
   .pr-pp-add {
