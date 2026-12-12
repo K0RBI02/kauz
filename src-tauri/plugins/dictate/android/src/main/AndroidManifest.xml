@@ -8,14 +8,6 @@
     </queries>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
-        <!-- PDF-Export auf älteren Android-Versionen (vor 10): Datei an das PDF-Programm geben -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.kauzfiles"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/kauz_files" />
-        </provider>
         <!-- Ergänzt die Haupt-Activity der App: „Teilen mit Kauz“ und Kurzbefehle am App-Symbol -->
         <activity android:name="dev.k0rbi02.kauz.MainActivity" android:exported="true">
             <intent-filter android:label="Kauz">

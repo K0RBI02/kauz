@@ -163,7 +163,8 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
         val out = File(dir, name)
         tmp.copyTo(out, overwrite = true)
         tmp.delete()
-        return FileProvider.getUriForFile(activity, activity.packageName + ".kauzfiles", out)
+        // FileProvider der App (von Tauri angelegt, deckt den externen Speicher ab)
+        return FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", out)
     }
 
     private fun openPdf(uri: Uri) {
