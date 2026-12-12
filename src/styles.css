@@ -5955,3 +5955,170 @@ body.chrome .st-hdr {
   justify-content: center;
   color: #55524e;
 }
+
+/* ── Druck und PDF im Kauz-Stil ─────────────────────────────────────────────
+   Gleiches Layout für „Drucken“ und „Als PDF speichern“: weißes Blatt, Kopf mit
+   Schriftzug und Ablageort, Titel in der Serifenschrift, ruhige Metazeile statt Chips,
+   Fußzeile mit Seitenzahl (wo die Webansicht Seitenränder unterstützt). */
+.print-only {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 18mm 20mm 20mm;
+    @bottom-left {
+      content: 'Erstellt mit Kauz';
+      font: 7.5pt 'Inter Variable', Inter, sans-serif;
+      color: #8a867f;
+    }
+    @bottom-right {
+      content: 'Seite ' counter(page) ' von ' counter(pages);
+      font: 7.5pt 'Inter Variable', Inter, sans-serif;
+      color: #8a867f;
+    }
+  }
+  html,
+  body,
+  #root,
+  .kpage,
+  .kart,
+  .kcol,
+  .pr-main,
+  .m-docv,
+  .m-paper2,
+  .mpage {
+    background: #fff !important;
+  }
+  body {
+    color: #1f1e1d;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-head {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 7pt;
+    margin-bottom: 26pt;
+    border-bottom: 0.8pt solid #2a3b55;
+  }
+  .print-mark {
+    font-size: 12pt;
+    color: #2a3b55;
+  }
+  .print-where {
+    font: 600 7.5pt 'Inter Variable', Inter, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #6b6863;
+  }
+  .kart h1.title,
+  .pr-main h1.title,
+  .mpage-t {
+    font-family: var(--serif) !important;
+    font-size: 25pt !important;
+    line-height: 1.15 !important;
+    font-weight: 400 !important;
+    margin: 0 0 7pt !important;
+    padding: 0 !important;
+    color: #1f1e1d !important;
+  }
+  .print-meta {
+    margin: 0 0 22pt;
+    padding-bottom: 12pt;
+    border-bottom: 0.5pt solid #d6d5d0;
+    font: 8.5pt/1.5 'Inter Variable', Inter, sans-serif;
+    color: #6b6863;
+  }
+  .kmeta,
+  .mpage-m,
+  .kol-wrap,
+  .kdock,
+  .kbanner,
+  .banner {
+    display: none !important;
+  }
+  .pr-date {
+    font: 600 8pt 'Inter Variable', Inter, sans-serif !important;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #6b6863 !important;
+    margin: 0 0 4pt !important;
+  }
+  /* Text */
+  .kbody,
+  .pr-txt {
+    font-size: 10.5pt !important;
+    line-height: 1.6 !important;
+    color: #1f1e1d !important;
+  }
+  .kbody h2 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: 15pt;
+    margin: 20pt 0 6pt;
+    break-after: avoid;
+  }
+  .kbody h3 {
+    font-size: 11.5pt;
+    font-weight: 600;
+    margin: 14pt 0 4pt;
+    break-after: avoid;
+  }
+  .kbody p {
+    margin: 0 0 7pt;
+    orphans: 3;
+    widows: 3;
+  }
+  .kbody a {
+    color: #2a3b55;
+    text-decoration: underline;
+    text-decoration-thickness: 0.5pt;
+  }
+  .kbody blockquote {
+    margin: 10pt 0;
+    padding: 2pt 0 2pt 11pt;
+    border-left: 2pt solid #bfd3e6;
+    color: #55524e;
+  }
+  .kbody hr {
+    border: 0;
+    border-top: 0.5pt solid #d6d5d0;
+    margin: 16pt 0;
+  }
+  .kbody mark {
+    background: #e4edf6;
+    color: inherit;
+  }
+  .kbody input[type='checkbox'] {
+    accent-color: #2a3b55;
+  }
+  .kbody li[data-checked='true'] > div {
+    color: #8a867f;
+  }
+  .kbody .tableWrapper,
+  .ktable,
+  .kgrid {
+    break-inside: avoid;
+    font-size: 9.5pt;
+  }
+  /* Protokoll: Teilnehmer als schlichte Textzeile */
+  .pr-dabei {
+    padding-bottom: 10pt !important;
+    margin-bottom: 4pt;
+    border-bottom: 0.5pt solid #d6d5d0 !important;
+    gap: 4pt 10pt !important;
+    font-size: 9pt;
+  }
+  .pr-pp {
+    background: none !important;
+    padding: 0 !important;
+  }
+  .pr-pp-av {
+    display: none !important;
+  }
+}

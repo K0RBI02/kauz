@@ -856,7 +856,8 @@ export function CreatedChip({ id, created, isOwner }: { id: string; created: str
   );
 }
 
-export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId: string; ctx: Ctx }) {
+/** Beteiligte einer Seite (Eigentümer zuerst), mit Anzeigenamen. */
+export function useAuthors(pageId: string, ownerId: string, ctx: Ctx) {
   const rows = useWatch<{ user_id: string; name: string | null }>(
     `SELECT a.user_id,
             coalesce(
@@ -869,7 +870,11 @@ export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId:
      GROUP BY a.user_id ORDER BY min(a.o)`,
     [pageId, ownerId, pageId, pageId]
   );
-  const list = rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.name || 'Jemand' }));
+  return rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.name || 'Jemand' }));
+}
+
+export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId: string; ctx: Ctx }) {
+  const list = useAuthors(pageId, ownerId, ctx);
   if (!list.length) return null;
   const top = list.slice(0, 3);
   const more = list.length - 3;
