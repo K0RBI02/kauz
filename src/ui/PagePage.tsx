@@ -313,6 +313,10 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                 </button>
               </>
             )}
+            {/* Teilen und Export wie im Dokument (gleiche Komponente) */}
+            {!viewer && !row.trash_at && (
+              <ShareMenu page={row} ctx={ctx} isOwner={row.owner_id === userId} ownerName={members.find((m) => m.user_id === row.owner_id)?.name} />
+            )}
           </div>
         )}
       </header>
