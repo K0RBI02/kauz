@@ -75,6 +75,11 @@ fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<
             op.set_print_settings(&s);
             let page = gtk::PageSetup::new();
             page.set_paper_size(&gtk::PaperSize::new(Some(&gtk::PAPER_NAME_A4)));
+            // WebKitGTK übernimmt die Seitenränder aus @page nicht, daher hier wie im Druck-CSS
+            page.set_top_margin(18.0, gtk::Unit::Mm);
+            page.set_bottom_margin(20.0, gtk::Unit::Mm);
+            page.set_left_margin(20.0, gtk::Unit::Mm);
+            page.set_right_margin(20.0, gtk::Unit::Mm);
             op.set_page_setup(&page);
             let t1 = tx.clone();
             op.connect_finished(move |_| {

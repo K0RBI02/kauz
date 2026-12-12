@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Wordmark } from '../components/Wordmark';
 import { usePresencePage } from '../lib/presence';
 import { DocPeers } from './presenceUi';
 import type { Editor as TEditor } from '@tiptap/react';
@@ -237,6 +238,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   people={members}
                 />
               </div>
+              <PrintEnd />
             </div>
           </article>
         </div>
@@ -500,3 +502,12 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
   );
 }
 
+
+/** Linux (WebKitGTK) kann keine Fußzeile im Seitenrand drucken: dort steht das Logo am Ende. */
+function PrintEnd() {
+  return (
+    <div className="print-only print-end" aria-hidden="true">
+      <Wordmark className="wordmark" />
+    </div>
+  );
+}
