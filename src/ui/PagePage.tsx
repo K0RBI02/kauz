@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PrintHead, PrintMeta } from './PrintHead';
 import { usePresencePage } from '../lib/presence';
 import { DocPeers } from './presenceUi';
 import type { Editor as TEditor } from '@tiptap/react';
@@ -220,9 +219,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             />
             <div className="kcol">
               {banners}
-              <PrintHead kind="Dokument" place={row.folder} />
               <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly || effMode !== 'edit'} kind={row.kind} />
-              <PrintMeta pageId={row.id} ownerId={row.owner_id} ctx={ctx} created={row.created_at} deadline={row.deadline_done ? null : row.deadline} />
               <div className="kmeta">
                 <CreatedChip id={row.id} created={row.created_at} isOwner={isOwner && canEdit} />
                 <AuthorsChip pageId={row.id} ownerId={row.owner_id} ctx={ctx} />
@@ -320,7 +317,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       <main className="pr-main">
         <section style={{ minWidth: 0 }}>
           {banners}
-          <PrintHead kind="Protokoll" place={row.folder} />
           <p className="pr-date">Protokoll · {protoDateLine(row.created_at, row.ended_at)}</p>
           <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
           <Dabei ydoc={protoDoc} members={members} ownerId={row.owner_id} meId={userId} meName={ctx.name} readOnly={!!row.trash_at || viewer} />

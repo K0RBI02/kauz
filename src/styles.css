@@ -3679,11 +3679,6 @@ nav.areas {
     box-shadow: none !important;
     transform: none !important;
   }
-  .kchip,
-  .kauth {
-    background: none;
-    padding-left: 0;
-  }
   .kchip-add {
     display: none;
   }
@@ -5957,9 +5952,9 @@ body.chrome .st-hdr {
 }
 
 /* ── Druck und PDF im Kauz-Stil ─────────────────────────────────────────────
-   Gleiches Layout für „Drucken“ und „Als PDF speichern“: weißes Blatt, Kopf mit
-   Schriftzug und Ablageort, Titel in der Serifenschrift, ruhige Metazeile statt Chips,
-   Fußzeile mit Seitenzahl (wo die Webansicht Seitenränder unterstützt). */
+   Gleiches Layout für „Drucken“ und „Als PDF speichern“: weißes Blatt, Titel in der
+   Serifenschrift, Metazeile mit den Beteiligten als Kürzel wie in der App, unten links der
+   Kauz-Schriftzug und rechts die Seitenzahl (wo die Webansicht Seitenränder unterstützt). */
 .print-only {
   display: none;
 }
@@ -5968,9 +5963,8 @@ body.chrome .st-hdr {
     size: A4;
     margin: 18mm 20mm 20mm;
     @bottom-left {
-      content: 'Erstellt mit Kauz';
-      font: 7.5pt 'Inter Variable', Inter, sans-serif;
-      color: #8a867f;
+      content: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244.0%22 height=%2213%22 viewBox=%22-10 -82 1800 532%22%3E%3Cg fill=%22%232A3B55%22 fill-rule=%22evenodd%22%3E%3Cpath d=%22M 0 -52 L 150 0 L 290 0 L 440 -52 L 440 144 L 260 220 L 440 296 L 440 407 Q 440 440 407 440 L 96 440 Q 0 440 0 344 Z M 76 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z M 246 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z%22/%3E%3Cpath d=%22M704.0 -78.0 L920.6 409.8 Q934.0 440.0 901.0 440.0 L507.0 440.0 Q474.0 440.0 487.4 409.8 Z%22/%3E%3Cpath d=%22M948 -52 L1332 -52 L1332 260.0 A192.0 192.0 0 0 1 948 260.0 Z%22/%3E%3Cpath d=%22M1396 -52 L1780 -52 L1396 344 Z%22/%3E%3Cpath d=%22M1780.0 44.1 L1780.0 387.2 Q1780.0 440.0 1727.2 440.0 L1411.4 440.0 Q1396.0 440.0 1406.7 428.9 Z%22/%3E%3C/g%3E%3C/svg%3E");
+      vertical-align: middle;
     }
     @bottom-right {
       content: 'Seite ' counter(page) ' von ' counter(pages);
@@ -5995,26 +5989,11 @@ body.chrome .st-hdr {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  * {
+    caret-color: transparent !important;
+  }
   .print-only {
     display: block !important;
-  }
-  .print-head {
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 7pt;
-    margin-bottom: 26pt;
-    border-bottom: 0.8pt solid #2a3b55;
-  }
-  .print-mark {
-    font-size: 12pt;
-    color: #2a3b55;
-  }
-  .print-where {
-    font: 600 7.5pt 'Inter Variable', Inter, sans-serif;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #6b6863;
   }
   .kart h1.title,
   .pr-main h1.title,
@@ -6027,15 +6006,6 @@ body.chrome .st-hdr {
     padding: 0 !important;
     color: #1f1e1d !important;
   }
-  .print-meta {
-    margin: 0 0 22pt;
-    padding-bottom: 12pt;
-    border-bottom: 0.5pt solid #d6d5d0;
-    font: 8.5pt/1.5 'Inter Variable', Inter, sans-serif;
-    color: #6b6863;
-  }
-  .kmeta,
-  .mpage-m,
   .kol-wrap,
   .kdock,
   .kbanner,
@@ -6106,19 +6076,16 @@ body.chrome .st-hdr {
     break-inside: avoid;
     font-size: 9.5pt;
   }
-  /* Protokoll: Teilnehmer als schlichte Textzeile */
+  /* Kopfbereich wie in der App (Titel, Chips, Teilnehmer), darunter ein feiner Strich */
+  .kmeta,
+  .mpage-m,
   .pr-dabei {
-    padding-bottom: 10pt !important;
-    margin-bottom: 4pt;
+    margin: 8pt 0 22pt !important;
+    padding-bottom: 14pt !important;
     border-bottom: 0.5pt solid #d6d5d0 !important;
-    gap: 4pt 10pt !important;
-    font-size: 9pt;
   }
-  .pr-pp {
-    background: none !important;
-    padding: 0 !important;
-  }
-  .pr-pp-av {
+  .pr-pp-x,
+  .pr-pp-add {
     display: none !important;
   }
 }
