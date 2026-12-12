@@ -51,6 +51,8 @@ type FolderRow = {
   name: string;
   workspace_id: string;
   team: number;
+  /** Grundordner eines Bereichs: weder umbenennen noch auflösen */
+  fixed: number;
   ws_name: string | null;
   n: number;
 };
@@ -95,6 +97,8 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   );
   const folders = useWatch<FolderRow>(
     `SELECT f.id, f.name, f.workspace_id, CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team, w.name AS ws_name,
+            -- Grundordner (beim Anlegen von Team bzw. eigenem Bereich entstanden: „Privat“, Teamordner)
+            CASE WHEN f.id = (SELECT o.id FROM folders o WHERE o.workspace_id = f.workspace_id ORDER BY o.created_at, o.id LIMIT 1) THEN 1 ELSE 0 END AS fixed,
             (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      ORDER BY team, w.name, f.pos, f.name`,
@@ -745,8 +749,8 @@ function FolderPane({
   onNew: (kind: PageKind) => void;
 }) {
   const [renamingRaw, setRenaming] = useState(() => location.hash.endsWith('?rename'));
-  // Teamordner tragen den Namen des Teams und lassen sich hier nicht umbenennen
-  const renaming = renamingRaw && !folder?.team;
+  // Grundordner („Privat“, Teamordner) gehören zum Bereich: nicht umbenennen, nicht auflösen
+  const renaming = renamingRaw && !folder?.fixed;
   const [draft, setDraft] = useState('');
   const menu = usePop();
   const add = usePop();
@@ -789,8 +793,8 @@ function FolderPane({
         ) : (
           <h2
             className="serif"
-            onDoubleClick={folder.team ? undefined : () => setRenaming(true)}
-            title={folder.team ? undefined : 'Doppelklick zum Umbenennen'}
+            onDoubleClick={folder.fixed ? undefined : () => setRenaming(true)}
+            title={folder.fixed ? undefined : 'Doppelklick zum Umbenennen'}
           >
             {folder.name || 'Ohne Namen'}
           </h2>
@@ -810,29 +814,29 @@ function FolderPane({
             </button>
           </Pop>
         </div>
-        <div style={{ position: 'relative', alignSelf: 'center' }}>
-          <button className="btn icon" onClick={menu.toggle} aria-label="Ordner-Aktionen" aria-haspopup="menu">
-            <IcMore />
-          </button>
-          <Pop state={menu} label="Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-            {!folder.team && (
+        {!folder.fixed && (
+          <div style={{ position: 'relative', alignSelf: 'center' }}>
+            <button className="btn icon" onClick={menu.toggle} aria-label="Ordner-Aktionen" aria-haspopup="menu">
+              <IcMore />
+            </button>
+            <Pop state={menu} label="Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
               <button className="item" onClick={() => (menu.close(), setRenaming(true))}>
                 Umbenennen
               </button>
-            )}
-            <button
-              className="item danger"
-              onClick={async () => {
-                menu.close();
-                await deleteFolder(folder.id);
-                go(href.start());
-                toast(`Ordner „${folder.name}“ gelöscht. Die Seiten darin sind noch da.`);
-              }}
-            >
-              Ordner auflösen
-            </button>
-          </Pop>
-        </div>
+              <button
+                className="item danger"
+                onClick={async () => {
+                  menu.close();
+                  await deleteFolder(folder.id);
+                  go(href.start());
+                  toast(`Ordner „${folder.name}“ gelöscht. Die Seiten darin sind noch da.`);
+                }}
+              >
+                Ordner auflösen
+              </button>
+            </Pop>
+          </div>
+        )}
       </div>
       <div style={{ marginTop: 12 }}>
         {pages.map((p) => (
