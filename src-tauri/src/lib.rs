@@ -74,6 +74,7 @@ async fn disconnect<R: Runtime>(app: AppHandle<R>, handle: usize) -> Result<(), 
 }
 
 mod desktop;
+mod pdf;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -141,7 +142,8 @@ pub fn run() {
             set_session,
             connect,
             disconnect,
-            desktop::set_close_to_tray
+            desktop::set_close_to_tray,
+            pdf::save_pdf
         ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten von Kauz");

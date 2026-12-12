@@ -1,0 +1,132 @@
+//! Seite direkt als PDF speichern (PC). Kein Druckdialog: Die Webansicht schreibt die Seite mit
+//! den Druck-Stilen der App (nur das Dokument, A4) in eine Datei unter „Downloads“, danach wird
+//! sie im PDF-Programm geöffnet. Windows über WebView2 (PrintToPdf), Linux über WebKitGTK.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::Duration;
+use tauri::{Manager, Runtime, WebviewWindow};
+
+/// Freien Dateinamen in `dir` finden: „Titel.pdf“, sonst „Titel (2).pdf“ usw.
+fn target(dir: &Path, title: &str) -> PathBuf {
+    let clean: String = title
+        .chars()
+        .map(|c| if "\\/:*?\"<>|\n\r\t".contains(c) { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(80)
+        .collect();
+    let base = if clean.is_empty() { "Kauz".to_string() } else { clean };
+    let mut p = dir.join(format!("{base}.pdf"));
+    let mut n = 2;
+    while p.exists() {
+        p = dir.join(format!("{base} ({n}).pdf"));
+        n += 1;
+    }
+    p
+}
+
+fn open_file(p: &Path) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(p).spawn();
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("xdg-open").arg(p).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(p).spawn();
+}
+
+#[tauri::command]
+pub async fn save_pdf<R: Runtime>(window: WebviewWindow<R>, title: String) -> Result<String, String> {
+    let dir = window
+        .app_handle()
+        .path()
+        .download_dir()
+        .map_err(|e| format!("Downloads-Ordner nicht gefunden: {e}"))?;
+    let _ = std::fs::create_dir_all(&dir);
+    let path = target(&dir, &title);
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    write(&window, path.clone(), tx)?;
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(Duration::from_secs(60))
+            .unwrap_or_else(|_| Err("Zeitüberschreitung beim Schreiben".into()))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    res?;
+    open_file(&path);
+    Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+#[cfg(target_os = "linux")]
+fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
+    window
+        .with_webview(move |pv| {
+            use webkit2gtk::PrintOperationExt;
+            // Der „In Datei drucken“-Drucker von GTK heißt in der Systemsprache (z. B. „In Datei
+            // drucken“); sein Name kommt aus der Übersetzung von GTK selbst.
+            let printer = glib::dgettext(Some("gtk30"), "Print to File").to_string();
+            let op = webkit2gtk::PrintOperation::new(&pv.inner());
+            let s = gtk::PrintSettings::new();
+            s.set_printer(&printer);
+            s.set(&gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+            let uri = glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default();
+            s.set(&gtk::PRINT_SETTINGS_OUTPUT_URI, Some(uri.as_str()));
+            op.set_print_settings(&s);
+            let page = gtk::PageSetup::new();
+            page.set_paper_size(&gtk::PaperSize::new(Some(&gtk::PAPER_NAME_A4)));
+            op.set_page_setup(&page);
+            let t1 = tx.clone();
+            op.connect_finished(move |_| {
+                let _ = t1.send(Ok(()));
+            });
+            op.connect_failed(move |_, e| {
+                let _ = tx.send(Err(e.to_string()));
+            });
+            op.print();
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
+    window
+        .with_webview(move |pv| unsafe {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7};
+            use webview2_com::PrintToPdfCompletedHandler;
+            use windows::core::{Interface, HSTRING};
+            let run = || -> windows::core::Result<()> {
+                let core = pv.controller().CoreWebView2()?;
+                let core7: ICoreWebView2_7 = core.cast()?;
+                let env6: ICoreWebView2Environment6 = pv.environment().cast()?;
+                let st = env6.CreatePrintSettings()?;
+                st.SetShouldPrintHeaderAndFooter(false.into())?;
+                st.SetShouldPrintBackgrounds(true.into())?;
+                st.SetPageWidth(8.27)?;
+                st.SetPageHeight(11.69)?;
+                st.SetMarginTop(0.71)?;
+                st.SetMarginBottom(0.71)?;
+                st.SetMarginLeft(0.79)?;
+                st.SetMarginRight(0.79)?;
+                let t = tx.clone();
+                let handler = PrintToPdfCompletedHandler::create(Box::new(move |res, ok| {
+                    let _ = t.send(match (res, ok) {
+                        (Ok(()), true) => Ok(()),
+                        (Err(e), _) => Err(e.message().to_string()),
+                        _ => Err("PDF konnte nicht geschrieben werden".into()),
+                    });
+                    Ok(())
+                }));
+                core7.PrintToPdf(&HSTRING::from(path.as_os_str()), &st, &handler)
+            };
+            if let Err(e) = run() {
+                let _ = tx.send(Err(e.message().to_string()));
+            }
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn write<R: Runtime>(_w: &WebviewWindow<R>, _p: PathBuf, _tx: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
+    Err("Auf diesem System nicht verfügbar".into())
+}

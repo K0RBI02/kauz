@@ -27,6 +27,16 @@ tauri-plugin-dictate = { path = "plugins/dictate" }
 tauri-plugin-notification = "2"
 webpki-root-certs = "1.0.12"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# PDF direkt aus der Webansicht (gleiche Versionen wie in Tauri/wry)
+gtk = "0.18"
+glib = "0.18"
+webkit2gtk = "2.0"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
+
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-global-shortcut = "2"

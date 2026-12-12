@@ -1,4 +1,5 @@
 // Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
+import { isApp, savePdf } from '../lib/system';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
@@ -305,7 +306,7 @@ export function ShareMenu({
   isOwner,
   ownerName
 }: {
-  page: { id: string; workspace_id: string; ws_kind: string | null; folder_id?: string | null };
+  page: { id: string; title?: string; workspace_id: string; ws_kind: string | null; folder_id?: string | null };
   ctx: Ctx;
   /** Teilen (Personen, Team, Link) darf nur der Eigentümer der Seite; Export alle außer „kann lesen“ */
   isOwner: boolean;
@@ -669,13 +670,27 @@ export function ShareMenu({
           </div>
         ) : (
           <div style={{ padding: '10px 8px 14px', display: 'flex', flexDirection: 'column' }}>
-            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => window.print(), 150))}>
+            <button
+              className="ki kexp"
+              onClick={() => {
+                pop.close();
+                setTimeout(() => {
+                  if (!isApp()) return window.print();
+                  toast('PDF wird erstellt …');
+                  savePdf(page.title || 'Dokument').then(
+                    (name) => name && toast(`„${name}“ liegt in Downloads.`),
+                    (e) => toast(`PDF geht gerade nicht: ${(e as Error)?.message ?? e}`)
+                  );
+                }, 150);
+              }}
+            >
               <svg {...svg(1.7, 18)}>
                 <path d="M6 3h8l4 4v14H6z" />
                 <path d="M14 3v4h4M12 11v6M9.5 14.5L12 17l2.5-2.5" />
               </svg>
               <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
-                Als PDF herunterladen<span style={{ fontSize: 12, color: '#6B6863' }}>Im Druckfenster „Als PDF speichern“ wählen</span>
+                Als PDF speichern
+                <span style={{ fontSize: 12, color: '#6B6863' }}>{isApp() ? 'Landet in „Downloads“ und öffnet sich gleich' : 'Im Druckfenster „Als PDF speichern“ wählen'}</span>
               </span>
             </button>
             <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => window.print(), 150))}>

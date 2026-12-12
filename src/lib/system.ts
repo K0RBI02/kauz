@@ -131,12 +131,13 @@ export async function printPage(title: string) {
   window.print();
 }
 
-/** Seite direkt als PDF speichern (Android: in Downloads, ohne Druckdialog). Gibt den Dateinamen zurück. */
+/** Seite direkt als PDF in „Downloads“ speichern und öffnen, ohne Druckdialog (Android, Windows, Linux). Gibt den Dateinamen zurück. */
 export async function savePdf(title: string): Promise<string | null> {
   if (isApp() && isAndroid()) {
     const r = await invoke<{ name: string }>('plugin:dictate|save_pdf', { title: title || 'Kauz' });
     return r?.name ?? null;
   }
+  if (isApp()) return await invoke<string>('save_pdf', { title: title || 'Kauz' });
   window.print();
   return null;
 }
