@@ -319,6 +319,18 @@
           "markdownDescription": "Denies the listen command without any pre-configured scope."
         },
         {
+          "description": "Enables the print_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-print-page",
+          "markdownDescription": "Enables the print_page command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the print_page command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-print-page",
+          "markdownDescription": "Denies the print_page command without any pre-configured scope."
+        },
+        {
           "description": "Enables the shared command without any pre-configured scope.",
           "type": "string",
           "const": "allow-shared",
@@ -331,10 +343,10 @@
           "markdownDescription": "Denies the shared command without any pre-configured scope."
         },
         {
-          "description": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`\n- `allow-shared`",
+          "description": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`\n- `allow-shared`\n- `allow-print-page`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`\n- `allow-shared`"
+          "markdownDescription": "Diktat über die Android-Spracheingabe\n#### This default permission set includes:\n\n- `allow-available`\n- `allow-listen`\n- `allow-shared`\n- `allow-print-page`"
         }
       ]
     }

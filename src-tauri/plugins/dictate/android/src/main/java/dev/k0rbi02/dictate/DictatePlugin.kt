@@ -1,7 +1,10 @@
 package dev.k0rbi02.dictate
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.speech.RecognizerIntent
 import android.webkit.WebView
 import androidx.core.view.WindowCompat
@@ -13,6 +16,11 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+
+@InvokeArg
+class PrintArgs {
+    var title: String = "Kauz"
+}
 
 @InvokeArg
 class ListenArgs {
@@ -28,9 +36,11 @@ class ListenArgs {
 class DictatePlugin(private val activity: Activity) : Plugin(activity) {
 
     private var pendingShare: String? = null
+    private var web: WebView? = null
 
     override fun load(webView: WebView) {
         super.load(webView)
+        web = webView
         activity.runOnUiThread {
             try {
                 WindowCompat.getInsetsController(activity.window, activity.window.decorView).isAppearanceLightStatusBars = true
@@ -56,6 +66,27 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
         pendingShare = if (!subject.isNullOrBlank() && !text.startsWith(subject)) "$subject\n$text" else text
         intent.action = null
         return true
+    }
+
+    /**
+     * Seite über den Druckdienst von Android ausgeben: drucken oder „Als PDF speichern“.
+     * Gedruckt wird der WebView mit den Druck-Stilen der App (nur das Dokument, A4).
+     */
+    @Command
+    fun printPage(invoke: Invoke) {
+        val args = invoke.parseArgs(PrintArgs::class.java)
+        activity.runOnUiThread {
+            try {
+                val w = web ?: throw IllegalStateException("Ansicht nicht bereit")
+                val name = args.title.ifBlank { "Kauz" }
+                val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
+                val attrs = PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()
+                pm.print(name, w.createPrintDocumentAdapter(name), attrs)
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "Drucken geht gerade nicht")
+            }
+        }
     }
 
     /** Geteilten Text abholen (einmalig). */

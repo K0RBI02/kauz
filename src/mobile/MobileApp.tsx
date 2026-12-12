@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PeoplePicker, personName, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
@@ -6,6 +7,7 @@ import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
+import { printPage } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
@@ -1042,6 +1044,22 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     </button>
                   )}
                 </div>
+                <button
+                  className="m-tap m-shrow m-export"
+                  onClick={() => {
+                    setSheet(null);
+                    setTimeout(() => printPage(row?.title || 'Dokument').catch(() => toast('Drucken geht gerade nicht.')), 250);
+                  }}
+                >
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+                    <span style={{ fontSize: 15, fontWeight: 500 }}>Drucken oder als PDF speichern</span>
+                    <span style={{ fontSize: 13, color: '#6B6863' }}>Im Druckfenster „Als PDF speichern“ wählen</span>
+                  </span>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+                    <path d="M7 14h10v7H7z" />
+                  </svg>
+                </button>
                 <p
                   style={{
                     margin: '10px 4px 0',
@@ -1085,6 +1103,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const [doc, setDoc] = useState<Y.Doc | null>(null);
   const onDoc = useCallback((d: Y.Doc | null) => setDoc(d), []);
   const [people, setPeople] = useState<string[]>([]);
+  const [addPp, setAddPp] = useState(false);
+  const known = useKnownPeople(ctx.userId);
   const [more, setMore] = useState(false);
   const [now, setNow] = useState(Date.now());
   const scrolled = useScrolled();
@@ -1110,11 +1130,9 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const s = Math.max(0, Math.floor(((row.ended_at ? Date.parse(row.ended_at) : now) - Date.parse(row.created_at)) / 1000));
   const p2 = (n: number) => String(n).padStart(2, '0');
   const clock = s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
-  const nameOf = (uid: string) => {
-    if (uid === ctx.userId) return 'Du';
-    const m = members.find((x) => x.user_id === uid);
-    return (m?.name || m?.email || 'Jemand').split(/\s/)[0];
-  };
+  const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
+  const nameOf = (uid: string) => personName(uid, everyone, ctx.userId);
+  const savePeople = (next: string[]) => doc?.getMap<string[]>('meta').set('people', next);
   const tasks = lines.filter((l) => l.kind === 'task' && l.text.trim());
   const decisions = lines.filter((l) => l.kind === 'decision' && l.text.trim());
 
@@ -1178,6 +1196,15 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                     Besprechung beenden
                   </button>
                 )}
+                <button
+                  className="m-tap m-menu"
+                  onClick={() => {
+                    setMore(false);
+                    setTimeout(() => printPage(row.title || 'Protokoll').catch(() => toast('Drucken geht gerade nicht.')), 250);
+                  }}
+                >
+                  Drucken oder als PDF speichern
+                </button>
               </div>
             </>
           )}
@@ -1208,9 +1235,32 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                 {initial(uid === ctx.userId ? ctx.name || 'Du' : nameOf(uid))}
               </span>
               {nameOf(uid)}
+              {!row.trash_at && people.length > 1 && (
+                <button className="m-pp-x" onClick={() => savePeople(people.filter((x) => x !== uid))} aria-label={`${nameOf(uid)} entfernen`}>
+                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              )}
             </span>
           ))}
+          {!row.trash_at && doc && (
+            <button className="m-tap m-pp-add" onClick={() => setAddPp(true)} aria-label="Person hinzufügen">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          )}
         </div>
+        {addPp && (
+          <div onClick={() => setAddPp(false)} style={{ position: 'fixed', inset: 0, zIndex: 30, background: 'rgba(31,30,29,0.3)', display: 'flex', alignItems: 'flex-end' }}>
+            <div className="m-sheet" role="dialog" aria-label="Person hinzufügen" onClick={(e) => e.stopPropagation()}>
+              <div aria-hidden="true" className="m-grab" />
+              <p className="m-sheet-t">Wer ist dabei?</p>
+              <PeoplePicker phone people={everyone} taken={people} meId={ctx.userId} onPick={(uid) => savePeople([...people, uid])} />
+            </div>
+          </div>
+        )}
         <div className="m-lines">
           <ProtoEditor
             pageId={id}

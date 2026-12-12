@@ -6,6 +6,7 @@ import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Crash } from './components/Crash';
+import { hideSplashSoon } from './components/Splash';
 import { WindowChrome } from './components/WindowChrome';
 import { listenFullscreen } from './lib/fullscreen';
 
@@ -20,3 +21,6 @@ createRoot(document.getElementById('root')!).render(
     </Crash>
   </>
 );
+
+// Ladebildschirm aus index.html ausblenden, sobald keine Ladephase ihn mehr hält
+hideSplashSoon();

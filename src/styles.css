@@ -2109,8 +2109,9 @@ nav.areas {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 56px;
-  padding: 0 8px;
+  /* wie die übrigen Kopfzeilen: Platz für die Statusleiste oben */
+  height: calc(56px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 8px 0;
   background: #F2F3F1;
   border-bottom: 1px solid #DFDFDA;
   box-sizing: border-box;
@@ -2136,7 +2137,7 @@ nav.areas {
 }
 .m-view {
   position: fixed;
-  top: 56px;
+  top: calc(56px + env(safe-area-inset-top));
   left: 0;
   right: 0;
   bottom: 0;
@@ -2190,7 +2191,7 @@ nav.areas {
 .m-zoomwrap {
   position: fixed;
   right: 12px;
-  bottom: 20px;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
   z-index: 15;
   display: flex;
   gap: 8px;
@@ -5779,4 +5780,178 @@ body.chrome .st-hdr {
   border-radius: 999px;
   background: #2f7d4f;
   box-shadow: 0 0 0 3px #e3f1e8;
+}
+
+/* Dokument am Handy: unten Luft für die Zoom-Leiste und die Navigationsleiste */
+[data-m-view] {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 84px) !important;
+}
+
+/* Druck/PDF am Handy: nur das Blatt, ohne Kopfzeile, Zoom und Verkleinerung */
+@media print {
+  .m-dochdr,
+  .m-zoomwrap,
+  .m-sheet,
+  .m-scrim,
+  .m-prhdr,
+  .m-dock,
+  .splash,
+  .toast {
+    display: none !important;
+  }
+  .m-docv,
+  .m-view {
+    position: static !important;
+    overflow: visible !important;
+    background: none !important;
+    min-height: 0 !important;
+  }
+  [data-m-view] {
+    width: auto !important;
+    padding: 0 !important;
+  }
+  .m-paper2 {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+  .mpage {
+    position: static !important;
+    width: auto !important;
+    transform: none !important;
+    padding: 0 !important;
+  }
+}
+.m-export {
+  width: 100%;
+  gap: 12px;
+  border: 0;
+  border-top: 1px solid #E3E2DD;
+  background: none;
+  font: inherit;
+  color: #1f1e1d;
+  cursor: pointer;
+}
+
+/* Personen fürs Protokoll auswählen (Desktop-Popover und Handy-Sheet) */
+.pp-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pp-q {
+  height: 34px;
+  margin: 2px 2px 4px;
+  padding: 0 10px;
+  border: 1px solid #DBDAD5;
+  border-radius: 8px;
+  background: #F2F3F1;
+  font: inherit;
+  font-size: 14px;
+  color: #1f1e1d;
+  outline: none;
+}
+.pp-q:focus {
+  border-color: #1f1e1d;
+}
+.pp-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow: auto;
+}
+.pp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: #1f1e1d;
+  text-align: left;
+  cursor: pointer;
+}
+.pp-row:hover,
+.pp-row:focus-visible {
+  background: #E7E7E3;
+}
+.pp-av {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pp-guest {
+  background: #E7E7E3;
+  color: #55524e;
+  font-size: 15px;
+}
+.pp-n {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.pp-n > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-e {
+  font-size: 12px;
+  color: #6b6863;
+}
+.pp-empty {
+  margin: 0;
+  padding: 8px;
+  font-size: 13px;
+  color: #6b6863;
+}
+.pp-phone .pp-q {
+  height: 46px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.pp-phone .pp-row {
+  min-height: 52px;
+  font-size: 15px;
+}
+.pp-phone .pp-av {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.pp-phone .pp-list {
+  max-height: 50vh;
+}
+.m-pp-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 1px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #8a867f;
+}
+.m-pp-add {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px dashed #C9C8C2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #55524e;
 }

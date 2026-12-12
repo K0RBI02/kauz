@@ -117,3 +117,16 @@ export async function notify(title: string, body: string) {
   const n = await import('@tauri-apps/plugin-notification');
   n.sendNotification({ title, body });
 }
+
+/**
+ * Seite drucken oder als PDF speichern. Am PC das Druckfenster des Browsers, unter Android
+ * der Druckdienst des Systems (dort gibt es „Als PDF speichern“ und echte Drucker).
+ * Ausgegeben wird nur das Dokument (Druck-Stile in styles.css).
+ */
+export async function printPage(title: string) {
+  if (isApp() && isAndroid()) {
+    await invoke('plugin:dictate|print_page', { title: title || 'Kauz' });
+    return;
+  }
+  window.print();
+}

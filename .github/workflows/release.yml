@@ -129,6 +129,9 @@ jobs:
       - name: App-Symbol (Kauz-Logo statt Tauri-Standard)
         run: cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
 
+      - name: Startbild (nur Papierfarbe, dann die Kauz-Animation)
+        run: python3 scripts/android-splash.py
+
       - name: Signierschlüssel
         id: sign
         env:

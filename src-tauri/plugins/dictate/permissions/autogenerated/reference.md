@@ -7,6 +7,7 @@ Diktat über die Android-Spracheingabe
 - `allow-available`
 - `allow-listen`
 - `allow-shared`
+- `allow-print-page`
 
 ## Permission Table
 
@@ -65,6 +66,32 @@ Enables the listen command without any pre-configured scope.
 <td>
 
 Denies the listen command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:allow-print-page`
+
+</td>
+<td>
+
+Enables the print_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:deny-print-page`
+
+</td>
+<td>
+
+Denies the print_page command without any pre-configured scope.
 
 </td>
 </tr>

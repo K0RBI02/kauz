@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import type { Member } from '../editor/proto';
 import { usePop } from './hooks';
 import { initial, tone } from './people';
+import { PeoplePicker, isGuest, personName, useKnownPeople } from './protoPeople';
 
 /** Laufzeit als 00:18:49, läuft jede Sekunde weiter, bis die Besprechung beendet ist. */
 export function Clock({ start, end }: { start: string; end: string | null }) {
@@ -37,7 +38,10 @@ export function protoDateLine(created: string, ended: string | null) {
   return ended ? `${day}, ${hm(d)} bis ${hm(new Date(ended))} Uhr` : `${day}, seit ${hm(d)} Uhr`;
 }
 
-/** Wer ist dabei? Steht im Protokoll selbst (Yjs), damit es mit synchronisiert wird. */
+/**
+ * Wer ist dabei? Steht im Protokoll selbst (Yjs), damit es mit synchronisiert wird. Hinzufügen
+ * geht auch nach dem Ende der Besprechung; auswählbar sind alle bekannten Personen und Gäste.
+ */
 export function Dabei({
   ydoc,
   members,
@@ -55,6 +59,8 @@ export function Dabei({
 }) {
   const [ids, setIds] = useState<string[]>([]);
   const pop = usePop();
+  const known = useKnownPeople(meId);
+  const people = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   useEffect(() => {
     if (!ydoc) return;
     const meta = ydoc.getMap<string[]>('meta');
@@ -64,20 +70,14 @@ export function Dabei({
     return () => meta.unobserve(read);
   }, [ydoc, ownerId]);
   const save = (next: string[]) => ydoc?.getMap<string[]>('meta').set('people', next);
-  const name = (id: string) => {
-    if (id === meId) return 'Du';
-    const m = members.find((x) => x.user_id === id);
-    return (m?.name || m?.email || 'Jemand').split(/\s/)[0];
-  };
-  const addable = members.filter((m) => !ids.includes(m.user_id));
   return (
     <div className="pr-dabei">
       <span style={{ fontSize: 13, color: '#6B6863' }}>Dabei</span>
       {ids.map((id) => {
         const t = tone(id, meId);
-        const n = name(id);
+        const n = personName(id, people, meId);
         return (
-          <span key={id} className="pr-pp">
+          <span key={id} className="pr-pp" title={isGuest(id) ? 'Gast ohne Konto' : personName(id, people, meId, false)}>
             <span className="pr-pp-av" style={{ background: t.bg, color: t.fg }}>
               {initial(id === meId ? meName || 'Du' : n)}
             </span>
@@ -92,9 +92,9 @@ export function Dabei({
           </span>
         );
       })}
-      {!readOnly && (
+      {!readOnly && ydoc && (
         <span style={{ position: 'relative', zIndex: 9 }}>
-          <button className="kb pr-pp-add" onClick={pop.toggle} aria-haspopup="menu" aria-expanded={pop.open} aria-label="Person hinzufügen" title="Person hinzufügen">
+          <button className="kb pr-pp-add" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open} aria-label="Person hinzufügen" title="Person hinzufügen">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
@@ -102,19 +102,8 @@ export function Dabei({
           {pop.open && (
             <>
               <div className="scrim" onClick={pop.close} aria-hidden="true" />
-              <div className="kpop" role="menu" data-closing={pop.closing} style={{ left: 0, top: 32, width: 200, padding: 6 }}>
-                {addable.map((m) => {
-                  const t = tone(m.user_id, meId);
-                  return (
-                    <button key={m.user_id} className="ki kmi" role="menuitem" onClick={() => (save([...ids, m.user_id]), pop.close())} style={{ padding: '7px 8px' }}>
-                      <span className="kav24" style={{ margin: 0, boxShadow: 'none', background: t.bg, color: t.fg, fontSize: 11 }}>
-                        {initial(m.name || m.email)}
-                      </span>
-                      {m.user_id === meId ? 'Du' : m.name || m.email}
-                    </button>
-                  );
-                })}
-                {!addable.length && <p style={{ margin: 0, padding: 8, fontSize: 13, color: '#6B6863' }}>Alle sind schon dabei.</p>}
+              <div className="kpop" role="dialog" aria-label="Person hinzufügen" data-closing={pop.closing} style={{ left: 0, top: 32, width: 270, padding: 6 }}>
+                <PeoplePicker people={people} taken={ids} meId={meId} onPick={(id) => save([...ids, id])} />
               </div>
             </>
           )}
