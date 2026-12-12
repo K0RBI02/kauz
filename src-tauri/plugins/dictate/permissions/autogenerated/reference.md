@@ -8,6 +8,7 @@ Diktat über die Android-Spracheingabe
 - `allow-listen`
 - `allow-shared`
 - `allow-print-page`
+- `allow-save-pdf`
 
 ## Permission Table
 
@@ -92,6 +93,32 @@ Enables the print_page command without any pre-configured scope.
 <td>
 
 Denies the print_page command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:allow-save-pdf`
+
+</td>
+<td>
+
+Enables the save_pdf command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictate:deny-save-pdf`
+
+</td>
+<td>
+
+Denies the save_pdf command without any pre-configured scope.
 
 </td>
 </tr>

@@ -3,8 +3,16 @@ package dev.k0rbi02.dictate
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.print.KauzPdfWriter
 import android.print.PrintAttributes
 import android.print.PrintManager
+import androidx.core.content.FileProvider
+import java.io.File
 import android.speech.RecognizerIntent
 import android.webkit.WebView
 import androidx.core.view.WindowCompat
@@ -86,6 +94,87 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
             } catch (e: Exception) {
                 invoke.reject(e.message ?: "Drucken geht gerade nicht")
             }
+        }
+    }
+
+    /**
+     * Seite direkt als PDF speichern, ohne Druckdialog: landet unter „Downloads“ und wird
+     * gleich mit dem PDF-Programm geöffnet. Inhalt wie beim Drucken (nur das Blatt, A4).
+     */
+    @Command
+    fun savePdf(invoke: Invoke) {
+        val args = invoke.parseArgs(PrintArgs::class.java)
+        activity.runOnUiThread {
+            try {
+                val w = web ?: throw IllegalStateException("Ansicht nicht bereit")
+                val name = fileName(args.title)
+                val tmp = File(activity.cacheDir, "pdf").apply { mkdirs() }.let { File(it, name) }
+                val attrs = PrintAttributes.Builder()
+                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                    .setResolution(PrintAttributes.Resolution("pdf", "pdf", 600, 600))
+                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                    .build()
+                KauzPdfWriter(attrs).write(w.createPrintDocumentAdapter(name), tmp) { err ->
+                    if (err != null) {
+                        invoke.reject(err)
+                        return@write
+                    }
+                    Thread {
+                        try {
+                            val uri = publish(tmp, name)
+                            activity.runOnUiThread { openPdf(uri) }
+                            val r = JSObject()
+                            r.put("name", name)
+                            invoke.resolve(r)
+                        } catch (e: Exception) {
+                            invoke.reject(e.message ?: "PDF konnte nicht gespeichert werden")
+                        }
+                    }.start()
+                }
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "PDF geht gerade nicht")
+            }
+        }
+    }
+
+    private fun fileName(title: String): String {
+        val base = title.replace(Regex("[\\/:*?\"<>|\n\r\t]"), " ").trim().ifBlank { "Kauz" }.take(80)
+        return "$base.pdf"
+    }
+
+    /** In „Downloads“ ablegen (ab Android 10 ohne Berechtigung), sonst im App-Ordner. */
+    private fun publish(tmp: File, name: String): Uri {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val cr = activity.contentResolver
+            val v = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("Downloads nicht erreichbar")
+            cr.openOutputStream(uri)!!.use { out -> tmp.inputStream().use { it.copyTo(out) } }
+            v.clear()
+            v.put(MediaStore.Downloads.IS_PENDING, 0)
+            cr.update(uri, v, null, null)
+            tmp.delete()
+            return uri
+        }
+        val dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: activity.filesDir
+        val out = File(dir, name)
+        tmp.copyTo(out, overwrite = true)
+        tmp.delete()
+        return FileProvider.getUriForFile(activity, activity.packageName + ".kauzfiles", out)
+    }
+
+    private fun openPdf(uri: Uri) {
+        try {
+            val i = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.startActivity(i)
+        } catch (_: Exception) {
+            // kein PDF-Programm: Datei liegt trotzdem in Downloads
         }
     }
 

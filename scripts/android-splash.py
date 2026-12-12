@@ -9,15 +9,10 @@ import glob, re, sys, os
 
 RES = sys.argv[1] if len(sys.argv) > 1 else "src-tauri/gen/android/app/src/main/res"
 PAPER = "#F2F3F1"
-os.makedirs(f"{RES}/drawable", exist_ok=True)
-with open(f"{RES}/drawable/kauz_splash_none.xml", "w") as f:
-    f.write('<?xml version="1.0" encoding="utf-8"?>\n'
-            '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
-            '  <solid android:color="@android:color/transparent"/>\n  <size android:width="1dp" android:height="1dp"/>\n</shape>\n')
 ITEMS = (f'        <item name="android:windowBackground">{PAPER}</item>\n'
          f'        <item name="android:windowSplashScreenBackground">{PAPER}</item>\n'
-         '        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kauz_splash_none</item>\n'
-         '        <item name="android:windowSplashScreenAnimationDuration">0</item>\n')
+         '        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kauz_splash</item>\n'
+         '        <item name="android:windowSplashScreenAnimationDuration">700</item>\n')
 n = 0
 for path in glob.glob(f"{RES}/values*/themes.xml"):
     s = open(path).read()

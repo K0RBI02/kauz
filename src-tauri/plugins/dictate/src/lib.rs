@@ -80,9 +80,27 @@ async fn print_page<R: Runtime>(app: AppHandle<R>, title: Option<String>) -> Res
     }
 }
 
+/// Seite direkt als PDF in „Downloads“ speichern und öffnen (Android, ohne Druckdialog).
+#[tauri::command]
+async fn save_pdf<R: Runtime>(app: AppHandle<R>, title: Option<String>) -> Result<Value, String> {
+    #[cfg(target_os = "android")]
+    {
+        let h = app.state::<Handle<R>>();
+        return h
+            .0
+            .run_mobile_plugin::<Value>("savePdf", json!({ "title": title.unwrap_or_else(|| "Kauz".into()) }))
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, title);
+        Err("Nur am Handy".into())
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("dictate")
-        .invoke_handler(tauri::generate_handler![available, listen, shared, print_page])
+        .invoke_handler(tauri::generate_handler![available, listen, shared, print_page, save_pdf])
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             {

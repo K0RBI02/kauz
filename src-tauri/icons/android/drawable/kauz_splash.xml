@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Startbild unter Android 12+: die Kauz-Eule erscheint und zwinkert, danach übernimmt die
+     Ladeanimation der App (gleiche Größe und Lage). Erzeugt aus der Masterform der Eule. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="240dp" android:height="240dp" android:viewportWidth="1024" android:viewportHeight="1024">
+      <group android:name="owl" android:pivotX="512" android:pivotY="512"
+             android:translateX="0" android:translateY="0">
+        <group android:scaleX="0.5430" android:scaleY="0.5430" android:pivotX="512" android:pivotY="506">
+          <path android:fillColor="#FF2A3B55" android:pathData="M292 260 L442 312 L582 312 L732 260 L732 456 L552 532 L732 608 L732 719 Q732 752 699 752 L388 752 Q292 752 292 656 Z"/>
+          <group android:name="eyes" android:pivotX="497" android:pivotY="417">
+            <path android:fillColor="#FFF2F3F1" android:pathData="M368,417 a44,44 0 1,0 88,0 a44,44 0 1,0 -88,0 Z M538,417 a44,44 0 1,0 88,0 a44,44 0 1,0 -88,0 Z"/>
+          </group>
+        </group>
+      </group>
+    </vector>
+  </aapt:attr>
+  <target android:name="owl">
+    <aapt:attr name="android:animation">
+      <set>
+        <objectAnimator android:propertyName="scaleX" android:valueFrom="0.7" android:valueTo="1" android:duration="450" android:interpolator="@android:interpolator/overshoot"/>
+        <objectAnimator android:propertyName="scaleY" android:valueFrom="0.7" android:valueTo="1" android:duration="450" android:interpolator="@android:interpolator/overshoot"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="eyes">
+    <aapt:attr name="android:animation">
+      <set android:ordering="sequentially">
+        <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1" android:duration="500"/>
+        <objectAnimator android:propertyName="scaleY" android:valueFrom="1" android:valueTo="0.45" android:duration="90"/>
+        <objectAnimator android:propertyName="scaleY" android:valueFrom="0.45" android:valueTo="1" android:duration="110"/>
+      </set>
+    </aapt:attr>
+  </target>
+</animated-vector>

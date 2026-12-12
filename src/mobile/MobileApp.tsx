@@ -7,7 +7,7 @@ import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
-import { printPage } from '../lib/system';
+import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
@@ -1048,13 +1048,26 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                   className="m-tap m-shrow m-export"
                   onClick={() => {
                     setSheet(null);
-                    setTimeout(() => printPage(row?.title || 'Dokument').catch(() => toast('Drucken geht gerade nicht.')), 250);
+                    exportPdf(row?.title || 'Dokument');
                   }}
                 >
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
-                    <span style={{ fontSize: 15, fontWeight: 500 }}>Drucken oder als PDF speichern</span>
-                    <span style={{ fontSize: 13, color: '#6B6863' }}>Im Druckfenster „Als PDF speichern“ wählen</span>
+                    <span style={{ fontSize: 15, fontWeight: 500 }}>Als PDF speichern</span>
+                    <span style={{ fontSize: 13, color: '#6B6863' }}>Landet in „Downloads“ und öffnet sich gleich</span>
                   </span>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M6 3h8l4 4v14H6z" />
+                    <path d="M14 3v4h4M12 11v6M9.5 14.5L12 17l2.5-2.5" />
+                  </svg>
+                </button>
+                <button
+                  className="m-tap m-shrow m-export"
+                  onClick={() => {
+                    setSheet(null);
+                    setTimeout(() => printPage(row?.title || 'Dokument').catch(() => toast('Drucken geht gerade nicht.')), 250);
+                  }}
+                >
+                  <span style={{ flex: 1, fontSize: 15, fontWeight: 500, textAlign: 'left' }}>Drucken</span>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
                     <path d="M7 14h10v7H7z" />
@@ -1200,10 +1213,19 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                   className="m-tap m-menu"
                   onClick={() => {
                     setMore(false);
+                    exportPdf(row.title || 'Protokoll');
+                  }}
+                >
+                  Als PDF speichern
+                </button>
+                <button
+                  className="m-tap m-menu"
+                  onClick={() => {
+                    setMore(false);
                     setTimeout(() => printPage(row.title || 'Protokoll').catch(() => toast('Drucken geht gerade nicht.')), 250);
                   }}
                 >
-                  Drucken oder als PDF speichern
+                  Drucken
                 </button>
               </div>
             </>
@@ -1319,3 +1341,14 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
 
 // Aufgaben direkt abhaken (wird von FeedRow über inboxItems benutzt)
 void setTaskDone;
+
+/** PDF speichern mit Rückmeldung. Kurz warten, damit Blatt oder Menü vorher zu sind. */
+function exportPdf(title: string) {
+  setTimeout(() => {
+    toast('PDF wird erstellt …');
+    savePdf(title).then(
+      (name) => name && toast(`„${name}“ liegt in Downloads.`),
+      (e) => toast(`PDF geht gerade nicht: ${(e as Error)?.message ?? e}`)
+    );
+  }, 300);
+}
