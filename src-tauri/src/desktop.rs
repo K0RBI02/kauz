@@ -37,7 +37,7 @@ mod imp {
             .with_handler(|app, _sc, ev| {
                 if ev.state() == ShortcutState::Pressed {
                     show(app);
-                    let _ = app.emit("fude-action", "quick-note");
+                    let _ = app.emit("kauz-action", "quick-note");
                 }
             })
             .build()
@@ -60,7 +60,7 @@ mod imp {
         let sep2 = PredefinedMenuItem::separator(&h)?;
         let menu = Menu::with_items(&h, &[&open, &sep, &note, &page, &rec, &sep2, &quit])?;
 
-        let mut tray = TrayIconBuilder::with_id("fude")
+        let mut tray = TrayIconBuilder::with_id("kauz")
             .tooltip("Kauz")
             .menu(&menu)
             .show_menu_on_left_click(false)
@@ -69,7 +69,7 @@ mod imp {
                 "open" => show(app),
                 id => {
                     show(app);
-                    let _ = app.emit("fude-action", id.to_string());
+                    let _ = app.emit("kauz-action", id.to_string());
                 }
             })
             .on_tray_icon_event(|tray, ev| {

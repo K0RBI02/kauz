@@ -81,7 +81,7 @@ pub fn run() {
 
     let builder = tauri::Builder::default();
 
-    // Am PC nur eine Kauz-Instanz: Ein Klick auf einen fude://-Link landet im offenen Fenster.
+    // Am PC nur eine Kauz-Instanz: Ein Klick auf einen kauz://-Link landet im offenen Fenster.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
         use tauri::Manager;
@@ -123,12 +123,13 @@ pub fn run() {
                 if let Err(e) = std::fs::create_dir_all(&dir) {
                     log::error!("Datenordner {} nicht anlegbar: {e}", dir.display());
                 }
+                take_over_old_data(&dir);
             }
             app.manage(SessionState(Arc::new(RwLock::new(None))));
             #[cfg(desktop)]
             desktop::setup(app)?;
             app.manage(client);
-            // fude:// unter Linux und Windows auch im Entwicklungsmodus registrieren
+            // kauz:// unter Linux und Windows auch im Entwicklungsmodus registrieren
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
@@ -144,4 +145,25 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten von Kauz");
+}
+
+/// Umstieg Fude → Kauz (neue App-Kennung, neuer Datenordner): Die lokale Datenbank aus dem
+/// alten Ordner einmalig übernehmen, damit noch nicht hochgeladene Änderungen erhalten
+/// bleiben und nicht alles neu geladen werden muss. Der alte Ordner bleibt unangetastet.
+fn take_over_old_data(dir: &std::path::Path) {
+    let Some(parent) = dir.parent() else { return };
+    let old = parent.join("dev.k0rbi02.fude");
+    let new_db = dir.join("kauz.db");
+    if new_db.exists() || !old.join("fude.db").exists() {
+        return;
+    }
+    for (from, to) in [("fude.db", "kauz.db"), ("fude.db-wal", "kauz.db-wal"), ("fude.db-shm", "kauz.db-shm")] {
+        let src = old.join(from);
+        if src.exists() {
+            if let Err(e) = std::fs::copy(&src, dir.join(to)) {
+                log::error!("Übernahme von {} fehlgeschlagen: {e}", src.display());
+            }
+        }
+    }
+    log::info!("Lokale Daten aus {} übernommen", old.display());
 }

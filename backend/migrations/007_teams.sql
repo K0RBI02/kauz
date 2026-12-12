@@ -1,4 +1,4 @@
--- Fude – 007: Team verlassen, Team löschen, Zwei-Faktor-Anmeldung testen
+-- Kauz – 007: Team verlassen, Team löschen, Zwei-Faktor-Anmeldung testen
 -- Im SQL Editor komplett ausführen (nach 006).
 
 begin;

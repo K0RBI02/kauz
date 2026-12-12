@@ -1,4 +1,4 @@
--- Fude – 008: Team-Einladungen erst nach Zusage
+-- Kauz – 008: Team-Einladungen erst nach Zusage
 -- Im SQL Editor komplett ausführen (nach 007).
 --
 -- Bisher wurde man beim Anmelden automatisch Mitglied. Jetzt landet die Einladung im Eingang

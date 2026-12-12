@@ -1,6 +1,6 @@
 /** Persönliche Einstellungen auf diesem Gerät. */
 export type Cfg = { linkDays: 7 | 30 | 0; autoTrash: boolean; closeToTray: boolean; notify: boolean };
-const KEY = 'fude.cfg';
+const KEY = 'kauz.cfg';
 const DEFAULTS: Cfg = { linkDays: 7, autoTrash: true, closeToTray: false, notify: true };
 
 export function getCfg(): Cfg {

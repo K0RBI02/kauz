@@ -39,11 +39,11 @@ export async function recordNow(who: Who) {
   const id = await createPage(who.workspaceId, who.userId, 'proto', {
     title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
   });
-  sessionStorage.setItem('fude.autoRec', id);
+  sessionStorage.setItem('kauz.autoRec', id);
   go(href.page('proto', id));
 }
 
-/** Aktion aus Tray, Schnelltaste, Kurzbefehl am App-Symbol oder fude://-Link ausführen. */
+/** Aktion aus Tray, Schnelltaste, Kurzbefehl am App-Symbol oder kauz://-Link ausführen. */
 export function runAction(who: Who, action: string) {
   if (action === 'quick-note') return quickNote(who);
   if (action === 'new-doc') return quickNote(who, undefined, 'Neues Dokument');
@@ -53,13 +53,13 @@ export function runAction(who: Who, action: string) {
 let handler: ((a: string) => void) | null = null;
 const queue: string[] = [];
 
-/** Aktion ausführen, sobald die App bereit ist (z. B. fude://new beim Kaltstart). */
+/** Aktion ausführen, sobald die App bereit ist (z. B. kauz://new beim Kaltstart). */
 export function queueAction(a: string) {
   if (handler) handler(a);
   else queue.push(a);
 }
 
-/** Aktionen von außen (Tray, Strg+Alt+N, fude://new, „Teilen mit Kauz“) entgegennehmen. */
+/** Aktionen von außen (Tray, Strg+Alt+N, kauz://new, „Teilen mit Kauz“) entgegennehmen. */
 export function listenSystem(who: Who): () => void {
   handler = (a) => runAction(who, a);
   queue.splice(0).forEach((a) => handler?.(a));
@@ -67,7 +67,7 @@ export function listenSystem(who: Who): () => void {
   const offs: (() => void)[] = [() => (handler = null)];
   let alive = true;
 
-  listen<string>('fude-action', (e) => runAction(who, e.payload)).then((u) => (alive ? offs.push(u) : u()));
+  listen<string>('kauz-action', (e) => runAction(who, e.payload)).then((u) => (alive ? offs.push(u) : u()));
 
   // Android: Text aus „Teilen“ einer anderen App wird eine neue Notiz
   if (isAndroid()) {

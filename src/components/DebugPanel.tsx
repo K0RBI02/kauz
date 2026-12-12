@@ -31,7 +31,7 @@ export function DebugPanel({ userId, workspaceId, pageId }: Props) {
 
   // Vom Server abgelehnte Uploads (z. B. RLS) – die Änderung ist lokal danach weg.
   useEffect(() => {
-    const un = listen<string>('fude://upload-rejected', (e) =>
+    const un = listen<string>('kauz://upload-rejected', (e) =>
       setRejected((r) => [`${new Date().toLocaleTimeString()} ${e.payload}`, ...r].slice(0, 5))
     );
     return () => {

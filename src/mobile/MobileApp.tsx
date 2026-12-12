@@ -81,7 +81,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const rq = useRequests(ctx.userId);
   const [seen, setSeen] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem('fude.seenMentions') || '[]');
+      return JSON.parse(localStorage.getItem('kauz.seenMentions') || '[]');
     } catch {
       return [];
     }
@@ -95,7 +95,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
         const n = [...seen, x.key].slice(-200);
         setSeen(n);
         try {
-          localStorage.setItem('fude.seenMentions', JSON.stringify(n));
+          localStorage.setItem('kauz.seenMentions', JSON.stringify(n));
         } catch {
           /* egal */
         }
@@ -121,7 +121,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
     const id = await createPage(ctx.workspaceId, ctx.userId, 'proto', {
       title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
     });
-    sessionStorage.setItem('fude.autoRec', id);
+    sessionStorage.setItem('kauz.autoRec', id);
     go(href.page('proto', id));
   };
 
@@ -1089,8 +1089,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const [now, setNow] = useState(Date.now());
   const scrolled = useScrolled();
   const [auto] = useState(() => {
-    const a = sessionStorage.getItem('fude.autoRec') === id;
-    sessionStorage.removeItem('fude.autoRec');
+    const a = sessionStorage.getItem('kauz.autoRec') === id;
+    sessionStorage.removeItem('kauz.autoRec');
     return a;
   });
   useEffect(() => {

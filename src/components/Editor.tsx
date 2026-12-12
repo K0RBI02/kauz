@@ -71,7 +71,7 @@ function LoadedEditor({
   useEffect(() => {
     if (!editor || editor.isDestroyed || editor.isEditable === !readOnly) return;
     editor.setEditable(!readOnly, false);
-    editor.view.dispatch(editor.state.tr.setMeta('fudeEditable', !readOnly).setMeta('addToHistory', false));
+    editor.view.dispatch(editor.state.tr.setMeta('kauzEditable', !readOnly).setMeta('addToHistory', false));
     if (readOnly) (document.activeElement as HTMLElement | null)?.blur?.();
   }, [editor, readOnly]);
 

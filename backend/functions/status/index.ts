@@ -1,4 +1,4 @@
-// Fude – Status für Statusseiten (z. B. WUNK) und Monitoring.
+// Kauz – Status für Statusseiten (z. B. WUNK) und Monitoring.
 // Deploy: supabase functions deploy status --no-verify-jwt
 // Aufruf: GET oder POST /functions/v1/status  (flache Felder; ?format=nested für gruppierte Ausgabe)
 //
@@ -46,7 +46,7 @@ async function latestRelease() {
   try {
     const gh = Deno.env.get('STATUS_GITHUB_TOKEN');
     const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'fude-status', ...(gh ? { Authorization: `Bearer ${gh}` } : {}) }
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kauz-status', ...(gh ? { Authorization: `Bearer ${gh}` } : {}) }
     });
     if (!r.ok) throw new Error(`GitHub ${r.status}`);
     const x = (await r.json())?.[0];
@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
   // ?format=nested liefert die Bausteine gruppiert.
   const nested = new URL(req.url).searchParams.get('format') === 'nested';
   const body: Record<string, unknown> = {
-    service: 'fude',
+    service: 'kauz',
     status,
     ok: bad === 0,
     checked_at: new Date().toISOString(),

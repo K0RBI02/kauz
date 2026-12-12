@@ -118,7 +118,7 @@ Das **Debug-Panel** zeigt den Verbindungsstatus, die Upload-Warteschlange, den Z
 
 ## Umbenennung von Kladde zu Kauz
 
-App-ID (`dev.k0rbi02.fude`) und Datenbankdatei (`fude.db`) sind neu. Die App startet deshalb mit einer leeren lokalen Datenbank und holt alles neu vom Server. Vor dem Update einmal online gehen, damit nichts in der Upload-Warteschlange hängt. Am Handy wird Kauz als neue App installiert; die alte Kladde-App kann danach weg.
+App-ID (`dev.k0rbi02.kauz`) und Datenbankdatei (`kauz.db`) sind neu. Die App startet deshalb mit einer leeren lokalen Datenbank und holt alles neu vom Server. Vor dem Update einmal online gehen, damit nichts in der Upload-Warteschlange hängt. Am Handy wird Kauz als neue App installiert; die alte Kladde-App kann danach weg.
 
 ## Umstieg von Phase 0 auf Phase 1
 
@@ -203,7 +203,7 @@ Geräte lassen sich unter Einstellungen → Geräte mit dem Schalter „Vertraue
 
 ```json
 {
-  "service": "fude", "status": "ok", "ok": true, "checked_at": "…",
+  "service": "kauz", "status": "ok", "ok": true, "checked_at": "…",
   "app_version": "build-21", "app_released_at": "…",
   "database_ok": true, "database_ms": 41, "login_ok": true, "login_ms": 39, "sync_ok": true, "sync_ms": 23,
   "accounts": 2, "teams": 0, "documents": 5, "protocols": 3, "devices": 2, "devices_active_24h": 2, "edits_24h": 181
@@ -224,9 +224,9 @@ Alle Felder liegen flach (gut für WUNK); mit `?format=nested` kommen Bausteine 
 
 **In WUNK:** Einrichten → Datenquelle verbinden → Abfrage (`GET`), URL wie oben, Intervall z. B. 60 Sekunden, Header `Authorization: Bearer <STATUS_TOKEN>` (für die Zahlen). Felder wie `status`, `database_ok`, `sync_ms`, `app_version` oder `edits_24h` freigeben; als Status-Regel eignet sich `ok` bzw. `status`.
 
-## Links aus dem Browser (`fude://`)
+## Links aus dem Browser (`kauz://`)
 
-`fude://d/<id>`, `fude://p/<id>` und `fude://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Kauz schon, landet der Link im offenen Fenster statt in einem zweiten.
+`kauz://d/<id>`, `kauz://p/<id>` und `kauz://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Kauz schon, landet der Link im offenen Fenster statt in einem zweiten.
 
 ## Builds über GitHub (Windows-Installer und Android-APK)
 
@@ -241,7 +241,7 @@ Secrets unter **Settings → Secrets and variables → Actions**:
 | `VITE_SUPABASE_URL` | ja | Projekt-URL aus Supabase |
 | `VITE_SUPABASE_ANON_KEY` | ja | anon/public Key |
 | `VITE_POWERSYNC_URL` | ja | Instanz-URL aus PowerSync |
-| `ANDROID_KEYSTORE` | nein | Keystore als Base64 (`base64 -w0 fude.jks`) |
+| `ANDROID_KEYSTORE` | nein | Keystore als Base64 (`base64 -w0 kauz.jks`) |
 | `ANDROID_KEYSTORE_PASSWORD` | nein | Passwort des Keystores |
 | `ANDROID_KEY_ALIAS` | nein | Alias des Schlüssels |
 | `ANDROID_KEY_PASSWORD` | nein | Passwort des Schlüssels |
@@ -249,7 +249,7 @@ Secrets unter **Settings → Secrets and variables → Actions**:
 Ohne die Android-Secrets entsteht eine Debug-APK. Die lässt sich installieren, aber spätere signierte Versionen nicht darüber. Keystore einmal anlegen:
 
 ```bash
-keytool -genkey -v -keystore fude.jks -keyalg RSA -keysize 2048 -validity 10000 -alias fude
+keytool -genkey -v -keystore kauz.jks -keyalg RSA -keysize 2048 -validity 10000 -alias kauz
 ```
 
 Windows zeigt beim unsignierten Installer „Der Computer wurde durch Windows geschützt" → **Weitere Informationen → Trotzdem ausführen**.
@@ -267,3 +267,11 @@ Ohne diese Migration funktioniert alles wie bisher. Mit ihr bleibt dauerhaft ges
 1. `backend/migrations/012_contributors_presence.sql` im SQL-Editor ausführen.
 2. Danach `backend/sync-config.yaml` in PowerSync neu deployen (erst die Migration, dann die Sync-Regeln).
 3. Kauz neu starten.
+
+## Umstieg von Fude auf Kauz
+
+Die App heißt jetzt Kauz, mit neuer App-Kennung (`dev.k0rbi02.kauz`) und neuem Link-Schema (`kauz://`).
+
+- **Windows und Linux:** Beim ersten Start übernimmt Kauz die lokale Datenbank aus dem alten Fude-Ordner. Anmelden muss man sich einmal neu, und das Gerät muss bei aktiver Zwei-Faktor-Anmeldung einmal bestätigt werden. Danach Fude deinstallieren (Linux: Paket `fude` entfernen).
+- **Android:** Kauz ist eine eigene App neben Fude. Vorher in Fude alles synchronisieren lassen, dann Kauz installieren, anmelden und Fude deinstallieren.
+- **Server:** Die Statusfunktion meldet jetzt `"service": "kauz"`. Nach dem nächsten Deploy der Edge Function `status` ggf. die Statusseite (WUNK) anpassen. Die Namen der Realtime-Regeln in der Datenbank (`fude_…`) bleiben, wie sie sind.

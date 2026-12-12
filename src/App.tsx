@@ -35,7 +35,7 @@ export function App() {
     []
   );
 
-  // fude://…-Links: die Route wird gesetzt, sobald angemeldet ist, öffnet sie die Seite
+  // kauz://…-Links: die Route wird gesetzt, sobald angemeldet ist, öffnet sie die Seite
   useEffect(() => {
     let off: (() => void) | undefined;
     let gone = false;

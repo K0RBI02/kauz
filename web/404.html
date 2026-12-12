@@ -182,7 +182,7 @@
 
   async function load() {
     try {
-      const cfg = window.FUDE || {};
+      const cfg = window.KAUZ || {};
       const r = await fetch(`${cfg.shareUrl}?sid=${sid}`, { headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}` } });
       const body = await r.json();
       if (!r.ok) return fail(body.error || 'Dieser Link ist ungültig oder abgelaufen.');
@@ -197,7 +197,7 @@
         ${kids(doc.getXmlFragment('default'))}`;
       // Wer die App hat (und im Team ist), öffnet die Seite dort mit eigenen Rechten
       const open = document.getElementById('open');
-      open.href = `fude://${p.kind === 'proto' ? 'p' : 'd'}/${p.id}`;
+      open.href = `kauz://${p.kind === 'proto' ? 'p' : 'd'}/${p.id}`;
       open.hidden = false;
       if (body.role !== 'read') document.getElementById('tag').textContent = 'Kommentieren und Bearbeiten in der App';
     } catch (e) {

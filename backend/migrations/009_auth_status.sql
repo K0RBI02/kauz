@@ -1,4 +1,4 @@
--- Fude – 009: Anmeldebildschirm merkt, wenn die Anfrage abgelehnt wurde
+-- Kauz – 009: Anmeldebildschirm merkt, wenn die Anfrage abgelehnt wurde
 -- Im SQL Editor komplett ausführen (nach 008).
 
 begin;

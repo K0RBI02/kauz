@@ -1,4 +1,4 @@
--- Fude – 012: Wer hat an einer Seite mitgearbeitet, und wer ist gerade im Team online
+-- Kauz – 012: Wer hat an einer Seite mitgearbeitet, und wer ist gerade im Team online
 -- Im SQL Editor komplett ausführen (nach 011). Danach backend/sync-config.yaml neu deployen.
 --
 -- Bisher stand „Beteiligt“ aus page_updates. Die werden aber beim Aufräumen (compactPage)

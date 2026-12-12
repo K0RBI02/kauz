@@ -2,7 +2,7 @@
 <!-- Angaben für Software-Center unter Linux (GNOME Software, KDE Discover). Version und
      Datum setzt der Release-Build ein. -->
 <component type="desktop-application">
-  <id>dev.k0rbi02.fude</id>
+  <id>dev.k0rbi02.kauz</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LicenseRef-proprietary</project_license>
   <name>Kauz</name>

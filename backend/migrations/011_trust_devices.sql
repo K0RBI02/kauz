@@ -1,4 +1,4 @@
--- Fude – 011: Geräte unter Einstellungen → Geräte als vertrauenswürdig markieren
+-- Kauz – 011: Geräte unter Einstellungen → Geräte als vertrauenswürdig markieren
 -- Im SQL Editor komplett ausführen (nach 010).
 --
 -- Ein vertrauenswürdiges Gerät fragt 30 Tage nicht nach dem zweiten Faktor, auch nach Ab- und

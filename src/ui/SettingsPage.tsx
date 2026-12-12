@@ -1076,12 +1076,12 @@ function Data() {
     const tables = ['workspaces', 'workspace_members', 'folders', 'pages', 'page_updates', 'tasks', 'shares', 'comments'];
     const out: Record<string, unknown[]> = {};
     for (const t of tables) out[t] = await db.getAll(`SELECT * FROM ${t}`);
-    const blob = new Blob([JSON.stringify({ app: 'fude', exported_at: new Date().toISOString(), ...out }, null, 2)], {
+    const blob = new Blob([JSON.stringify({ app: 'kauz', exported_at: new Date().toISOString(), ...out }, null, 2)], {
       type: 'application/json'
     });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    const file = `fude-export-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = `kauz-export-${new Date().toISOString().slice(0, 10)}.json`;
     a.download = file;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);

@@ -1,4 +1,4 @@
-// Fude – öffentlicher Teil-Link (nur lesen, ohne Konto).
+// Kauz – öffentlicher Teil-Link (nur lesen, ohne Konto).
 // Deploy: supabase functions deploy share --no-verify-jwt
 // Aufruf: GET /functions/v1/share?sid=<16-stellige Teil-ID>
 //

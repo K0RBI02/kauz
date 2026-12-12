@@ -1,4 +1,4 @@
--- Fude – Migration Phase 0 → Phase 1
+-- Kauz – Migration Phase 0 → Phase 1
 -- Für ein Supabase-Projekt, in dem schon das Phase-0-Schema (notes, note_updates) läuft.
 -- Im SQL Editor komplett ausführen. Läuft in einer Transaktion: entweder alles oder nichts.
 --

@@ -1,4 +1,4 @@
--- Fude – Supabase-Schema (Phase 1)
+-- Kauz – Supabase-Schema (Phase 1)
 -- Für ein NEUES Supabase-Projekt: im Dashboard unter "SQL Editor" komplett ausführen.
 -- Hast du schon das Schema aus Phase 0 laufen, nimm stattdessen backend/migrations/001_phase1.sql.
 --

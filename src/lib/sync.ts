@@ -99,7 +99,7 @@ export function deviceName(): string {
   return 'Gerät';
 }
 
-const gateKey = (sid: string) => `fude.gate.${sid}`;
+const gateKey = (sid: string) => `kauz.gate.${sid}`;
 
 /**
  * Meldet die Session beim Server an. Ohne zweiten Faktor ist sie sofort freigegeben,
@@ -124,7 +124,7 @@ export async function openSession(session: Session): Promise<Gate> {
   }
 }
 
-const trustKey = (uid: string) => `fude.trust.${uid}`;
+const trustKey = (uid: string) => `kauz.trust.${uid}`;
 
 async function claimTrust(userId: string) {
   const { data, error } = await supabase.rpc('claim_trust', { device: deviceName() });
@@ -219,7 +219,7 @@ export function startAuthSync(onSession: (s: Session | null, gate: Gate) => void
   });
 
   // Rust meldet abgelehnte Tokens → Session erneuern, `onAuthStateChange` reicht sie weiter.
-  listen('fude://token-invalid', () => {
+  listen('kauz://token-invalid', () => {
     supabase.auth.refreshSession().catch((e) => console.warn('Refresh fehlgeschlagen', e));
   });
 }

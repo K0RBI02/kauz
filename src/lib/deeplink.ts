@@ -1,9 +1,9 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { queueAction } from './system';
 
-/** fude://d/<id>, fude://p/<id>, fude://f/<id> → Hash-Route der App. */
+/** kauz://d/<id>, kauz://p/<id>, kauz://f/<id> → Hash-Route der App. */
 export function routeOf(url: string): string | null {
-  const m = /^fude:\/\/\/?(d|p|f)\/([a-z0-9]{16})\b/.exec(url.trim());
+  const m = /^kauz:\/\/\/?(d|p|f)\/([a-z0-9]{16})\b/.exec(url.trim());
   return m ? `#/${m[1]}/${m[2]}` : null;
 }
 
@@ -14,8 +14,8 @@ export async function listenDeepLinks(): Promise<() => void> {
     const { getCurrent, onOpenUrl } = await import('@tauri-apps/plugin-deep-link');
     const go = (urls: string[] | null) => {
       for (const u of urls ?? []) {
-        // Kurzbefehle am App-Symbol: fude://new, fude://record
-        const a = /^fude:\/\/\/?(new|record)\b/.exec(u.trim());
+        // Kurzbefehle am App-Symbol: kauz://new, kauz://record
+        const a = /^kauz:\/\/\/?(new|record)\b/.exec(u.trim());
         if (a) {
           queueAction(a[1] === 'new' ? 'quick-note' : 'record');
           return;

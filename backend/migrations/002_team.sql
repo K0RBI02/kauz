@@ -1,4 +1,4 @@
--- Fude – Migration Phase 1 → Phase 2: Team, Rollen, Teil-Links, Kommentare, zweiter Faktor
+-- Kauz – Migration Phase 1 → Phase 2: Team, Rollen, Teil-Links, Kommentare, zweiter Faktor
 -- Im SQL Editor komplett ausführen (nach 001_phase1.sql). Läuft in einer Transaktion.
 --
 -- Grundidee
@@ -6,7 +6,7 @@
 --     Ein Workspace ist die Grenze fürs Teilen: Wer Mitglied ist, sieht alles darin.
 --   • Rollen: owner (verwaltet Mitglieder), editor (schreibt), viewer (liest, kommentiert).
 --   • Jede Anmeldung (Supabase-Session) muss freigegeben sein. Ohne zweiten Faktor passiert
---     das automatisch, mit zweitem Faktor erst nach dem Code aus der Fude-App am Handy.
+--     das automatisch, mit zweitem Faktor erst nach dem Code aus der Kauz-App am Handy.
 --     Nicht freigegebene Sessions sehen nichts: weder über die Datenbank (RLS) noch über
 --     den Sync (Tabelle session_gate, siehe backend/sync-config.yaml).
 --
@@ -21,7 +21,7 @@ create table public.profiles (
   id          uuid primary key references auth.users on delete cascade,
   name        text not null default '',
   email       text not null default '',
-  mfa         integer not null default 0,     -- 1 = zweiter Faktor aus der Fude-App
+  mfa         integer not null default 0,     -- 1 = zweiter Faktor aus der Kauz-App
   created_at  timestamptz not null default now()
 );
 
@@ -285,7 +285,7 @@ create policy com_i on public.comments for insert with check (public.is_member(w
 create policy com_u on public.comments for update using (public.is_member(workspace_id)) with check (public.is_member(workspace_id));
 create policy com_d on public.comments for delete using (author_id = auth.uid() or public.is_owner(workspace_id));
 
--- ── Zweiter Faktor: Anfrage am Rechner, Code aus der Fude-App am Handy ─────
+-- ── Zweiter Faktor: Anfrage am Rechner, Code aus der Kauz-App am Handy ─────
 
 create table public.auth_reqs (
   id          uuid primary key default gen_random_uuid(),

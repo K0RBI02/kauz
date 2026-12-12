@@ -1,4 +1,4 @@
--- Fude – 010: Zwei-Faktor-Anmeldung wie bei großen Anbietern
+-- Kauz – 010: Zwei-Faktor-Anmeldung wie bei großen Anbietern
 -- Im SQL Editor komplett ausführen (nach 009). Danach backend/sync-config.yaml neu deployen
 -- (auth_reqs bekommt die Spalte num).
 --

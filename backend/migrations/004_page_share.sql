@@ -1,4 +1,4 @@
--- Fude – 004: Einzelne Seiten mit Personen teilen, Seiten in ein Team verschieben
+-- Kauz – 004: Einzelne Seiten mit Personen teilen, Seiten in ein Team verschieben
 -- Im SQL Editor komplett ausführen (nach 003). Danach backend/sync-config.yaml neu deployen.
 --
 -- Bisher galt nur: Wer im Arbeitsbereich (Team) ist, sieht alles darin. Jetzt kann man eine

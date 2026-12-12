@@ -1,4 +1,4 @@
--- Fude – 005: Teilen nur durch den Eigentümer, Recht „kann lesen“, Name des Eigentümers für Geteilte
+-- Kauz – 005: Teilen nur durch den Eigentümer, Recht „kann lesen“, Name des Eigentümers für Geteilte
 -- Im SQL Editor komplett ausführen (nach 004). Danach backend/sync-config.yaml neu deployen.
 
 begin;

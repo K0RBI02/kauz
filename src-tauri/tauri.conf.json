@@ -3,7 +3,7 @@
   "productName": "Kauz",
   "mainBinaryName": "kauz",
   "version": "0.1.0",
-  "identifier": "dev.k0rbi02.fude",
+  "identifier": "dev.k0rbi02.kauz",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -48,19 +48,19 @@
     "linux": {
       "deb": {
         "files": {
-          "/usr/share/metainfo/dev.k0rbi02.fude.metainfo.xml": "linux/dev.k0rbi02.fude.metainfo.xml",
           "/usr/share/icons/hicolor/512x512/apps/kauz.png": "icons/icon.png",
           "/usr/share/icons/hicolor/256x256/apps/kauz.png": "icons/128x128@2x.png",
-          "/usr/share/icons/hicolor/scalable/apps/kauz.svg": "icons/kauz-icon.svg"
+          "/usr/share/icons/hicolor/scalable/apps/kauz.svg": "icons/kauz-icon.svg",
+          "/usr/share/metainfo/dev.k0rbi02.kauz.metainfo.xml": "linux/dev.k0rbi02.kauz.metainfo.xml"
         },
         "section": "editors"
       },
       "rpm": {
         "files": {
-          "/usr/share/metainfo/dev.k0rbi02.fude.metainfo.xml": "linux/dev.k0rbi02.fude.metainfo.xml",
           "/usr/share/icons/hicolor/512x512/apps/kauz.png": "icons/icon.png",
           "/usr/share/icons/hicolor/256x256/apps/kauz.png": "icons/128x128@2x.png",
-          "/usr/share/icons/hicolor/scalable/apps/kauz.svg": "icons/kauz-icon.svg"
+          "/usr/share/icons/hicolor/scalable/apps/kauz.svg": "icons/kauz-icon.svg",
+          "/usr/share/metainfo/dev.k0rbi02.kauz.metainfo.xml": "linux/dev.k0rbi02.kauz.metainfo.xml"
         }
       }
     },
@@ -74,13 +74,13 @@
     "deep-link": {
       "desktop": {
         "schemes": [
-          "fude"
+          "kauz"
         ]
       },
       "mobile": [
         {
           "scheme": [
-            "fude"
+            "kauz"
           ],
           "appLink": false
         }

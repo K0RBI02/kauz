@@ -4,7 +4,7 @@ import { ensureNotify, notify } from '../lib/system';
 import { useInboxData } from './inbox';
 import { useRequests } from './requests';
 
-const KEY = 'fude.notified';
+const KEY = 'kauz.notified';
 
 export function useNotifier(userId: string, name: string) {
   const { mentions } = useInboxData(userId, name);
@@ -13,8 +13,8 @@ export function useNotifier(userId: string, name: string) {
 
   // Beim ersten Start einmal um Erlaubnis fragen (Android 13+, Windows/Linux meist ohne Rückfrage)
   useEffect(() => {
-    if (localStorage.getItem('fude.notifyAsked')) return;
-    localStorage.setItem('fude.notifyAsked', '1');
+    if (localStorage.getItem('kauz.notifyAsked')) return;
+    localStorage.setItem('kauz.notifyAsked', '1');
     ensureNotify(true);
   }, []);
 

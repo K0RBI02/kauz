@@ -163,7 +163,7 @@ export type TaskRecord = Database['tasks'];
 
 export const db = new PowerSyncTauriDatabase({
   schema: AppSchema,
-  database: { dbFilename: 'fude.db', dbLocationAsync: appDataDir }
+  database: { dbFilename: 'kauz.db', dbLocationAsync: appDataDir }
 });
 
 export let ftsAvailable = false;
