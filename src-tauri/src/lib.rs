@@ -86,7 +86,10 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
         use tauri::Manager;
+        // Fenster auch dann zeigen, wenn es im Infobereich versteckt ist (Schließen in den
+        // Infobereich, Autostart minimiert) – sonst „öffnet sich“ Kauz scheinbar nicht.
         if let Some(w) = app.get_webview_window("main") {
+            let _ = w.show();
             let _ = w.unminimize();
             let _ = w.set_focus();
         }

@@ -6135,3 +6135,9 @@ body.chrome .st-hdr {
     display: none !important;
   }
 }
+
+/* Eingabefelder ohne eigene Farbe nicht in Browser-Weiß, sondern auf Papier (ohne Gewicht,
+   damit jede eigene Regel weiter gewinnt) */
+:where(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select) {
+  background-color: #f2f3f1;
+}
