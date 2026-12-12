@@ -5,18 +5,18 @@
   <id>dev.k0rbi02.fude</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LicenseRef-proprietary</project_license>
-  <name>Fude</name>
+  <name>Kauz</name>
   <summary>Dokumente und Protokolle, offline und im Team</summary>
   <developer id="dev.k0rbi02">
     <name>K0RBI02</name>
   </developer>
   <description>
     <p>
-      Fude ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle.
+      Kauz ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle.
       Alles liegt zuerst auf deinem Gerät und funktioniert auch ohne Internet.
-      Sobald eine Verbindung da ist, gleicht Fude deine Geräte im Hintergrund ab.
+      Sobald eine Verbindung da ist, gleicht Kauz deine Geräte im Hintergrund ab.
     </p>
-    <p>Was Fude kann:</p>
+    <p>Was Kauz kann:</p>
     <ul>
       <li>Dokumente und Protokolle mit Checklisten, Aufgaben und Fristen</li>
       <li>Gemeinsam im Team schreiben, mit Live-Cursorn und Kommentaren</li>
@@ -26,8 +26,8 @@
       <li>Anmeldung mit Bestätigung auf einem zweiten Gerät oder Authenticator-App</li>
     </ul>
   </description>
-  <launchable type="desktop-id">Fude.desktop</launchable>
-  <icon type="stock">fude</icon>
+  <launchable type="desktop-id">Kauz.desktop</launchable>
+  <icon type="stock">kauz</icon>
   <url type="homepage">https://getfude.app</url>
   <categories>
     <category>Office</category>
@@ -40,7 +40,7 @@
     <keyword>Offline</keyword>
   </keywords>
   <provides>
-    <binary>fude</binary>
+    <binary>kauz</binary>
   </provides>
   <content_rating type="oars-1.1" />
   <releases>

@@ -51,17 +51,17 @@ mod imp {
             log::warn!("Schnelltaste Strg+Alt+N nicht verfügbar: {e}");
         }
 
-        let open = MenuItem::with_id(&h, "open", "Fude öffnen", true, None::<&str>)?;
+        let open = MenuItem::with_id(&h, "open", "Kauz öffnen", true, None::<&str>)?;
         let note = MenuItem::with_id(&h, "quick-note", "Schnellnotiz", true, Some("CmdOrCtrl+Alt+N"))?;
         let page = MenuItem::with_id(&h, "new-doc", "Neues Dokument", true, None::<&str>)?;
         let rec = MenuItem::with_id(&h, "record", "Protokoll aufnehmen", true, None::<&str>)?;
-        let quit = MenuItem::with_id(&h, "quit", "Fude beenden", true, None::<&str>)?;
+        let quit = MenuItem::with_id(&h, "quit", "Kauz beenden", true, None::<&str>)?;
         let sep = PredefinedMenuItem::separator(&h)?;
         let sep2 = PredefinedMenuItem::separator(&h)?;
         let menu = Menu::with_items(&h, &[&open, &sep, &note, &page, &rec, &sep2, &quit])?;
 
         let mut tray = TrayIconBuilder::with_id("fude")
-            .tooltip("Fude")
+            .tooltip("Kauz")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, ev| match ev.id().as_ref() {

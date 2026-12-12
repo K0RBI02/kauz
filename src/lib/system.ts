@@ -1,4 +1,4 @@
-// Einbindung ins Betriebssystem: Schnellnotiz/Tray/Kurzbefehle, „Teilen mit Fude“, Mitteilungen.
+// Einbindung ins Betriebssystem: Schnellnotiz/Tray/Kurzbefehle, „Teilen mit Kauz“, Mitteilungen.
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
@@ -14,7 +14,7 @@ export const isDesktopApp = () => isTauri() && !isAndroid();
 
 type Who = { workspaceId: string; userId: string };
 
-/** Neues Dokument, optional gleich mit Text (Schnellnotiz, „Teilen mit Fude“). */
+/** Neues Dokument, optional gleich mit Text (Schnellnotiz, „Teilen mit Kauz“). */
 export async function quickNote(who: Who, text?: string, title?: string) {
   const lines = (text ?? '').split(/\r?\n/).map((l) => l.trim());
   const first = lines.find(Boolean) ?? '';
@@ -59,7 +59,7 @@ export function queueAction(a: string) {
   else queue.push(a);
 }
 
-/** Aktionen von außen (Tray, Strg+Alt+N, fude://new, „Teilen mit Fude“) entgegennehmen. */
+/** Aktionen von außen (Tray, Strg+Alt+N, fude://new, „Teilen mit Kauz“) entgegennehmen. */
 export function listenSystem(who: Who): () => void {
   handler = (a) => runAction(who, a);
   queue.splice(0).forEach((a) => handler?.(a));
@@ -94,7 +94,7 @@ export function listenSystem(who: Who): () => void {
 
 let notifyOk: boolean | null = null;
 
-/** Darf Fude Mitteilungen schicken? Fragt beim ersten Mal nach. */
+/** Darf Kauz Mitteilungen schicken? Fragt beim ersten Mal nach. */
 export async function ensureNotify(ask = false): Promise<boolean> {
   if (!isTauri() || getCfg().notify === false) return false;
   if (notifyOk !== null && !ask) return notifyOk;
@@ -110,7 +110,7 @@ export async function ensureNotify(ask = false): Promise<boolean> {
   }
 }
 
-/** System-Mitteilung, nur wenn Fude gerade nicht im Vordergrund ist. */
+/** System-Mitteilung, nur wenn Kauz gerade nicht im Vordergrund ist. */
 export async function notify(title: string, body: string) {
   if (document.visibilityState === 'visible' && document.hasFocus()) return;
   if (!(await ensureNotify())) return;

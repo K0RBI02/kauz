@@ -137,7 +137,7 @@ function FmtBar({ editor }: { editor: TEditor }) {
     f();
   };
   const L = { p: 'Text', h2: 'Titel', h3: 'Überschrift' } as const;
-  const on = (x: boolean) => ({ background: x ? 'rgba(255,255,255,0.18)' : 'transparent' });
+  const on = (x: boolean) => ({ background: x ? 'rgba(242, 243, 241,0.18)' : 'transparent' });
   return (
     <BubbleMenu className="kfmt-host" editor={editor} options={{ placement: 'top', offset: 10 }} shouldShow={({ editor: e, from, to, state }) => from !== to && e.isEditable && !('node' in state.selection)}>
       <div className="kfmt" role="toolbar" aria-label="Formatierung">

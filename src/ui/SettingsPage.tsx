@@ -270,7 +270,7 @@ function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
       const { data: all } = await supabase.auth.mfa.listFactors();
       // halb eingerichtete Faktoren wegräumen, sonst lehnt Supabase den neuen ab
       for (const f of all?.all ?? []) if (f.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: f.id });
-      const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Fude ${new Date().toISOString().slice(0, 10)}` });
+      const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Kauz ${new Date().toISOString().slice(0, 10)}` });
       if (error) throw error;
       setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
       setAppCode('');
@@ -332,7 +332,7 @@ function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
 
   return (
     <>
-      <Row label="Zwei-Faktor-Anmeldung" hint="Auf einem neuen Gerät fragt Fude nach dem Passwort zusätzlich nach einer Bestätigung">
+      <Row label="Zwei-Faktor-Anmeldung" hint="Auf einem neuen Gerät fragt Kauz nach dem Passwort zusätzlich nach einer Bestätigung">
         <button className="k-sw" role="switch" aria-checked={on} aria-busy={busy} aria-label="Zwei-Faktor-Anmeldung" onClick={toggle} />
       </Row>
 
@@ -405,7 +405,7 @@ function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
               <button
                 className="kb st-sbtn"
                 onClick={() =>
-                  navigator.clipboard.writeText(`Fude – Wiederherstellungscodes\n\n${codes.join('\n')}\n`).then(
+                  navigator.clipboard.writeText(`Kauz – Wiederherstellungscodes\n\n${codes.join('\n')}\n`).then(
                     () => toast('Codes kopiert.'),
                     () => toast('Kopieren ging nicht, schreib sie bitte ab.')
                   )
@@ -950,8 +950,8 @@ function AppTab() {
             !isApp()
               ? 'Nur in der installierten App'
               : perm === false && cfg.notify
-                ? 'Vom System blockiert. In den Systemeinstellungen für Fude erlauben.'
-                : 'Erwähnungen, Anmelde-Anfragen und Team-Einladungen, wenn Fude im Hintergrund ist'
+                ? 'Vom System blockiert. In den Systemeinstellungen für Kauz erlauben.'
+                : 'Erwähnungen, Anmelde-Anfragen und Team-Einladungen, wenn Kauz im Hintergrund ist'
           }
         >
           <button
@@ -968,7 +968,7 @@ function AppTab() {
         </Row>
         {desk && (
           <>
-            <Row label="Mit dem System starten" hint="Fude startet beim Anmelden am PC unsichtbar im Infobereich">
+            <Row label="Mit dem System starten" hint="Kauz startet beim Anmelden am PC unsichtbar im Infobereich">
               <button
                 className="k-sw"
                 role="switch"
@@ -985,7 +985,7 @@ function AppTab() {
             </Row>
             <Row
               label="Beim Schließen weiterlaufen"
-              hint="Das Fenster verschwindet in den Infobereich, Mitteilungen kommen weiter. Beenden über das Fude-Symbol dort."
+              hint="Das Fenster verschwindet in den Infobereich, Mitteilungen kommen weiter. Beenden über das Kauz-Symbol dort."
             >
               <button
                 className="k-sw"
@@ -998,7 +998,7 @@ function AppTab() {
                 }}
               />
             </Row>
-            <Row label="Schnellnotiz von überall" hint="Holt Fude nach vorn und legt eine neue Notiz an, auch wenn Fude im Hintergrund ist">
+            <Row label="Schnellnotiz von überall" hint="Holt Kauz nach vorn und legt eine neue Notiz an, auch wenn Kauz im Hintergrund ist">
               <span className="set-keys">
                 <kbd>Strg</kbd> <kbd>Alt</kbd> <kbd>N</kbd>
               </span>
@@ -1013,7 +1013,7 @@ function AppTab() {
         {isAndroid() && (
           <Row
             label="Am Handy"
-            hint="Lange aufs Fude-Symbol drücken: Schnellnotiz oder Protokoll aufnehmen. Text aus anderen Apps über „Teilen“ → Fude als Notiz speichern."
+            hint="Lange aufs Kauz-Symbol drücken: Schnellnotiz oder Protokoll aufnehmen. Text aus anderen Apps über „Teilen“ → Kauz als Notiz speichern."
           />
         )}
       </div>

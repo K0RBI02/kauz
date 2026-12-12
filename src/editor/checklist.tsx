@@ -89,7 +89,7 @@ function chipsDom(editor: Editor, node: PMNode, pos: number) {
     s.className = 'kchip-due';
     s.dataset.k = 'due';
     s.dataset.pos = String(pos);
-    s.style.background = !done && d <= 1 ? '#FBE4E1' : '#F4F3F1';
+    s.style.background = !done && d <= 1 ? '#FBE4E1' : '#E7E7E3';
     s.title = d < 0 ? `überfällig seit ${-d} ${d === -1 ? 'Tag' : 'Tagen'}` : d === 0 ? 'heute fällig' : `noch ${d} ${d === 1 ? 'Tag' : 'Tage'}`;
     s.textContent = fmtDue(due);
     el.append(s);
@@ -296,7 +296,7 @@ export function ChecklistLayer({ editor, people, me }: { editor: Editor; people:
                     className="ki"
                     role="option"
                     aria-selected={on}
-                    style={{ background: on ? '#F4F3F1' : undefined }}
+                    style={{ background: on ? '#E7E7E3' : undefined }}
                     onClick={() => {
                       set(pop.pos, 'who', on ? null : p.user_id);
                       setPop(null);

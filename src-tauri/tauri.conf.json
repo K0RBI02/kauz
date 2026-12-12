@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Fude",
+  "productName": "Kauz",
+  "mainBinaryName": "kauz",
   "version": "0.1.0",
   "identifier": "dev.k0rbi02.fude",
   "build": {
@@ -12,14 +13,14 @@
   "app": {
     "windows": [
       {
-        "title": "Fude",
+        "title": "Kauz",
         "width": 1280,
         "height": 820,
         "label": "main",
         "minWidth": 760,
         "minHeight": 520,
         "decorations": false,
-        "backgroundColor": "#ffffff",
+        "backgroundColor": "#F2F3F1",
         "center": true
       }
     ],
@@ -43,24 +44,29 @@
     "homepage": "https://getfude.app",
     "copyright": "© 2026 K0RBI02",
     "license": "LicenseRef-proprietary",
-    "longDescription": "Fude ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle. Alles liegt zuerst auf deinem Gerät und funktioniert auch ohne Internet; sobald eine Verbindung da ist, gleicht Fude deine Geräte im Hintergrund ab. Teams schreiben gemeinsam, mit Live-Cursorn, Kommentaren und Aufgaben.",
+    "longDescription": "Kauz ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle. Alles liegt zuerst auf deinem Gerät und funktioniert auch ohne Internet; sobald eine Verbindung da ist, gleicht Kauz deine Geräte im Hintergrund ab. Teams schreiben gemeinsam, mit Live-Cursorn, Kommentaren und Aufgaben.",
     "linux": {
       "deb": {
         "files": {
           "/usr/share/metainfo/dev.k0rbi02.fude.metainfo.xml": "linux/dev.k0rbi02.fude.metainfo.xml",
-          "/usr/share/icons/hicolor/512x512/apps/fude.png": "icons/icon.png",
-          "/usr/share/icons/hicolor/256x256/apps/fude.png": "icons/128x128@2x.png",
-          "/usr/share/icons/hicolor/scalable/apps/fude.svg": "icons/fude-icon.svg"
+          "/usr/share/icons/hicolor/512x512/apps/kauz.png": "icons/icon.png",
+          "/usr/share/icons/hicolor/256x256/apps/kauz.png": "icons/128x128@2x.png",
+          "/usr/share/icons/hicolor/scalable/apps/kauz.svg": "icons/kauz-icon.svg"
         },
         "section": "editors"
       },
       "rpm": {
         "files": {
           "/usr/share/metainfo/dev.k0rbi02.fude.metainfo.xml": "linux/dev.k0rbi02.fude.metainfo.xml",
-          "/usr/share/icons/hicolor/512x512/apps/fude.png": "icons/icon.png",
-          "/usr/share/icons/hicolor/256x256/apps/fude.png": "icons/128x128@2x.png",
-          "/usr/share/icons/hicolor/scalable/apps/fude.svg": "icons/fude-icon.svg"
+          "/usr/share/icons/hicolor/512x512/apps/kauz.png": "icons/icon.png",
+          "/usr/share/icons/hicolor/256x256/apps/kauz.png": "icons/128x128@2x.png",
+          "/usr/share/icons/hicolor/scalable/apps/kauz.svg": "icons/kauz-icon.svg"
         }
+      }
+    },
+    "windows": {
+      "wix": {
+        "upgradeCode": "10539837-61fe-5d33-9d2a-9b1cc3534e2c"
       }
     }
   },

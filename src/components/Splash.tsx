@@ -1,4 +1,4 @@
-import { SPLASH_SVG } from './splashSvg';
+import { SPLASH_SVG } from './brand';
 
 /** Ladebildschirm mit animiertem Logo (gleich wie in index.html, damit nichts springt). */
 export function Splash({ children }: { children?: React.ReactNode }) {

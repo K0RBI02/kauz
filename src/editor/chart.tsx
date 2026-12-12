@@ -23,7 +23,7 @@ const BARCOL: [string, string, string][] = [
   ['Amber', '#C98A1E', '#F3E3C3'],
   ['Lila', '#8A5CC2', '#E6DCF3'],
   ['Rot', '#C0504D', '#F3D9D8'],
-  ['Grau', '#55524E', '#E4E2DF']
+  ['Grau', '#55524E', '#D7D6D1']
 ];
 
 const blankBar = (): Bar => ({ id: 'b' + rid(), title: '', sub: '', v1: '', v2: '', color: 0 });
@@ -288,7 +288,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                 aria-label={'Balken ' + l}
                 title={'Balken ' + l}
                 className="kdotbtn"
-                style={{ background: c1, boxShadow: (bx.b.color || 0) === i ? `0 0 0 2px #FFFFFF, 0 0 0 4px ${c1}` : 'none' }}
+                style={{ background: c1, boxShadow: (bx.b.color || 0) === i ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${c1}` : 'none' }}
               />
             ))}
           </span>
@@ -306,7 +306,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               <span aria-hidden="true" className="kside-sep" />
               <span className="kside-h">Skala</span>
               {scales.map(([v, l]) => (
-                <button key={v} className="ki kside-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#EDEBE8' : 'transparent' }}>
+                <button key={v} className="ki kside-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#E0DFDA' : 'transparent' }}>
                   {l}
                   {spec.scale === v && <Check />}
                 </button>
@@ -314,7 +314,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               <span aria-hidden="true" className="kside-sep" />
               <span className="kside-h">Reihenfolge</span>
               {sorts.map(([v, l]) => (
-                <button key={v} className="ki kside-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#EDEBE8' : 'transparent' }}>
+                <button key={v} className="ki kside-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#E0DFDA' : 'transparent' }}>
                   {l}
                   {spec.sort === v && <Check />}
                 </button>
@@ -353,7 +353,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                     style={{
                       zIndex: sel ? 3 : 1,
                       opacity: cfg && !sel ? 0.5 : 1,
-                      background: sel ? '#F7F6F4' : 'transparent',
+                      background: sel ? '#EAEAE6' : 'transparent',
                       borderRadius: sel ? '8px 8px 0 0' : 8,
                       cursor: cfg ? 'pointer' : 'default',
                       boxShadow: 'none'
@@ -371,7 +371,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                         style={{
                           left: r.inside ? 'auto' : `calc(${r.bb}% + 10px)`,
                           right: r.inside ? `calc(${100 - r.a}% + 8px)` : 'auto',
-                          color: r.inside ? '#FFFFFF' : '#1F1E1D',
+                          color: r.inside ? '#F2F3F1' : '#1F1E1D',
                           textAlign: r.inside ? 'right' : 'left'
                         }}
                       >
@@ -399,7 +399,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                                 aria-label={'Farbe ' + l}
                                 title={l}
                                 className="kdotbtn"
-                                style={{ width: 18, height: 18, background: c1, boxShadow: (r.b.color || 0) === ci ? `0 0 0 2px #FFFFFF, 0 0 0 4px ${c1}` : 'none' }}
+                                style={{ width: 18, height: 18, background: c1, boxShadow: (r.b.color || 0) === ci ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${c1}` : 'none' }}
                               />
                             ))}
                           </span>
@@ -427,7 +427,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             {!rows.length && <p style={{ margin: '12px 0', fontSize: 13, color: '#6B6863' }}>Noch keine Balken.</p>}
             <div aria-hidden="true" className="kgridl" style={{ zIndex: 2 }}>
               {[0, 1, 2, 3].map((i) => (
-                <span key={i} style={{ borderLeft: '1px solid rgba(255,255,255,0.45)', borderRight: i === 3 ? '1px solid rgba(255,255,255,0.45)' : undefined }} />
+                <span key={i} style={{ borderLeft: '1px solid rgba(242, 243, 241,0.45)', borderRight: i === 3 ? '1px solid rgba(242, 243, 241,0.45)' : undefined }} />
               ))}
             </div>
           </div>
@@ -448,7 +448,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             <span aria-hidden="true" className="kbelow-sep" />
             <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
               {scales.map(([v, l]) => (
-                <button key={v} className="ki kbelow-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#EDEBE8' : 'transparent' }}>
+                <button key={v} className="ki kbelow-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#E0DFDA' : 'transparent' }}>
                   {l}
                 </button>
               ))}
@@ -456,7 +456,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             <span aria-hidden="true" className="kbelow-sep" />
             <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
               {sorts.map(([v, l]) => (
-                <button key={v} className="ki kbelow-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#EDEBE8' : 'transparent' }}>
+                <button key={v} className="ki kbelow-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#E0DFDA' : 'transparent' }}>
                   {l}
                 </button>
               ))}

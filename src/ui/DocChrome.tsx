@@ -103,7 +103,7 @@ export function Calendar({ value, onPick, min }: { value: string | null; onPick:
               onClick={() => onPick(v)}
               style={{
                 background: sel ? '#1F1E1D' : 'transparent',
-                color: sel ? '#FFFFFF' : off ? '#C9C5BF' : '#1F1E1D',
+                color: sel ? '#F2F3F1' : off ? '#C9C5BF' : '#1F1E1D',
                 boxShadow: !sel && v === today ? 'inset 0 0 0 1px #C9C5BF' : 'none',
                 fontWeight: sel || v === today ? 600 : 400
               }}
@@ -269,7 +269,7 @@ export function ModeMenu({ mode, setMode, canEdit }: { mode: Mode; setMode: (m: 
             className="ki kmode"
             role="menuitemradio"
             aria-checked={o === mode}
-            style={{ background: o === mode ? '#EDEBE8' : 'transparent' }}
+            style={{ background: o === mode ? '#E0DFDA' : 'transparent' }}
             onClick={() => {
               (document.activeElement as HTMLElement | null)?.blur?.();
               setMode(o);
@@ -524,7 +524,7 @@ export function ShareMenu({
               {sugs.length > 0 && (
                 <div role="listbox" aria-label="Vorschläge" className="kshsug">
                   {sugs.slice(0, 6).map((x, i) => {
-                    const t = x.team ? { bg: '#EDEBE8', fg: '#3F3C39' } : tone(x.k.slice(1), ctx.userId);
+                    const t = x.team ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(x.k.slice(1), ctx.userId);
                     return (
                       <button
                         key={x.k}
@@ -536,7 +536,7 @@ export function ShareMenu({
                           e.preventDefault();
                           run(x.run);
                         }}
-                        style={{ background: i === sel ? '#F4F3F1' : undefined }}
+                        style={{ background: i === sel ? '#E7E7E3' : undefined }}
                       >
                         <span className="kav30" style={{ width: 26, height: 26, fontSize: 11, background: t.bg, color: t.fg }}>
                           {x.team ? (
@@ -576,7 +576,7 @@ export function ShareMenu({
               {others.map((m) => {
                 const t = tone(m.user_id, ctx.userId);
                 return (
-                  <div key={m.id} className="kperson" style={{ borderTop: '1px solid #F0EEEB' }}>
+                  <div key={m.id} className="kperson" style={{ borderTop: '1px solid #E3E2DD' }}>
                     <span className="kav30" style={{ background: t.bg, color: t.fg }}>
                       {initial(m.name || m.email)}
                     </span>
@@ -606,7 +606,7 @@ export function ShareMenu({
                   const t = tone(m.user_id, ctx.userId);
                   const mine = m.user_id === ctx.userId;
                   return (
-                    <div key={m.id} className="kperson" style={{ borderTop: '1px solid #F0EEEB' }}>
+                    <div key={m.id} className="kperson" style={{ borderTop: '1px solid #E3E2DD' }}>
                       <span className="kav30" style={{ background: t.bg, color: t.fg }}>
                         {initial(m.name || m.email)}
                       </span>
@@ -637,8 +637,8 @@ export function ShareMenu({
                   );
                 })}
                 {invites.map((i) => (
-                  <div key={i.id} className="kperson" style={{ borderTop: '1px solid #F0EEEB' }}>
-                    <span className="kav30" style={{ background: '#F4F3F1', color: '#6B6863' }}>
+                  <div key={i.id} className="kperson" style={{ borderTop: '1px solid #E3E2DD' }}>
+                    <span className="kav30" style={{ background: '#E7E7E3', color: '#6B6863' }}>
                       @
                     </span>
                     <span className="kperson-n">
@@ -871,7 +871,7 @@ export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId:
           );
         })}
         {more > 0 && (
-          <span className="kav20" style={{ marginLeft: -6, padding: '0 5px', minWidth: 20, background: '#E4E1DD', color: '#3F3C39' }}>
+          <span className="kav20" style={{ marginLeft: -6, padding: '0 5px', minWidth: 20, background: '#D7D5CF', color: '#3F3C39' }}>
             +{more}
           </span>
         )}
@@ -890,7 +890,7 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
     today.setHours(0, 0, 0, 0);
     const days = Math.round((d.getTime() - today.getTime()) / 864e5);
     const lab = 'Frist ' + d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-    if (done) chip = { label: lab, rest: 'erledigt', bg: '#F4F3F1', ink: '#8A867F', clock: false };
+    if (done) chip = { label: lab, rest: 'erledigt', bg: '#E7E7E3', ink: '#8A867F', clock: false };
     else if (days < 0) {
       const n = -days;
       chip = {
@@ -901,7 +901,7 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
         clock: true
       };
     } else if (days <= 1) chip = { label: lab, rest: days === 1 ? 'morgen' : 'heute', bg: '#FBE4E1', ink: '#55524E', clock: true };
-    else chip = { label: lab, rest: `noch ${days} Tage`, bg: '#F4F3F1', ink: '#55524E', clock: true };
+    else chip = { label: lab, rest: `noch ${days} Tage`, bg: '#E7E7E3', ink: '#55524E', clock: true };
   }
   if (!chip && !canEdit) return null;
   return (
@@ -1055,7 +1055,7 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
           })}
         {source && (
           <>
-            {heads.length >= 2 && <span aria-hidden="true" style={{ width: 24, height: 1, background: '#E8E6E3', margin: '2px 0' }} />}
+            {heads.length >= 2 && <span aria-hidden="true" style={{ width: 24, height: 1, background: '#DBDAD5', margin: '2px 0' }} />}
             <a className="kl kol" href={source.href} title={`Ausgearbeitet aus: ${source.title}`} style={{ gap: 6, color: '#6B6863' }}>
               <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Protokoll</span>
               <svg {...svg(1.8, 13)} style={{ flex: 'none' }}>
@@ -1188,7 +1188,7 @@ export function CommentLayer({
                 {list.map((c, i) => {
                   const ct = tone(c.author_id, ctx.userId);
                   return (
-                    <div key={c.id} style={i ? { paddingTop: 10, borderTop: '1px solid #F0EEEB' } : undefined}>
+                    <div key={c.id} style={i ? { paddingTop: 10, borderTop: '1px solid #E3E2DD' } : undefined}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                         <span className="kav22" style={{ background: ct.bg, color: ct.fg }}>
                           {initial(c.author_name || '?')}
@@ -1359,7 +1359,7 @@ export function Dock({
             aria-expanded={list.open}
             aria-label="Kommentar-Übersicht"
             title="Kommentar-Übersicht"
-            style={{ background: list.open ? '#F4F3F1' : 'transparent' }}
+            style={{ background: list.open ? '#E7E7E3' : 'transparent' }}
           >
             <svg {...svg(1.7, 18)}>
               <path d="M5 5h14v10H10l-5 4z" />
@@ -1413,7 +1413,7 @@ export function Dock({
           </KPop>
         </span>
       )}
-      <span style={{ width: 1, height: 22, background: '#E8E6E3', margin: '0 6px' }} />
+      <span style={{ width: 1, height: 22, background: '#DBDAD5', margin: '0 6px' }} />
       <button className="kb kdock-s" onClick={onSearch} aria-haspopup="dialog" aria-keyshortcuts="Control+K">
         <svg {...svg(1.8)}>
           <circle cx="11" cy="11" r="7" />
@@ -1508,7 +1508,7 @@ function MentionArea({
       {opts.length > 0 && (
         <div role="listbox" aria-label="Erwähnen" className="kment">
           {opts.map((p, k) => {
-            const t = p.user_id === 'alle' ? { bg: '#EDEBE8', fg: '#3F3C39' } : tone(p.user_id, me);
+            const t = p.user_id === 'alle' ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(p.user_id, me);
             return (
               <button
                 key={p.user_id}
@@ -1519,7 +1519,7 @@ function MentionArea({
                   e.preventDefault();
                   pick(p);
                 }}
-                style={{ background: k === i ? '#F4F3F1' : undefined }}
+                style={{ background: k === i ? '#E7E7E3' : undefined }}
               >
                 <span className="kchk-av" style={{ background: t.bg, color: t.fg }}>
                   {p.user_id === 'alle' ? '@' : initial(p.name || p.email)}

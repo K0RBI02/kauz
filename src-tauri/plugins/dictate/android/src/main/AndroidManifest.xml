@@ -8,9 +8,9 @@
     </queries>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
-        <!-- Ergänzt die Haupt-Activity der App: „Teilen mit Fude“ und Kurzbefehle am App-Symbol -->
+        <!-- Ergänzt die Haupt-Activity der App: „Teilen mit Kauz“ und Kurzbefehle am App-Symbol -->
         <activity android:name="dev.k0rbi02.fude.MainActivity" android:exported="true">
-            <intent-filter android:label="Fude">
+            <intent-filter android:label="Kauz">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />

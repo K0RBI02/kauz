@@ -77,7 +77,7 @@ export function Comments({ pageId, ctx, onClose }: { pageId: string; ctx: Ctx; o
           aria-label="Kommentar"
         />
         <button className="btn dark" type="submit" disabled={!text.trim()} style={{ alignSelf: 'flex-end' }}>
-          Kommentieren <span className="kbd" style={{ background: 'rgba(255,255,255,.15)', color: '#fff' }}>Strg ↵</span>
+          Kommentieren <span className="kbd" style={{ background: 'rgba(242, 243, 241,.15)', color: '#F2F3F1' }}>Strg ↵</span>
         </button>
       </form>
       {open.map(item)}

@@ -1,4 +1,4 @@
-# Fude
+# Kauz
 
 Local-first Notiz-App für Windows, Linux und Android. Domain: getfude.app.
 
@@ -7,7 +7,7 @@ Local-first Notiz-App für Windows, Linux und Android. Domain: getfude.app.
 - **Desktop:** Startseite mit Eingang, Ordnern und Papierkorb; Dokumente; Protokolle mit Beschlüssen („! “), Aufgaben („[] “), Aufgaben für andere („@Name “) und Diktat; „Als Dokument ausarbeiten“; Kommentare; Teilen mit öffentlichem Link; Drucken/PDF; Einstellungen (Konto, Team, Geräte, Links, Daten); Tastenkürzel (Strg /).
 - **Team:** Teams sind eigene Workspaces mit Rollen (verwaltet, bearbeitet, liest). Einladen per E-Mail, die Person tritt beim nächsten Login bei. Private Ordner bleiben privat.
 - **Handy:** Werkzeug statt ganzer App – Aufgaben und Erwähnungen, Suchen, Ordner, Dokument als Leseansicht wie das PDF (zoombar), Protokoll mit Diktat-Knopf, Glocke mit Anmelde-Anfragen und Code.
-- **Sicherheit:** Jede Anmeldung muss freigegeben sein. Mit zweitem Faktor braucht ein neuer Rechner den Code aus der Fude-App am Handy (2 Fehlversuche → neuer Code). Nicht freigegebene Sessions sehen weder über die Datenbank noch über den Sync etwas.
+- **Sicherheit:** Jede Anmeldung muss freigegeben sein. Mit zweitem Faktor braucht ein neuer Rechner den Code aus der Kauz-App am Handy (2 Fehlversuche → neuer Code). Nicht freigegebene Sessions sehen weder über die Datenbank noch über den Sync etwas.
 
 Die Sync-Details öffnest du mit **Strg+Shift+D** oder über das Kontomenü.
 
@@ -116,9 +116,9 @@ Das **Debug-Panel** zeigt den Verbindungsstatus, die Upload-Warteschlange, den Z
 - Alle Seiten werden komplett gesynct. Bei vielen Seiten kommt später das Nachladen pro Seite.
 - Wenn der Server einen Upload ablehnt (4xx, z. B. wegen RLS), wird die Änderung verworfen, damit die Warteschlange nicht hängen bleibt. Das steht im Log.
 
-## Umbenennung von Kladde zu Fude
+## Umbenennung von Kladde zu Kauz
 
-App-ID (`dev.k0rbi02.fude`) und Datenbankdatei (`fude.db`) sind neu. Die App startet deshalb mit einer leeren lokalen Datenbank und holt alles neu vom Server. Vor dem Update einmal online gehen, damit nichts in der Upload-Warteschlange hängt. Am Handy wird Fude als neue App installiert; die alte Kladde-App kann danach weg.
+App-ID (`dev.k0rbi02.fude`) und Datenbankdatei (`fude.db`) sind neu. Die App startet deshalb mit einer leeren lokalen Datenbank und holt alles neu vom Server. Vor dem Update einmal online gehen, damit nichts in der Upload-Warteschlange hängt. Am Handy wird Kauz als neue App installiert; die alte Kladde-App kann danach weg.
 
 ## Umstieg von Phase 0 auf Phase 1
 
@@ -150,7 +150,7 @@ Die Seite holt über die Edge Function nur diese eine Seite, setzt den Inhalt im
 
 ## Diktat
 
-- **PC:** `tauri-plugin-stt` mit whisper.cpp, läuft lokal. Beim ersten Diktat lädt Fude das Modell „base“ (ca. 140 MB). Das Ergebnis kommt, wenn du auf „Diktat stoppen“ tippst; jeder Satz wird eine Zeile.
+- **PC:** `tauri-plugin-stt` mit whisper.cpp, läuft lokal. Beim ersten Diktat lädt Kauz das Modell „base“ (ca. 140 MB). Das Ergebnis kommt, wenn du auf „Diktat stoppen“ tippst; jeder Satz wird eine Zeile.
 - **Android:** Die Spracherkennung von Android (Google). Fragt beim ersten Mal nach dem Mikrofon.
 - **Bauen:** whisper.cpp wird beim ersten Build mitkompiliert. Fedora braucht dafür `sudo dnf install cmake clang`, Windows „LLVM“ (z. B. `winget install LLVM.LLVM`) und CMake. Der erste Build dauert deshalb deutlich länger.
 
@@ -226,7 +226,7 @@ Alle Felder liegen flach (gut für WUNK); mit `?format=nested` kommen Bausteine 
 
 ## Links aus dem Browser (`fude://`)
 
-`fude://d/<id>`, `fude://p/<id>` und `fude://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Fude schon, landet der Link im offenen Fenster statt in einem zweiten.
+`fude://d/<id>`, `fude://p/<id>` und `fude://f/<id>` öffnen Dokument, Protokoll oder Ordner direkt in der App. Unter Windows und Linux registriert sich die App beim ersten Start selbst. Läuft Kauz schon, landet der Link im offenen Fenster statt in einem zweiten.
 
 ## Builds über GitHub (Windows-Installer und Android-APK)
 
@@ -256,14 +256,14 @@ Windows zeigt beim unsignierten Installer „Der Computer wurde durch Windows ge
 
 ## Noch offen
 
-- Echte Push-Benachrichtigung bei Anmelde-Anfragen, wenn die App am Handy zu ist (FCM). Bis dahin erscheint die Anfrage, sobald Fude am Handy offen ist.
+- Echte Push-Benachrichtigung bei Anmelde-Anfragen, wenn die App am Handy zu ist (FCM). Bis dahin erscheint die Anfrage, sobald Kauz am Handy offen ist.
 - Automatische Updates (braucht einen eigenen Signaturschlüssel).
 - Vorlagen kommen nach dem ersten echten Test.
 
 ## Beteiligte und Team-Präsenz (Migration 012, optional)
 
-Ohne diese Migration funktioniert alles wie bisher. Mit ihr bleibt dauerhaft gespeichert, wer an einem Dokument mitgearbeitet hat, und oben rechts sieht man live, wer aus dem Team gerade in Fude ist.
+Ohne diese Migration funktioniert alles wie bisher. Mit ihr bleibt dauerhaft gespeichert, wer an einem Dokument mitgearbeitet hat, und oben rechts sieht man live, wer aus dem Team gerade in Kauz ist.
 
 1. `backend/migrations/012_contributors_presence.sql` im SQL-Editor ausführen.
 2. Danach `backend/sync-config.yaml` in PowerSync neu deployen (erst die Migration, dann die Sync-Regeln).
-3. Fude neu starten.
+3. Kauz neu starten.

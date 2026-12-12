@@ -21,7 +21,7 @@ class ListenArgs {
 }
 
 /**
- * Android-Anbindung von Fude: Spracheingabe (ein Satz pro Aufruf), „Teilen mit Fude“ aus anderen Apps
+ * Android-Anbindung von Kauz: Spracheingabe (ein Satz pro Aufruf), „Teilen mit Kauz“ aus anderen Apps
  * und dunkle Symbole in der hellen Statusleiste.
  */
 @TauriPlugin

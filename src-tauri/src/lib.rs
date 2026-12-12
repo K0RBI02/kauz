@@ -1,4 +1,4 @@
-//! Fude – Tauri-Backend.
+//! Kauz – Tauri-Backend.
 //!
 //! JavaScript meldet sich bei Supabase an und reicht die Session per `set_session` an Rust
 //! weiter. Rust verbindet die lokale PowerSync-Datenbank mit dem PowerSync-Service
@@ -81,7 +81,7 @@ pub fn run() {
 
     let builder = tauri::Builder::default();
 
-    // Am PC nur eine Fude-Instanz: Ein Klick auf einen fude://-Link landet im offenen Fenster.
+    // Am PC nur eine Kauz-Instanz: Ein Klick auf einen fude://-Link landet im offenen Fenster.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
         use tauri::Manager;
@@ -143,5 +143,5 @@ pub fn run() {
             desktop::set_close_to_tray
         ])
         .run(tauri::generate_context!())
-        .expect("Fehler beim Starten von Fude");
+        .expect("Fehler beim Starten von Kauz");
 }

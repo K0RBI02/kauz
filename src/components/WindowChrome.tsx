@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktopApp } from '../lib/system';
 
-// Eigene Fensterleiste im Fude-Stil: Fude zeichnet den Rahmen selbst (decorations: false).
+// Eigene Fensterleiste im Kauz-Stil: Kauz zeichnet den Rahmen selbst (decorations: false).
 // Verschoben wird nur an freien Stellen der Kopfzeile: nicht auf Knöpfen, Feldern oder
 // Menüs und auch nicht direkt daneben (Abstand GAP), damit man nicht aus Versehen zieht.
 // Gezogen wird erst, wenn sich die Maus ein paar Pixel bewegt; Doppelklick maximiert.

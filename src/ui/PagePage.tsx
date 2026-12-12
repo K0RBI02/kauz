@@ -301,7 +301,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             </span>
             {!viewer && (
               <>
-                <span aria-hidden="true" style={{ width: 1, height: 22, background: '#E8E6E3' }} />
+                <span aria-hidden="true" style={{ width: 1, height: 22, background: '#DBDAD5' }} />
                 <button className="kb pr-todoc" onClick={startDoc}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M6 3h8l4 4v14H6z" />
@@ -379,7 +379,7 @@ function ProtoSide({ lines, members, meId }: { lines: LineInfo[]; members: Membe
         {tasks.map((l) => {
           const m = l.assignee ? members.find((x) => x.user_id === l.assignee) : undefined;
           const nm = m ? (m.user_id === meId ? 'Du' : (m.name || m.email).split(/\s/)[0]) : 'Ohne Person';
-          const t = m ? tone(m.user_id, meId) : { bg: '#EFEDEA', fg: '#8A867F' };
+          const t = m ? tone(m.user_id, meId) : { bg: '#E2E1DC', fg: '#8A867F' };
           return (
             <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
               <span className="pr-item-av" style={{ background: t.bg, color: t.fg }}>

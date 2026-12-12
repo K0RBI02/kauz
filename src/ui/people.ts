@@ -10,7 +10,7 @@ const TONES = [
   { bg: '#F7D5D0', fg: '#8E2B1E' }, // Rot
   { bg: '#D3ECEC', fg: '#1D4A4A' }, // Petrol
   { bg: '#F5DCEA', fg: '#6B2449' }, // Rosa
-  { bg: '#E4E2DF', fg: '#3F3C39' } // Grau
+  { bg: '#D7D6D1', fg: '#3F3C39' } // Grau
 ];
 
 const hash = (s: string) => {

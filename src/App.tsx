@@ -103,7 +103,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
     return () => window.removeEventListener('keydown', on);
   }, []);
 
-  // Tray, Strg+Alt+N, Kurzbefehle am App-Symbol, „Teilen mit Fude“
+  // Tray, Strg+Alt+N, Kurzbefehle am App-Symbol, „Teilen mit Kauz“
   useEffect(() => (workspaceId ? listenSystem({ workspaceId, userId }) : undefined), [workspaceId, userId]);
   useNotifier(userId, name);
   useTeamPresence(userId, name, useTeamIds(userId));

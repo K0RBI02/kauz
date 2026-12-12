@@ -47,7 +47,7 @@ async fn listen<R: Runtime>(app: AppHandle<R>, language: Option<String>, prompt:
     }
 }
 
-/// Text aus „Teilen mit Fude“ (Android), einmalig.
+/// Text aus „Teilen mit Kauz“ (Android), einmalig.
 #[tauri::command]
 async fn shared<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
     #[cfg(target_os = "android")]

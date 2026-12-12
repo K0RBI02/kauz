@@ -74,7 +74,7 @@ export function commitSheet(editor: Editor, pos: number, G: Grid, opt?: { shift?
 }
 
 const COLORS: [string | null, string, string][] = [
-  [null, 'Keine Farbe', '#FFFFFF'],
+  [null, 'Keine Farbe', '#F2F3F1'],
   ['#FBE4E1', 'Rot', '#FBE4E1'],
   ['#FCEFD3', 'Gelb', '#FCEFD3'],
   ['#E3F2E8', 'Grün', '#E3F2E8'],
@@ -376,10 +376,10 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                   <th style={{ width: 36, padding: 0 }} />
                 </tr>
               )}
-              <tr style={{ background: '#F5F4F2' }}>
-                {editable && <th aria-hidden="true" style={{ width: 28, padding: 0, background: '#FFFFFF' }} />}
+              <tr style={{ background: '#E8E8E4' }}>
+                {editable && <th aria-hidden="true" style={{ width: 28, padding: 0, background: '#F2F3F1' }} />}
                 {G.cols.map((col, ci) => (
-                  <th key={ci} style={{ position: 'relative', width: wOf(ci), boxSizing: 'border-box', padding: '2px 4px', fontWeight: 500, background: G.headSt[ci]?.bg ?? '#F5F4F2' }}>
+                  <th key={ci} style={{ position: 'relative', width: wOf(ci), boxSizing: 'border-box', padding: '2px 4px', fontWeight: 500, background: G.headSt[ci]?.bg ?? '#E8E8E4' }}>
                     {editable && (
                       <span
                         className="kresize"
@@ -416,7 +416,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                 const ri = row - 2;
                 const k = isFoot ? '' : G.rows[ri].k;
                 return (
-                  <tr key={isFoot ? 'foot' : k} className="krow" style={{ borderTop: isFoot ? '2px solid #1F1E1D' : '1px solid #ECEAE7', background: flash === k ? 'rgba(46,98,184,0.08)' : 'transparent' }}>
+                  <tr key={isFoot ? 'foot' : k} className="krow" style={{ borderTop: isFoot ? '2px solid #1F1E1D' : '1px solid #DFDED9', background: flash === k ? 'rgba(46,98,184,0.08)' : 'transparent' }}>
                     {editable && (
                       <td
                         className="kgut"

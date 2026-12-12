@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
 import { Dictate } from '../editor/Dictate';
@@ -103,7 +104,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const [fname] = useWatch<{ name: string }>('SELECT name FROM folders WHERE id = ?', [folder ?? ''], !!folder && folder !== 'trash' && folder !== 'shared');
   const title =
     tab === 'home'
-      ? 'Fude'
+      ? 'Kauz'
       : tab === 'search'
         ? 'Suchen'
         : folder === 'trash'
@@ -126,7 +127,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
 
   return (
     <div className="m-shell">
-      <header className="m-hdr2" style={{ borderBottomColor: scrolled ? '#ECEAE7' : 'transparent' }}>
+      <header className="m-hdr2" style={{ borderBottomColor: scrolled ? '#DFDED9' : 'transparent' }}>
         {folder && (
           <button className="m-tap m-back" onClick={() => go('#/m/folders')} aria-label="Zurück">
             <svg {...sv(1.8)}>
@@ -134,9 +135,13 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
             </svg>
           </button>
         )}
-        <span className="m-hdr-t" style={tab === 'home' ? { fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 400 } : { fontSize: 17, fontWeight: 600 }}>
-          {title}
-        </span>
+        {tab === 'home' ? (
+          <Wordmark className="wordmark m-hdr-t" style={{ fontSize: 21 }} />
+        ) : (
+          <span className="m-hdr-t" style={{ fontSize: 17, fontWeight: 600 }}>
+            {title}
+          </span>
+        )}
         <Bell ctx={ctx} />
       </header>
       <main className="m-main2">
@@ -254,7 +259,7 @@ function FeedRow({ x }: { x: ReturnType<typeof inboxItems>[number]['items'][numb
               className="m-when"
               style={{
                 color: late ? '#B3261E' : '#55524E',
-                background: late ? '#FBE4E1' : '#F4F3F1'
+                background: late ? '#FBE4E1' : '#E7E7E3'
               }}
             >
               {whenOf(x.day)}
@@ -387,7 +392,7 @@ function MFolders({ ctx }: { ctx: Ctx }) {
           ic={<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />}
         />
       ))}
-      <div aria-hidden="true" style={{ height: 1, background: '#EEECE9', margin: '10px 0' }} />
+      <div aria-hidden="true" style={{ height: 1, background: '#E1E0DB', margin: '10px 0' }} />
       <Row
         to={href.shared()}
         name="Mit mir geteilt"
@@ -538,7 +543,7 @@ function Bell({ ctx }: { ctx: Ctx }) {
           <div className="m-dock" data-side="down" data-closing={closing} role="dialog" aria-label="Benachrichtigungen">
             <p className="m-dock-h">Benachrichtigungen</p>
             {open.map((r) => (
-              <div key={r.id} style={{ padding: '10px 4px', borderTop: '1px solid #F0EEEB' }}>
+              <div key={r.id} style={{ padding: '10px 4px', borderTop: '1px solid #E3E2DD' }}>
                 <p
                   style={{
                     margin: 0,
@@ -609,7 +614,7 @@ function Bell({ ctx }: { ctx: Ctx }) {
                 style={{
                   margin: 0,
                   padding: '10px 4px 6px',
-                  borderTop: '1px solid #F0EEEB',
+                  borderTop: '1px solid #E3E2DD',
                   fontSize: 14,
                   color: '#6B6863'
                 }}
@@ -686,7 +691,7 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
                 width: 200,
                 height: 3,
                 borderRadius: 999,
-                background: 'rgba(255,255,255,0.3)',
+                background: 'rgba(242, 243, 241,0.3)',
                 overflow: 'hidden'
               }}
             >
@@ -694,7 +699,7 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
                 style={{
                   width: `${(left / 30000) * 100}%`,
                   height: '100%',
-                  background: '#FFFFFF',
+                  background: '#F2F3F1',
                   borderRadius: 999,
                   transition: 'width .25s linear'
                 }}
@@ -839,7 +844,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     ? { label: 'ÖFFENTLICH', bg: '#FCEFD3', ink: '#7A4E08' }
     : row && row.n > 1
       ? { label: 'TEAM', bg: '#EAF1FA', ink: '#1F4F99' }
-      : { label: 'PRIVAT', bg: '#F4F3F1', ink: '#3F3C39' };
+      : { label: 'PRIVAT', bg: '#E7E7E3', ink: '#3F3C39' };
   const dn =
     row?.deadline && !row.deadline_done ? Math.round((new Date(row.deadline + 'T00:00:00').getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
   const crumb = `${row?.folder ?? 'Privat'} / ${row?.title || 'Ohne Titel'}`;
@@ -890,7 +895,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                         style={{
                           fontSize: 12,
                           fontWeight: 600,
-                          background: dn <= 1 ? '#FBE4E1' : '#F4F3F1',
+                          background: dn <= 1 ? '#FBE4E1' : '#E7E7E3',
                           color: dn <= 1 ? '#B3261E' : '#55524E',
                           borderRadius: 6,
                           padding: '2px 8px'
@@ -1115,7 +1120,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
 
   return (
     <div className="m-pr">
-      <header className="m-prhdr" style={{ borderBottomColor: scrolled ? '#ECEAE7' : 'transparent' }}>
+      <header className="m-prhdr" style={{ borderBottomColor: scrolled ? '#DFDED9' : 'transparent' }}>
         <a className="m-tap m-back" href="#/" aria-label="Zurück zur Startseite">
           <svg {...sv(1.8)}>
             <path d="M15 5l-7 7 7 7" />
@@ -1229,7 +1234,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             style={{
               marginTop: 28,
               paddingTop: 16,
-              borderTop: '1px solid #F0EEEB',
+              borderTop: '1px solid #E3E2DD',
               paddingBottom: 24
             }}
           >

@@ -1,4 +1,5 @@
 import { SettingsBody } from './SettingsPage';
+import { Wordmark } from '../components/Wordmark';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, ftsAvailable } from '../lib/db';
 import {
@@ -343,7 +344,7 @@ function Header({
 
   return (
     <header className="st-hdr">
-      <span className="wordmark">Fude</span>
+      <Wordmark />
 
       <div className="st-sw">
         <div className="st-search" data-open={show}>
@@ -578,7 +579,7 @@ function Continue({
                       marginLeft: i ? -6 : 0,
                       background: tone(a.id).bg,
                       color: tone(a.id).fg,
-                      boxShadow: '0 0 0 2px #fff'
+                      boxShadow: '0 0 0 2px #F2F3F1'
                     }}
                   >
                     {initial(a.name || '?')}

@@ -2,7 +2,7 @@ import { supabase } from './sync';
 
 /**
  * Ist Migration 012 (Beteiligte und Team-Präsenz) auf dem Server ausgeführt?
- * Ohne sie arbeitet Fude genau wie vorher: keine Beteiligten-Zeilen hochladen,
+ * Ohne sie arbeitet Kauz genau wie vorher: keine Beteiligten-Zeilen hochladen,
  * keine Team-Kanäle öffnen. Einmal pro Sitzung geprüft.
  */
 let teamExtras: Promise<boolean> | null = null;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Wordmark } from './Wordmark';
 import type { Session } from '@supabase/supabase-js';
 import { myRequest, openSession, redeemRecoveryCode, renewRequest, signOut, supabase, trustThisDevice, unlock, verifyCode } from '../lib/sync';
 
@@ -140,9 +141,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
           submit();
         }}
       >
-        <span className="wordmark" style={{ fontSize: 40, marginBottom: 4 }}>
-          Fude
-        </span>
+        <Wordmark style={{ fontSize: 34, marginBottom: 6 }} />
         <h1 className="serif" style={{ fontSize: 28 }}>
           {picking ? 'Wie möchtest du bestätigen?' : 'Bestätige, dass du es bist'}
         </h1>
@@ -174,7 +173,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
             </>
           ) : legacy ? (
             <>
-              <p className="tfa-txt">Öffne Fude auf einem angemeldeten Gerät, tippe dort im Eingang auf „Code zeigen“ und gib die 6 Ziffern hier ein.</p>
+              <p className="tfa-txt">Öffne Kauz auf einem angemeldeten Gerät, tippe dort im Eingang auf „Code zeigen“ und gib die 6 Ziffern hier ein.</p>
               <input
                 ref={input}
                 className="field code"
@@ -198,7 +197,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
           ) : (
             <>
               <p className="tfa-txt">
-                Öffne Fude auf deinem Handy oder einem anderen angemeldeten Gerät. Im Eingang steht diese Anmeldung, tippe dort diese Zahl an:
+                Öffne Kauz auf deinem Handy oder einem anderen angemeldeten Gerät. Im Eingang steht diese Anmeldung, tippe dort diese Zahl an:
               </p>
               <p className="tfa-num" aria-live="polite">
                 {req?.num ?? '··'}
@@ -220,7 +219,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
           <>
             <p className="tfa-txt">
               {method === 'app'
-                ? 'Öffne deine Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator, 1Password) und gib den Code für Fude ein.'
+                ? 'Öffne deine Authenticator-App (z. B. Google Authenticator, Microsoft Authenticator, 1Password) und gib den Code für Kauz ein.'
                 : 'Gib einen deiner Wiederherstellungscodes ein. Jeder Code funktioniert nur einmal.'}
             </p>
             <input

@@ -1,4 +1,4 @@
-# Fude – Builds für Linux, Windows und Android.
+# Kauz – Builds für Linux, Windows und Android.
 # Start: Tag pushen (git tag v0.2.0 && git push --tags) oder unter Actions → Release → „Run workflow“.
 # Ergebnis: ein Entwurf unter Releases mit .AppImage/.deb/.rpm, .msi/.exe und .apk.
 #
@@ -72,7 +72,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
-          releaseName: Fude ${{ github.ref_type == 'tag' && github.ref_name || format('Build {0}', github.run_number) }}
+          releaseName: Kauz ${{ github.ref_type == 'tag' && github.ref_name || format('Build {0}', github.run_number) }}
           releaseBody: Testbuild. Linux, Windows und Android unten bei den Dateien.
           releaseDraft: true
           prerelease: true
@@ -126,7 +126,7 @@ jobs:
       - name: Android-Projekt erzeugen
         run: npm run tauri android init -- --ci
 
-      - name: App-Symbol (Fude-Logo statt Tauri-Standard)
+      - name: App-Symbol (Kauz-Logo statt Tauri-Standard)
         run: cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
 
       - name: Signierschlüssel

@@ -103,7 +103,7 @@ const gateKey = (sid: string) => `fude.gate.${sid}`;
 
 /**
  * Meldet die Session beim Server an. Ohne zweiten Faktor ist sie sofort freigegeben,
- * sonst braucht es den Code aus der Fude-App am Handy (→ 'code').
+ * sonst braucht es den Code aus der Kauz-App am Handy (→ 'code').
  * Offline zählt eine früher schon freigegebene Session weiter als freigegeben.
  */
 export async function openSession(session: Session): Promise<Gate> {

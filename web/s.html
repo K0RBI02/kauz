@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
 <meta name="referrer" content="no-referrer" />
-<title>Fude</title>
+<title>Kauz</title>
 <link rel="preconnect" href="https://fonts.bunny.net" />
 <link href="https://fonts.bunny.net/css?family=inter:400,500,600|newsreader:400&display=swap" rel="stylesheet" />
 <style>
-  :root { --ink:#1f1e1d; --ink2:#2c2a28; --mute:#6b6863; --line:#eeece9; --fill:#f4f3f1; }
+  :root { --ink:#1f1e1d; --ink2:#2c2a28; --mute:#6b6863; --line:#E1E0DB; --fill:#E7E7E3; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #fff; color: var(--ink2); font: 16px/1.5 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(255,255,255,.94); backdrop-filter: blur(8px); }
-  .mark { font-family: Newsreader, Georgia, serif; font-size: 24px; color: var(--ink); text-decoration: none; }
+  body { margin: 0; background: #F2F3F1; color: var(--ink2); font: 16px/1.5 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(242, 243, 241,.94); backdrop-filter: blur(8px); }
+  .mark { display: inline-flex; color: #2A3B55; text-decoration: none; } .mark svg { height: 22px; width: auto; display: block; }
   .tag { font-size: 13px; color: var(--mute); }
   .open { font-size: 14px; color: var(--ink); text-decoration: none; padding: 7px 12px; border-radius: 10px; background: var(--fill); }
   main { max-width: 760px; margin: 0 auto; padding: 40px 24px 120px; }
@@ -27,7 +27,7 @@
   ul.tasks { list-style: none; padding-left: 2px; }
   ul.tasks li { display: flex; gap: 10px; }
   ul.tasks li.done span { text-decoration: line-through; color: #8a867f; }
-  blockquote { margin: 12px 0; padding-left: 16px; border-left: 2px solid #e8e6e3; color: #55524e; }
+  blockquote { margin: 12px 0; padding-left: 16px; border-left: 2px solid #DBDAD5; color: #55524e; }
   code { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .9em; background: var(--fill); border-radius: 4px; padding: 1px 4px; }
   pre { background: var(--fill); border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
   hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -42,8 +42,8 @@
   .grid { overflow-x: auto; }
   table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
   table.sheet { table-layout: fixed; }
-  table th { background: #f5f4f2; font-size: 12px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: #55524e; padding: 10px 9px; text-align: left; }
-  table td { padding: 9px; border-top: 1px solid #eceae7; }
+  table th { background: #E8E8E4; font-size: 12px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: #55524e; padding: 10px 9px; text-align: left; }
+  table td { padding: 9px; border-top: 1px solid #DFDED9; }
   table tr.foot td { border-top: 2px solid var(--ink); font-weight: 600; }
   .note { margin: 10px 0 0; font-size: 12px; color: var(--mute); text-align: right; }
   .crow { display: grid; grid-template-columns: 150px 1fr; column-gap: 18px; align-items: center; min-height: 56px; }
@@ -62,14 +62,14 @@
   @media print { header { display: none; } main { padding: 0; } }
 </style>
 <script src="/config.js"></script>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"%3E %3Crect id="bg" width="1024" height="1024" rx="228" fill="#1F1E1D"/%3E %3Cg id="mark" transform="translate%28612 372%29 rotate%2845%29 translate%28-512 -512%29"%3E %3Cpath d="M484 184 A28 28 0 0 1 540 184 L552 446 L472 446 Z" fill="#FAF8F5"/%3E %3Crect x="462" y="462" width="100" height="70" rx="14" fill="#FAF8F5" opacity="0.55"/%3E %3Cpath d="M456 548 L568 548 C 590 630%2C 586 712%2C 556 772 C 540 804%2C 520 826%2C 486 846 C 500 814%2C 494 782%2C 480 748 C 452 680%2C 440 612%2C 456 548 Z" fill="#FAF8F5"/%3E %3Cpath d="M522 560 C 528 610%2C 526 650%2C 512 694" fill="none" stroke="#1F1E1D" stroke-width="9" stroke-linecap="round"/%3E %3C/g%3E %3Ccircle cx="206" cy="742" r="26" fill="#D9693B"/%3E%3Cpath d="M262 742 C 360 724%2C 460 758%2C 600 736" fill="none" stroke="#FAF8F5" stroke-width="22" stroke-linecap="round"/%3E%3Crect x="180" y="806" width="300" height="22" rx="11" fill="#FAF8F5" opacity=".45"/%3E %3C/svg%3E">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1024 1024%22%3E%3Crect width=%221024%22 height=%221024%22 rx=%22225%22 fill=%22%232A3B55%22/%3E%3Cpath fill=%22%23BFD3E6%22 fill-rule=%22evenodd%22 d=%22M292 260 L442 312 L582 312 L732 260 L732 456 L552 532 L732 608 L732 719 Q732 752 699 752 L388 752 Q292 752 292 656 Z M368 417 a44 44 0 1 0 88 0 a44 44 0 1 0 -88 0 Z M538 417 a44 44 0 1 0 88 0 a44 44 0 1 0 -88 0 Z%22/%3E%3C/svg%3E">
   </head>
 <body>
 <header>
-  <a class="mark" href="https://getfude.app">Fude</a>
+  <a class="mark" href="https://getfude.app" aria-label="Kauz"><svg viewBox="-10 -82 1800 532" aria-hidden="true"><g fill="currentColor" fill-rule="evenodd"><path d="M 0 -52 L 150 0 L 290 0 L 440 -52 L 440 144 L 260 220 L 440 296 L 440 407 Q 440 440 407 440 L 96 440 Q 0 440 0 344 Z M 76 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z M 246 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z"/><path d="M704.0 -78.0 L920.6 409.8 Q934.0 440.0 901.0 440.0 L507.0 440.0 Q474.0 440.0 487.4 409.8 Z"/><path d="M948 -52 L1332 -52 L1332 260.0 A192.0 192.0 0 0 1 948 260.0 Z"/><path d="M1396 -52 L1780 -52 L1396 344 Z"/><path d="M1780.0 44.1 L1780.0 387.2 Q1780.0 440.0 1727.2 440.0 L1411.4 440.0 Q1396.0 440.0 1406.7 428.9 Z"/></g></svg></a>
   <span style="display:flex;align-items:center;gap:12px">
     <span class="tag" id="tag">Nur lesen</span>
-    <a class="open" id="open" href="#" hidden>In Fude öffnen</a>
+    <a class="open" id="open" href="#" hidden>In Kauz öffnen</a>
   </span>
 </header>
 <main id="main"><p class="msg">Lade …</p></main>
@@ -148,7 +148,7 @@
     return `<div class="mod"><div class="grid"><table class="sheet"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}</div>`;
   }
 
-  const BARCOL = [['#2E62B8', '#DDE8F4'], ['#3E9B62', '#D5EBDD'], ['#C98A1E', '#F3E3C3'], ['#8A5CC2', '#E6DCF3'], ['#C0504D', '#F3D9D8'], ['#55524E', '#E4E2DF']];
+  const BARCOL = [['#2E62B8', '#DDE8F4'], ['#3E9B62', '#D5EBDD'], ['#C98A1E', '#F3E3C3'], ['#8A5CC2', '#E6DCF3'], ['#C0504D', '#F3D9D8'], ['#55524E', '#D7D6D1']];
   function chart(raw) {
     let s; try { s = JSON.parse(raw || '{}'); } catch { return ''; }
     const bars = s.bars || []; const auto = s.scale === 'auto';
@@ -189,7 +189,7 @@
       const doc = new Y.Doc();
       for (const u of body.updates) Y.applyUpdate(doc, Uint8Array.from(atob(u), (c) => c.charCodeAt(0)));
       const p = body.page;
-      document.title = `${p.title || 'Ohne Titel'} – Fude`;
+      document.title = `${p.title || 'Ohne Titel'} – Kauz`;
       REG = registry(doc.getXmlFragment('default'));
       const exp = body.exp ? `Link gültig bis ${new Date(new Date(body.exp).getTime() - 1).toLocaleDateString('de-DE')}` : '';
       main.innerHTML = `<h1 class="t">${esc(p.title || 'Ohne Titel')}</h1>

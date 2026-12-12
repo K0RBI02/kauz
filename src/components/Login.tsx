@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Wordmark } from './Wordmark';
 import { supabase } from '../lib/sync';
 
 export function Login() {
@@ -24,9 +25,7 @@ export function Login() {
   return (
     <div className="login">
       <form onSubmit={(e) => (e.preventDefault(), signIn())}>
-        <span className="wordmark" style={{ fontSize: 40, marginBottom: 12 }}>
-          Fude
-        </span>
+        <Wordmark style={{ fontSize: 34, marginBottom: 14 }} />
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--mute)' }}>
           E-Mail
           <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />

@@ -27,14 +27,14 @@ export function PresenceFaces({ people, label, compact }: { people: Online[]; la
             <span
               key={p.id}
               className="kav20"
-              style={{ width: 24, height: 24, fontSize: 11, marginLeft: i ? -5 : 0, background: t.bg, color: t.fg, boxShadow: '0 0 0 2px #fff', position: 'relative', zIndex: 3 - i }}
+              style={{ width: 24, height: 24, fontSize: 11, marginLeft: i ? -5 : 0, background: t.bg, color: t.fg, boxShadow: '0 0 0 2px #F2F3F1', position: 'relative', zIndex: 3 - i }}
             >
               {initial(p.name)}
             </span>
           );
         })}
         {more > 0 && (
-          <span className="kav20" style={{ height: 24, fontSize: 11, marginLeft: -5, padding: '0 6px', minWidth: 24, background: '#E4E1DD', color: '#3F3C39', boxShadow: '0 0 0 2px #fff' }}>
+          <span className="kav20" style={{ height: 24, fontSize: 11, marginLeft: -5, padding: '0 6px', minWidth: 24, background: '#D7D5CF', color: '#3F3C39', boxShadow: '0 0 0 2px #F2F3F1' }}>
             +{more}
           </span>
         )}
