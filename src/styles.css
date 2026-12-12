@@ -6159,3 +6159,35 @@ body.chrome .st-hdr {
 :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select) {
   background-color: #f2f3f1;
 }
+
+/* Druck/PDF eines Protokolls am Handy: weißes Blatt, keine Bedienelemente, keine Leerseite */
+@media print {
+  .m-app,
+  .m-pr {
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+  .m-recwrap,
+  .m-pp-x,
+  .m-pp-add,
+  .m-tabbar,
+  .m-fab {
+    display: none !important;
+  }
+  .m-prt {
+    font-family: var(--serif) !important;
+    font-size: 25pt !important;
+    font-weight: 400 !important;
+    line-height: 1.15 !important;
+    margin: 0 0 4pt !important;
+  }
+  .m-dabei {
+    margin: 9pt 0 20pt !important;
+    padding-bottom: 14pt !important;
+    border-bottom: 1.2pt solid #8f8c86 !important;
+  }
+  .m-pp {
+    print-color-adjust: exact;
+  }
+}
