@@ -218,7 +218,7 @@ Alle Felder liegen flach (gut für WUNK); mit `?format=nested` kommen Bausteine 
 2. Unter **Edge Functions → Secrets** setzen:
    - `STATUS_TOKEN`: langes Zufallsgeheimnis (mind. 16 Zeichen) für die Zahlen
    - `STATUS_POWERSYNC_URL`: die PowerSync-Adresse (prüft `/probes/liveness`)
-   - optional `STATUS_GITHUB_REPO` (Standard `K0RBI02/getfude`) für die neueste App-Version
+   - optional `STATUS_GITHUB_REPO` (Standard `K0RBI02/kauz`) für die neueste App-Version
    - `STATUS_GITHUB_TOKEN`, wenn das Repo privat ist (fine-grained, nur Lesen auf Contents)
 3. Adresse: `https://<projekt>.supabase.co/functions/v1/status`
 

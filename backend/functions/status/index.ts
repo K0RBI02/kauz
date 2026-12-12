@@ -9,7 +9,7 @@
 // Secrets (Supabase → Edge Functions → Secrets):
 //   STATUS_TOKEN          beliebiges langes Geheimnis für die Zahlen (optional)
 //   STATUS_POWERSYNC_URL  z. B. https://6b07….powersync.journeyapps.com (optional, sonst ohne Sync-Prüfung)
-//   STATUS_GITHUB_REPO    z. B. K0RBI02/getfude (optional, Standard K0RBI02/getfude)
+//   STATUS_GITHUB_REPO    z. B. K0RBI02/kauz (optional, Standard K0RBI02/kauz)
 //   STATUS_GITHUB_TOKEN   Lese-Token, nötig wenn das Repo privat ist (optional, sonst ohne App-Version)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -42,7 +42,7 @@ let rel: { at: number; v: { tag: string; name: string; published_at: string } | 
 let relErr = '';
 async function latestRelease() {
   if (Date.now() - rel.at < 10 * 60_000) return rel.v;
-  const repo = Deno.env.get('STATUS_GITHUB_REPO') || 'K0RBI02/getfude';
+  const repo = Deno.env.get('STATUS_GITHUB_REPO') || 'K0RBI02/kauz';
   try {
     const gh = Deno.env.get('STATUS_GITHUB_TOKEN');
     const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
