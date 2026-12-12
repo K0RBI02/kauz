@@ -220,8 +220,8 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
         )}
         {kind === 'task' && (
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            {/* abgehakt: gefüllt in Tinte mit hellem Haken, wie die Checkboxen im Dokument */}
-            <rect x="4" y="4" width="16" height="16" rx="4" fill={done ? '#2A3B55' : 'none'} stroke={done ? '#2A3B55' : 'currentColor'} />
+            {/* abgehakt: gefüllt in Schwarz mit hellem Haken, wie die Checkboxen im Dokument */}
+            <rect x="4" y="4" width="16" height="16" rx="4" fill={done ? '#1F1E1D' : 'none'} stroke={done ? '#1F1E1D' : 'currentColor'} />
             {done && <path d="M8 12.4l2.8 2.8 5.2-5.7" stroke="#F2F3F1" strokeWidth="2.4" />}
           </svg>
         )}

@@ -120,12 +120,12 @@ button {
   padding: 12px 24px;
   background: #F2F3F1;
 }
-/* Schriftzug „Kauz“ als Grafik: Höhe über font-size, Farbe Tinte */
+/* Schriftzug „Kauz“ als Grafik: Höhe über font-size, Farbe wie die Schrift: in der App schwarz, Farbe nur im Marketing (Symbol, Ladebildschirm) */
 .wordmark {
   display: inline-flex;
   align-items: center;
   font-size: 23px;
-  color: #2a3b55;
+  color: #1f1e1d;
   line-height: 1;
 }
 .wordmark svg {
@@ -1236,7 +1236,7 @@ nav.areas {
   color: var(--faint);
 }
 /* Eigene Checkbox statt der System-Optik: gleich auf jedem System und im Ausdruck,
-   wie die Aufgaben im Protokoll (abgerundetes Kästchen, abgehakt gefüllt in Tinte) */
+   wie die Aufgaben im Protokoll (abgerundetes Kästchen, abgehakt gefüllt in Schwarz) */
 .kbody input[type='checkbox'] {
   -webkit-appearance: none;
   appearance: none;
@@ -1254,15 +1254,15 @@ nav.areas {
   -webkit-print-color-adjust: exact;
 }
 .kbody input[type='checkbox']:hover {
-  border-color: #2a3b55;
+  border-color: #1f1e1d;
 }
 .kbody input[type='checkbox']:checked {
-  border-color: #2a3b55;
-  background-color: #2a3b55;
+  border-color: #1f1e1d;
+  background-color: #1f1e1d;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2F3F1' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");
 }
 .kbody input[type='checkbox']:focus-visible {
-  outline: 2px solid #bfd3e6;
+  outline: 2px solid #8a867f;
   outline-offset: 2px;
 }
 
@@ -5989,7 +5989,7 @@ body.chrome .st-hdr {
     size: A4;
     margin: 18mm 20mm 20mm;
     @bottom-left {
-      content: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244.0%22 height=%2213%22 viewBox=%22-10 -82 1800 532%22%3E%3Cg fill=%22%232A3B55%22 fill-rule=%22evenodd%22%3E%3Cpath d=%22M 0 -52 L 150 0 L 290 0 L 440 -52 L 440 144 L 260 220 L 440 296 L 440 407 Q 440 440 407 440 L 96 440 Q 0 440 0 344 Z M 76 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z M 246 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z%22/%3E%3Cpath d=%22M704.0 -78.0 L920.6 409.8 Q934.0 440.0 901.0 440.0 L507.0 440.0 Q474.0 440.0 487.4 409.8 Z%22/%3E%3Cpath d=%22M948 -52 L1332 -52 L1332 260.0 A192.0 192.0 0 0 1 948 260.0 Z%22/%3E%3Cpath d=%22M1396 -52 L1780 -52 L1396 344 Z%22/%3E%3Cpath d=%22M1780.0 44.1 L1780.0 387.2 Q1780.0 440.0 1727.2 440.0 L1411.4 440.0 Q1396.0 440.0 1406.7 428.9 Z%22/%3E%3C/g%3E%3C/svg%3E");
+      content: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2244.0%22 height=%2213%22 viewBox=%22-10 -82 1800 532%22%3E%3Cg fill=%22%231F1E1D%22 fill-rule=%22evenodd%22%3E%3Cpath d=%22M 0 -52 L 150 0 L 290 0 L 440 -52 L 440 144 L 260 220 L 440 296 L 440 407 Q 440 440 407 440 L 96 440 Q 0 440 0 344 Z M 76 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z M 246 105 a 44 44 0 1 0 88 0 a 44 44 0 1 0 -88 0 Z%22/%3E%3Cpath d=%22M704.0 -78.0 L920.6 409.8 Q934.0 440.0 901.0 440.0 L507.0 440.0 Q474.0 440.0 487.4 409.8 Z%22/%3E%3Cpath d=%22M948 -52 L1332 -52 L1332 260.0 A192.0 192.0 0 0 1 948 260.0 Z%22/%3E%3Cpath d=%22M1396 -52 L1780 -52 L1396 344 Z%22/%3E%3Cpath d=%22M1780.0 44.1 L1780.0 387.2 Q1780.0 440.0 1727.2 440.0 L1411.4 440.0 Q1396.0 440.0 1406.7 428.9 Z%22/%3E%3C/g%3E%3C/svg%3E");
       vertical-align: middle;
     }
     @bottom-right {
@@ -6036,7 +6036,7 @@ body.chrome .st-hdr {
     padding-top: 10pt;
     border-top: 0.5pt solid #d6d5d0;
     font-size: 11pt;
-    color: #2a3b55;
+    color: #1f1e1d;
   }
   .kart h1.title,
   .pr-main h1.title,
@@ -6092,14 +6092,14 @@ body.chrome .st-hdr {
     widows: 3;
   }
   .kbody a {
-    color: #2a3b55;
+    color: #1f1e1d;
     text-decoration: underline;
     text-decoration-thickness: 0.5pt;
   }
   .kbody blockquote {
     margin: 10pt 0;
     padding: 2pt 0 2pt 11pt;
-    border-left: 2pt solid #bfd3e6;
+    border-left: 2pt solid #d6d5d0;
     color: #55524e;
   }
   .kbody hr {
@@ -6108,7 +6108,7 @@ body.chrome .st-hdr {
     margin: 16pt 0;
   }
   .kbody mark {
-    background: #e4edf6;
+    background: #fcefd3;
     color: inherit;
   }
   .kbody li[data-checked='true'] > div {
