@@ -109,7 +109,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
      FROM tasks t JOIN pages p ON p.id = t.page_id
      LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
      WHERE t.done = 0 AND p.trash_at IS NULL
-       AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND t.created_by = ?))
+       AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND (t.created_by = ? OR lower(t.text) LIKE '%@alle%')))
      ORDER BY t.due IS NULL, t.due, t.created_at`,
     [userId, userId]
   );

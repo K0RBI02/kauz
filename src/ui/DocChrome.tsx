@@ -8,6 +8,7 @@ import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
 import { initial, tone } from './people';
+import { MentionList, mentionName, mentionOptions, type MentionPerson } from './mention';
 import type { Ctx } from './platform';
 
 // ── kleine Bausteine ───────────────────────────────────────────────────────
@@ -1467,19 +1468,18 @@ function MentionArea({
   const ta = useRef<HTMLTextAreaElement>(null);
   const [q, setQ] = useState<{ q: string; at: number } | null>(null);
   const [i, setI] = useState(0);
-  const all = [...people.filter((p) => p.user_id !== me), { user_id: 'alle', name: 'alle', email: '' }];
-  const opts = q ? all.filter((p) => (p.name || p.email).toLowerCase().startsWith(q.q.toLowerCase())).slice(0, 6) : [];
+  const opts = q ? mentionOptions(people, me, q.q) : [];
   const scan = (el: HTMLTextAreaElement) => {
     const c = el.selectionStart ?? el.value.length;
-    const m = /(^|\s)@([A-Za-zÄÖÜäöüß]*)$/.exec(el.value.slice(0, c));
+    const m = /(^|\s)@([\p{L}\d._-]*)$/u.exec(el.value.slice(0, c));
     setQ(m ? { q: m[2], at: c - m[2].length - 1 } : null);
     setI(0);
   };
-  const pick = (p: { name: string; email: string }) => {
+  const pick = (p: MentionPerson) => {
     const el = ta.current;
     if (!el || !q) return;
     const c = el.selectionStart ?? el.value.length;
-    const nm = (p.name || p.email).split(/\s/)[0];
+    const nm = mentionName(p);
     const nv = value.slice(0, q.at) + '@' + nm + ' ' + value.slice(c);
     onChange(nv);
     setQ(null);
@@ -1525,31 +1525,7 @@ function MentionArea({
           onKeyDown(e);
         }}
       />
-      {opts.length > 0 && (
-        <div role="listbox" aria-label="Erwähnen" className="kment">
-          {opts.map((p, k) => {
-            const t = p.user_id === 'alle' ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(p.user_id, me);
-            return (
-              <button
-                key={p.user_id}
-                role="option"
-                aria-selected={k === i}
-                className="ki"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(p);
-                }}
-                style={{ background: k === i ? '#E7E7E3' : undefined }}
-              >
-                <span className="kchk-av" style={{ background: t.bg, color: t.fg }}>
-                  {p.user_id === 'alle' ? '@' : initial(p.name || p.email)}
-                </span>
-                {p.user_id === 'alle' ? 'alle' : (p.name || p.email).split(/\s/)[0]}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {opts.length > 0 && <MentionList options={opts} active={i} me={me} onPick={pick} />}
     </span>
   );
 }

@@ -11,7 +11,7 @@ import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
 import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
-import { Clock, Dabei, protoDateLine } from './ProtoChrome';
+import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName } from './ProtoChrome';
 import { initial, tone } from './people';
 import type * as Y from 'yjs';
 import {
@@ -343,6 +343,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               <Dictate onText={(t) => protoApi.current?.append(t)} />
             </div>
           )}
+          <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />
         </section>
         <ProtoSide lines={lines} members={members} meId={userId} />
       </main>
@@ -379,13 +380,14 @@ function ProtoSide({ lines, members, meId }: { lines: LineInfo[]; members: Membe
       <div>
         <h2>Aufgaben aus dem Protokoll</h2>
         {tasks.map((l) => {
-          const m = l.assignee ? members.find((x) => x.user_id === l.assignee) : undefined;
-          const nm = m ? (m.user_id === meId ? 'Du' : (m.name || m.email).split(/\s/)[0]) : 'Ohne Person';
-          const t = m ? tone(m.user_id, meId) : { bg: '#E2E1DC', fg: '#8A867F' };
+          const a = l.assignee || '';
+          const m = a ? members.find((x) => x.user_id === a) ?? { user_id: a, name: assigneeName(a, members, meId), email: '' } : undefined;
+          const nm = m ? (m.user_id === meId ? 'Du' : assigneeName(a, members, meId)) : 'Ohne Person';
+          const t = m ? (a === 'alle' ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(m.user_id, meId)) : { bg: '#E2E1DC', fg: '#8A867F' };
           return (
             <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
               <span className="pr-item-av" style={{ background: t.bg, color: t.fg }}>
-                {m ? initial(m.name || m.email) : '?'}
+                {m ? (a === 'alle' ? '@' : initial(m.name || m.email)) : '?'}
               </span>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span style={{ fontSize: 14, lineHeight: 1.4, textDecoration: l.done ? 'line-through' : undefined, color: l.done ? '#8A867F' : undefined }}>

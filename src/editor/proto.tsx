@@ -17,6 +17,8 @@ import { rid } from '../lib/ids';
 import { createPage, saveUpdate, syncTasks } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
+import { isGuest, useKnownPeople } from '../ui/protoPeople';
+import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions } from '../ui/mention';
 
 /*
  * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
@@ -120,11 +122,10 @@ const Line = Node.create<{ members: () => Member[] }>({
         const $pos = state.doc.resolve(range.from);
         if ($pos.parent.type.name !== 'line') return null;
         const q = match[1].toLowerCase();
-        const m = this.options
-          .members()
-          .find((x) => (x.name || '').toLowerCase().startsWith(q) || x.email.toLowerCase().split('@')[0].startsWith(q));
+        const m = findPerson(this.options.members(), q);
         if (!m) return null;
-        const atStart = range.from === $pos.start();
+        // „@alle“ bleibt als Text stehen (für den Eingang aller), sonst am Zeilenanfang als Chip
+        const atStart = range.from === $pos.start() && m.user_id !== ALL;
         if (atStart) state.tr.delete(range.from, range.to);
         else state.tr.insertText(' ', range.to);
         state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
@@ -173,10 +174,16 @@ const PH: Record<LineKind, string> = {
   task: 'Aufgabe …'
 };
 
+const ALL = ALL_ID;
+const ALL_P = ALL_PERSON;
+const findPerson = findMention;
+
 function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNodeViewProps) {
   const kind = node.attrs.kind as LineKind;
   const who = node.attrs.assignee
-    ? (extension.options as { members: () => Member[] }).members().find((m) => m.user_id === node.attrs.assignee)
+    ? node.attrs.assignee === ALL
+      ? ALL_P
+      : (extension.options as { members: () => Member[] }).members().find((m) => m.user_id === node.attrs.assignee)
     : undefined;
   const done = !!node.attrs.done;
   const editable = editor.isEditable;
@@ -345,13 +352,53 @@ function LoadedProto({
   editorRef?: React.MutableRefObject<ProtoApi | null>;
 }) {
   const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const membersRef = useRef<Member[]>(members ?? []);
-  membersRef.current = members ?? [];
+  // Wer sich mit „@“ zuweisen lässt: Mitglieder, alle bekannten Personen und die Gäste aus „Dabei“
+  const known = useKnownPeople(userId);
+  const [guests, setGuests] = useState<string[]>([]);
+  useEffect(() => {
+    const meta = ydoc.getMap<string[]>('meta');
+    const read = () => setGuests(((meta.get('people') as string[] | undefined) ?? []).filter(isGuest));
+    read();
+    meta.observe(read);
+    return () => meta.unobserve(read);
+  }, [ydoc]);
+  const pool: Member[] = [...(members ?? [])];
+  for (const k of known) if (!pool.some((m) => m.user_id === k.user_id)) pool.push(k);
+  for (const g of guests) pool.push({ user_id: g, name: g.slice(5), email: '' });
+  const membersRef = useRef<Member[]>(pool);
+  membersRef.current = pool;
+  const [sug, setSug] = useState<{ from: number; to: number; q: string; x: number; y: number; i: number } | null>(null);
+  const sugRef = useRef(sug);
+  sugRef.current = sug;
+  const sugList = (q: string) => mentionOptions(membersRef.current, userId, q);
   const editor = useEditor(
     {
       editable: !readOnly,
       extensions: [...protoExtensions(() => membersRef.current), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
-      editorProps: { attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' } },
+      editorProps: {
+        attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' },
+        // Personen-Auswahl nach „@“: Pfeile, Enter/Tab übernehmen, Escape schließt
+        handleKeyDown: (_view, e) => {
+          const s = sugRef.current;
+          if (!s) return false;
+          const list = sugList(s.q);
+          if (!list.length) return false;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const d = e.key === 'ArrowDown' ? 1 : -1;
+            setSug({ ...s, i: (s.i + d + list.length) % list.length });
+            return true;
+          }
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            pickRef.current?.(list[Math.min(s.i, list.length - 1)]);
+            return true;
+          }
+          if (e.key === 'Escape') {
+            setSug(null);
+            return true;
+          }
+          return false;
+        }
+      },
       onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
       onUpdate: ({ editor, transaction }) => {
         const lines = linesOf(editor.state.doc);
@@ -369,6 +416,48 @@ function LoadedProto({
   );
 
   useEffect(() => () => clearTimeout(taskTimer.current), []);
+
+  // „@…“ vor dem Cursor erkennen und die Auswahl am Cursor zeigen
+  useEffect(() => {
+    if (!editor) return;
+    const scan = () => {
+      const { state, view } = editor;
+      const { $from, empty } = state.selection;
+      if (!empty || $from.parent.type.name !== 'line' || !editor.isEditable) return setSug(null);
+      const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
+      const m = /(?:^|\s)@([\p{L}\d._-]*)$/u.exec(before);
+      if (!m) return setSug(null);
+      const from = $from.pos - m[1].length - 1;
+      const c = view.coordsAtPos(from);
+      setSug((old) => ({ from, to: $from.pos, q: m[1], x: c.left, y: c.bottom + 6, i: old && old.from === from ? old.i : 0 }));
+    };
+    editor.on('selectionUpdate', scan);
+    editor.on('update', scan);
+    editor.on('blur', () => setTimeout(() => setSug(null), 150));
+    return () => {
+      editor.off('selectionUpdate', scan);
+      editor.off('update', scan);
+    };
+  }, [editor]);
+
+  const pick = (p: Member) => {
+    const s = sugRef.current;
+    if (!editor || !s) return;
+    const { state } = editor;
+    const $pos = state.doc.resolve(s.from);
+    const line = $pos.parent;
+    const atStart = s.from === $pos.start() && p.user_id !== ALL;
+    const tr = state.tr;
+    if (atStart) tr.delete(s.from, s.to);
+    else tr.insertText(`@${mentionName(p)} `, s.from, s.to);
+    tr.setNodeMarkup($pos.before(), undefined, { ...line.attrs, kind: 'task', assignee: p.user_id });
+    editor.view.dispatch(tr);
+    editor.commands.focus();
+    setSug(null);
+  };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const shown = sug ? sugList(sug.q) : [];
   useEffect(() => {
     if (!editorRef) return;
     editorRef.current = editor
@@ -390,7 +479,14 @@ function LoadedProto({
       : null;
   }, [editor, editorRef]);
 
-  return <EditorContent editor={editor} />;
+  return (
+    <>
+      <EditorContent editor={editor} />
+      {sug && shown.length > 0 && (
+        <MentionList options={shown} active={sug.i} me={userId} onPick={pick} className="kment pr-atpop" style={{ position: 'fixed', left: sug.x, top: sug.y }} />
+      )}
+    </>
+  );
 }
 
 /** Laufzeit der Besprechung als „0:42“. */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthorsChip, CreatedChip, DeadlineChip } from '../ui/DocChrome';
-import { PeoplePicker, personName, useKnownPeople } from '../ui/protoPeople';
+import { PeoplePicker, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
@@ -15,7 +15,7 @@ import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWat
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
-import { protoDateLine } from '../ui/ProtoChrome';
+import { ProtoSummary, assigneeName, protoDateLine } from '../ui/ProtoChrome';
 import type { Ctx } from '../ui/platform';
 
 /*
@@ -1153,7 +1153,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const p2 = (n: number) => String(n).padStart(2, '0');
   const clock = s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
   const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
-  const nameOf = (uid: string) => personName(uid, everyone, ctx.userId);
+  const nameOf = (uid: string) => assigneeName(uid, everyone, ctx.userId);
   const savePeople = (next: string[]) => doc?.getMap<string[]>('meta').set('people', next);
   const tasks = lines.filter((l) => l.kind === 'task' && l.text.trim());
   const decisions = lines.filter((l) => l.kind === 'decision' && l.text.trim());
@@ -1310,39 +1310,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             <Dictate wide phone autoStart={auto} onText={(t) => api.current?.append(t)} />
           </div>
         )}
-        {(tasks.length > 0 || decisions.length > 0) && (
-          <div
-            style={{
-              marginTop: 28,
-              paddingTop: 16,
-              borderTop: '1px solid #E3E2DD',
-              paddingBottom: 24
-            }}
-          >
-            {tasks.length > 0 && (
-              <>
-                <p className="m-sumh">Aufgaben</p>
-                {tasks.map((t) => (
-                  <p key={t.id} style={{ margin: '0 0 6px', fontSize: 14 }}>
-                    <span style={{ fontWeight: 600 }}>{t.assignee ? nameOf(t.assignee) : 'Ohne Person'}</span> · {t.text}
-                  </p>
-                ))}
-              </>
-            )}
-            {decisions.length > 0 && (
-              <>
-                <p className="m-sumh" style={{ margin: '14px 0 6px' }}>
-                  Beschlüsse
-                </p>
-                {decisions.map((d) => (
-                  <p key={d.id} style={{ margin: '0 0 6px', fontSize: 14, fontWeight: 500 }}>
-                    {d.text}
-                  </p>
-                ))}
-              </>
-            )}
-          </div>
-        )}
+        <ProtoSummary lines={lines} nameOf={nameOf} />
       </main>
     </div>
   );

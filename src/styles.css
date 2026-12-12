@@ -6196,3 +6196,46 @@ body.chrome .st-hdr {
     padding-top: 0 !important;
   }
 }
+
+/* Zusammenfassung unter dem Protokoll – Handy-Ansicht und Ausdruck überall gleich */
+.pr-sum {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid #e3e2dd;
+  padding-bottom: 24px;
+}
+.pr-sum-l {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+@media print {
+  .pr-sum {
+    display: block !important;
+    break-inside: avoid;
+    border-top: 1.2pt solid #8f8c86;
+  }
+  /* Desktop-Protokoll wie der Handy-Export: Titel, darunter das Datum, „Dabei“ mit Strich */
+  .pr-main > section {
+    display: flex;
+    flex-direction: column;
+  }
+  .pr-main > section > .pr-date {
+    order: 1;
+    margin: 0 !important;
+    font: 400 10pt 'Inter Variable', Inter, sans-serif !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    color: #6b6863 !important;
+  }
+  .pr-main > section > h1.title {
+    order: 0;
+    font-size: 25pt !important;
+    margin: 0 0 4pt !important;
+  }
+  .pr-main > section > * {
+    order: 2;
+  }
+  .pr-dict {
+    display: none !important;
+  }
+}

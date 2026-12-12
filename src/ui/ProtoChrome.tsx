@@ -112,3 +112,49 @@ export function Dabei({
     </div>
   );
 }
+
+/** Name zu einer Zuweisung im Protokoll: Konto, Gast oder „alle“. */
+export function assigneeName(id: string, people: { user_id: string; name: string; email: string }[], meId: string) {
+  return id === 'alle' ? 'alle' : personName(id, people, meId);
+}
+
+/** Zusammenfassung unter dem Protokoll (Handy-Ansicht und Ausdruck überall gleich). */
+export function ProtoSummary({
+  lines,
+  nameOf,
+  className
+}: {
+  lines: { id: string; kind: string; text: string; assignee?: string | null }[];
+  nameOf: (id: string) => string;
+  className?: string;
+}) {
+  const tasks = lines.filter((l) => l.kind === 'task' && l.text.trim());
+  const decisions = lines.filter((l) => l.kind === 'decision' && l.text.trim());
+  if (!tasks.length && !decisions.length) return null;
+  return (
+    <div className={'pr-sum ' + (className ?? '')}>
+      {tasks.length > 0 && (
+        <>
+          <p className="m-sumh">Aufgaben</p>
+          {tasks.map((t) => (
+            <p key={t.id} className="pr-sum-l">
+              <span style={{ fontWeight: 600 }}>{t.assignee ? nameOf(t.assignee) : 'Ohne Person'}</span> · {t.text}
+            </p>
+          ))}
+        </>
+      )}
+      {decisions.length > 0 && (
+        <>
+          <p className="m-sumh" style={{ margin: '14px 0 6px' }}>
+            Beschlüsse
+          </p>
+          {decisions.map((d) => (
+            <p key={d.id} className="pr-sum-l" style={{ fontWeight: 500 }}>
+              {d.text}
+            </p>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
