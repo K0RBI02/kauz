@@ -279,6 +279,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               {(row.title || 'Protokoll').length > 40 ? row.title.slice(0, 39) + '…' : row.title || 'Protokoll'}
             </span>
           </span>
+          <SaveState />
         </div>
         {!row.trash_at && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -313,7 +314,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                 </button>
               </>
             )}
-            <SaveState />
             {/* Teilen und Export wie im Dokument (gleiche Komponente) */}
             {!viewer && !row.trash_at && (
               <ShareMenu page={row} ctx={ctx} isOwner={row.owner_id === userId} ownerName={members.find((m) => m.user_id === row.owner_id)?.name} />

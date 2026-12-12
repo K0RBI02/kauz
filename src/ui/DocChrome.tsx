@@ -1,6 +1,6 @@
 // Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
 import { isApp, savePdf } from '../lib/system';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, setRole, sharePage, type PageInvite } from '../lib/team';
@@ -129,8 +129,47 @@ const IcX = () => (
 
 export function SaveState() {
   const s = useSyncStatus();
+  // Wird es im Kopf eng, bleibt nur das Symbol (Platz zwischen linker und rechter Seite messen)
+  const ref = useRef<HTMLSpanElement>(null);
+  const [short, setShort] = useState(false);
+  const shortRef = useRef(short);
+  shortRef.current = short;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const left = el?.parentElement;
+    const hdr = el?.closest('.khdr');
+    if (!el || !left || !hdr) return;
+    const right = left.nextElementSibling as HTMLElement | null;
+    let labelW = 80;
+    const check = () => {
+      const lr = left.getBoundingClientRect().right;
+      // bricht der Kopf um (rechte Seite in zweiter Zeile), ist es auch zu eng
+      const wrapped = !!right && right.offsetWidth > 0 && Math.abs(right.getBoundingClientRect().top - left.getBoundingClientRect().top) > 20;
+      const rr = right && !wrapped ? right.getBoundingClientRect().left : hdr.getBoundingClientRect().right;
+      const slack = rr - lr;
+      const t = left.querySelector<HTMLElement>('.kcrumb-t');
+      const cut = !!t && t.scrollWidth > t.clientWidth + 1 && t.clientWidth < parseFloat(getComputedStyle(t).maxWidth || '9999') - 12;
+      if (!shortRef.current) {
+        const lab = el.querySelector<HTMLElement>('.ksave-t');
+        if (lab) labelW = lab.offsetWidth + 6;
+        if (cut || wrapped || slack < 12) setShort(true);
+      } else if (!cut && !wrapped && slack > labelW + 24) setShort(false);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(hdr);
+    ro.observe(left);
+    if (right) ro.observe(right);
+    return () => ro.disconnect();
+  }, []);
+  const label = s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : 'Offline';
   return (
-    <span className="ksave" title={s.kind === 'off' ? 'Keine Verbindung' : s.kind === 'sync' ? 'Wird synchronisiert' : 'Alles gespeichert'}>
+    <span
+      ref={ref}
+      className="ksave"
+      aria-label={label}
+      title={s.kind === 'off' ? 'Keine Verbindung' : s.kind === 'sync' ? 'Wird synchronisiert' : 'Alles gespeichert'}
+    >
       {s.kind === 'ok' && (
         <svg {...svg()}>
           <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.5 4.5 0 0 1-.5 9.5z" />
@@ -149,7 +188,7 @@ export function SaveState() {
           <path d="M3 3l18 18" />
         </svg>
       )}
-      {s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : 'Offline'}
+      {!short && <span className="ksave-t">{label}</span>}
     </span>
   );
 }
