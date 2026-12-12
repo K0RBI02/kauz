@@ -29,5 +29,6 @@ export function iconSvg(cls = '') {
   return `<svg class="${cls}" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="225" fill="${INK}"/><path fill="${PASTEL}" fill-rule="evenodd" d="${OWL_PATH}"/></svg>`;
 }
 
-/** Ladebildschirm: Symbol, die Eule nickt leicht und blinzelt. */
-export const SPLASH_SVG = `<svg class="splash-ic" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="225" fill="${INK}"/><g class="splash-owl"><path fill="${PASTEL}" d="${OWL_BODY}"/>${OWL_EYES.map(([x, y, r]) => `<circle class="splash-eye" cx="${x}" cy="${y}" r="${r}" fill="${INK}"/>`).join('')}</g></svg>`;
+/** Ladebildschirm: Die Eule zwinkert, rückt nach links, und A, U, Z wachsen aus der Grundlinie.
+ *  Gleiche Grafik und Animation (CSS) stehen in index.html. */
+export const SPLASH_SVG = `<svg class="splash-ic" viewBox="-40 -110 1860 590" role="img" aria-label="Kauz lädt"><g fill="#2A3B55"><g class="kl-owl"><path transform="translate(-292 -312)" d="M292 260 L442 312 L582 312 L732 260 L732 456 L552 532 L732 608 L732 719 Q732 752 699 752 L388 752 Q292 752 292 656 Z"/><ellipse class="kl-eye" cx="120" cy="105" rx="44" ry="44"/><ellipse class="kl-eye" cx="290" cy="105" rx="44" ry="44"/></g><path class="kl kl-a" d="M704 -78 L920.6 409.8 Q934 440 901 440 L507 440 Q474 440 487.4 409.8 Z"/><path class="kl kl-u" d="M948 -52 L1332 -52 L1332 260 A192 192 0 0 1 948 260 Z"/><path class="kl kl-z1" d="M1396 -52 L1780 -52 L1396 344 Z"/><path class="kl kl-z2" d="M1780 44.1 L1780 387.2 Q1780 440 1727.2 440 L1411.4 440 Q1396 440 1406.7 428.9 Z"/></g></svg>`;
