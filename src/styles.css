@@ -6190,4 +6190,9 @@ body.chrome .st-hdr {
   .m-pp {
     print-color-adjust: exact;
   }
+  /* der Strich unter „Dabei“ reicht; die Linie über den Zeilen entfällt */
+  .m-lines {
+    border-top: 0 !important;
+    padding-top: 0 !important;
+  }
 }
