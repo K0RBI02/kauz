@@ -124,8 +124,8 @@ const Line = Node.create<{ members: () => Member[] }>({
         const q = match[1].toLowerCase();
         const m = findPerson(this.options.members(), q);
         if (!m) return null;
-        // „@alle“ bleibt als Text stehen (für den Eingang aller), sonst am Zeilenanfang als Chip
-        const atStart = range.from === $pos.start() && m.user_id !== ALL;
+        // am Zeilenanfang wird die Person (auch „alle“) zum Chip
+        const atStart = range.from === $pos.start();
         if (atStart) state.tr.delete(range.from, range.to);
         else state.tr.insertText(' ', range.to);
         state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
@@ -228,8 +228,11 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
       <div className="pr-txt-wrap">
         {kind === 'task' && who && !node.textContent.includes('@') && (
           <span className={`kmchip${who.user_id === meId ? ' kmme' : ''}`} contentEditable={false} title={`Aufgabe für ${who.name || who.email}`}>
-            <span className="kmav" style={{ background: tone(who.user_id, meId).bg, color: tone(who.user_id, meId).fg }}>
-              {initial(who.name || who.email)}
+            <span
+              className="kmav"
+              style={who.user_id === ALL ? { background: '#E0DFDA', color: '#3F3C39' } : { background: tone(who.user_id, meId).bg, color: tone(who.user_id, meId).fg }}
+            >
+              {who.user_id === ALL ? '@' : initial(who.name || who.email)}
             </span>
             {(who.name || who.email).split(/\s/)[0]}
           </span>
@@ -446,7 +449,7 @@ function LoadedProto({
     const { state } = editor;
     const $pos = state.doc.resolve(s.from);
     const line = $pos.parent;
-    const atStart = s.from === $pos.start() && p.user_id !== ALL;
+    const atStart = s.from === $pos.start();
     const tr = state.tr;
     if (atStart) tr.delete(s.from, s.to);
     else tr.insertText(`@${mentionName(p)} `, s.from, s.to);

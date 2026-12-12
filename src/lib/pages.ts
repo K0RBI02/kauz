@@ -322,9 +322,14 @@ export type TaskItem = { id: string; text: string; done: boolean; assignee?: str
  * Die ID eines Punkts ist seine 16-stellige ID im Dokument.
  */
 export async function syncTasks(pageId: string, workspaceId: string, userId: string, items: TaskItem[]) {
-  // Nur echte Konten als Zuständige speichern; Gäste und „alle“ bleiben ohne (alle: über „@alle“ im Text)
+  // Nur echte Konten als Zuständige speichern; Gäste und „alle“ bleiben ohne
   const isUser = (a: string | null | undefined) => !!a && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a);
-  items = items.map((i) => ({ ...i, assignee: isUser(i.assignee) ? i.assignee : null }));
+  // „alle“ als Chip: in der Aufgabe als „@alle“ vermerken, damit sie im Eingang aller landet
+  items = items.map((i) => ({
+    ...i,
+    text: i.assignee === 'alle' && !/@alle\b/i.test(i.text) ? `@alle ${i.text}` : i.text,
+    assignee: isUser(i.assignee) ? i.assignee : null
+  }));
   const rows = await db.getAll<{ id: string; text: string; done: number; assignee_id: string | null; due: string | null }>(
     'SELECT id, text, done, assignee_id, due FROM tasks WHERE page_id = ?',
     [pageId]
