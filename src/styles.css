@@ -1235,11 +1235,35 @@ nav.areas {
   text-decoration: line-through;
   color: var(--faint);
 }
+/* Eigene Checkbox statt der System-Optik: gleich auf jedem System und im Ausdruck,
+   wie die Aufgaben im Protokoll (abgerundetes Kästchen, abgehakt gefüllt in Tinte) */
 .kbody input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
   width: 16px;
   height: 16px;
-  accent-color: var(--ink);
+  margin: 0;
+  border: 1.6px solid #6b6863;
+  border-radius: 4.5px;
+  background: transparent center / 12px 12px no-repeat;
   cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.kbody input[type='checkbox']:hover {
+  border-color: #2a3b55;
+}
+.kbody input[type='checkbox']:checked {
+  border-color: #2a3b55;
+  background-color: #2a3b55;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2F3F1' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");
+}
+.kbody input[type='checkbox']:focus-visible {
+  outline: 2px solid #bfd3e6;
+  outline-offset: 2px;
 }
 
 @media (max-width: 860px) {
@@ -6087,9 +6111,6 @@ body.chrome .st-hdr {
     background: #e4edf6;
     color: inherit;
   }
-  .kbody input[type='checkbox'] {
-    accent-color: #2a3b55;
-  }
   .kbody li[data-checked='true'] > div {
     color: #8a867f;
   }
@@ -6237,5 +6258,78 @@ body.chrome .st-hdr {
   }
   .pr-dict {
     display: none !important;
+  }
+}
+
+/* Offenes Fenster (Suche, Tastenkürzel): die Seite dahinter scrollt nicht mit */
+html:has(.sk-back) {
+  overflow: hidden;
+}
+
+/* ── Profil-Leiste, ruhige Fassung ─────────────────────────────────────────
+   Ein einziger, ruhiger Ablauf: Profil (mit den Gesichtern) gleitet als Ganzes nach links,
+   die Symbole blenden rechts ein. Der Name bleibt stehen. Den Platz zum Gleiten hält die
+   Spalte frei (Polster links), so schiebt sich nie etwas über die Suche; wird es eng,
+   gibt die Suche nach. */
+.st-hdr {
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
+}
+.st-mewrap {
+  --pbar-w: 118px;
+  width: auto;
+  padding-left: var(--pbar-w);
+}
+.st-mewrap > :not(.st-pbar) {
+  transition: transform 0.3s var(--ease) 0.25s;
+}
+.st-pname,
+.st-mewrap:hover .st-pname,
+.st-mewrap:focus-within .st-pname {
+  max-width: 140px;
+  opacity: 1;
+  transition: none;
+}
+.st-pbar {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  display: block;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(10px, -50%);
+  transition: opacity 0.2s ease 0.25s, transform 0.3s var(--ease) 0.25s, visibility 0s linear 0.55s;
+}
+.st-pbar-in {
+  clip-path: none;
+}
+.st-mewrap:hover > :not(.st-pbar),
+.st-mewrap:focus-within > :not(.st-pbar) {
+  transform: translateX(calc(-1 * var(--pbar-w)));
+  transition: transform 0.3s var(--ease) 0.15s;
+}
+.st-mewrap:hover .st-pbar,
+.st-mewrap:focus-within .st-pbar {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(0, -50%);
+  transition: opacity 0.22s ease 0.22s, transform 0.3s var(--ease) 0.15s, visibility 0s linear 0.15s;
+}
+.st-chev,
+.st-mewrap:hover .st-chev,
+.st-mewrap:focus-within .st-chev {
+  transition: transform 0.3s var(--ease) 0.15s, color 0.15s ease;
+}
+/* schmale Fenster: nur das Profilbild, ohne Namen – ohne Animation */
+@media (max-width: 1040px) {
+  .st-pname,
+  .st-mewrap:hover .st-pname,
+  .st-mewrap:focus-within .st-pname {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-mewrap > :not(.st-pbar),
+  .st-pbar {
+    transition-duration: 0s !important;
   }
 }

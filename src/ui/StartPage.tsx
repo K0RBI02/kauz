@@ -1,4 +1,6 @@
 import { SettingsBody } from './SettingsPage';
+import { previewFromUpdates } from '../lib/indexer';
+import { AUTHOR_NAME } from '../lib/names';
 import { Wordmark } from '../components/Wordmark';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, ftsAvailable } from '../lib/db';
@@ -116,7 +118,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   const first = (ctx.name || '').split(/\s/)[0].toLowerCase();
   const mentions = useWatch<Mention>(
-    `SELECT c.id, c.body, c.author_id, c.author_name, c.created_at, c.page_id, p.kind, p.title
+    `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
      FROM comments c JOIN pages p ON p.id = c.page_id
      WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
        AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')
@@ -501,17 +503,21 @@ function Continue({
   const hero = pages[0];
   const rest = pages.slice(1, 4);
   const [snip, setSnip] = useState('');
+  // ändert sich, sobald neue Änderungen der Seite ankommen (auch per Sync nach dem Start)
+  const [sig] = useWatch<{ c: number; m: string | null }>('SELECT count(*) AS c, max(created_at) AS m FROM page_updates WHERE page_id = ?', [hero?.id ?? '']);
 
   useEffect(() => {
-    if (!hero || !ftsAvailable) return setSnip('');
+    // Direkt aus der Seite lesen (nicht aus dem Suchindex, der nach dem Start erst wieder aufgebaut wird);
+    // Überschriften gehören nicht in den Vorschautext
+    if (!hero) return setSnip('');
     let alive = true;
-    db.getOptional<{ t: string }>('SELECT substr(plaintext, 1, 400) AS t FROM pages_fts WHERE id = ?', [hero.id])
-      .then((r) => alive && setSnip(r?.t ?? ''))
+    db.getAll<{ data: string }>('SELECT data FROM page_updates WHERE page_id = ?', [hero.id])
+      .then((u) => alive && setSnip(previewFromUpdates(u.map((x) => x.data))))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [hero?.id, hero?.updated_at]);
+  }, [hero?.id, hero?.updated_at, sig?.c, sig?.m]);
 
   if (!hero) {
     return (
@@ -738,7 +744,9 @@ function FolderPane({
   onOpen: (p: PageRow) => void;
   onNew: (kind: PageKind) => void;
 }) {
-  const [renaming, setRenaming] = useState(() => location.hash.endsWith('?rename'));
+  const [renamingRaw, setRenaming] = useState(() => location.hash.endsWith('?rename'));
+  // Teamordner tragen den Namen des Teams und lassen sich hier nicht umbenennen
+  const renaming = renamingRaw && !folder?.team;
   const [draft, setDraft] = useState('');
   const menu = usePop();
   const add = usePop();
@@ -779,7 +787,11 @@ function FolderPane({
             aria-label="Ordnername"
           />
         ) : (
-          <h2 className="serif" onDoubleClick={() => setRenaming(true)} title="Doppelklick zum Umbenennen">
+          <h2
+            className="serif"
+            onDoubleClick={folder.team ? undefined : () => setRenaming(true)}
+            title={folder.team ? undefined : 'Doppelklick zum Umbenennen'}
+          >
             {folder.name || 'Ohne Namen'}
           </h2>
         )}
@@ -803,9 +815,11 @@ function FolderPane({
             <IcMore />
           </button>
           <Pop state={menu} label="Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-            <button className="item" onClick={() => (menu.close(), setRenaming(true))}>
-              Umbenennen
-            </button>
+            {!folder.team && (
+              <button className="item" onClick={() => (menu.close(), setRenaming(true))}>
+                Umbenennen
+              </button>
+            )}
             <button
               className="item danger"
               onClick={async () => {

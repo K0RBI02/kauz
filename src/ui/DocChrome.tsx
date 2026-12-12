@@ -1,5 +1,6 @@
 // Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
 import { isApp, savePdf } from '../lib/system';
+import { AUTHOR_NAME } from '../lib/names';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
@@ -1162,7 +1163,7 @@ export function CommentLayer({
   onResolve: (id: string) => void;
 }) {
   const rows = useWatch<Cm>(
-    'SELECT id, anchor, body, author_id, author_name, created_at, resolved_at FROM comments WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at',
+    `SELECT c.id, c.anchor, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.resolved_at FROM comments c WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at`,
     [pageId]
   );
   const [, bump] = useState(0);
@@ -1343,7 +1344,7 @@ export function Dock({
   const list = usePop();
   const [tab, setTab] = useState<'all' | 'me'>('all');
   const rows = useWatch<Cm>(
-    'SELECT id, anchor, body, author_id, author_name, created_at, resolved_at FROM comments WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at DESC',
+    `SELECT c.id, c.anchor, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.resolved_at FROM comments c WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at DESC`,
     [pageId]
   );
   const first = (ctx.name || '').split(/\s/)[0];

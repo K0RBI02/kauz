@@ -1,5 +1,6 @@
 // Eingang: was heute und morgen fällig ist, und was neu für dich ist (Startseite und Handy).
 import type { PageKind } from '../lib/pages';
+import { AUTHOR_NAME } from '../lib/names';
 import { setDeadline, setTaskDone } from '../lib/pages';
 import { ago, useWatch } from './hooks';
 
@@ -32,7 +33,7 @@ export function useInboxData(userId: string, name: string) {
   );
   const first = (name || '').split(/\s/)[0].toLowerCase();
   const mentions = useWatch<Mention>(
-    `SELECT c.id, c.body, c.author_id, c.author_name, c.created_at, c.page_id, p.kind, p.title
+    `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
      FROM comments c JOIN pages p ON p.id = c.page_id
      WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
        AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')

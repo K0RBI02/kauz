@@ -33,6 +33,35 @@ export function plaintextFromUpdates(updates: string[]): string {
   }
 }
 
+/** Vorschautext einer Seite: nur Fließtext, ohne Überschriften, auf eine Zeile gebracht. */
+export function previewFromUpdates(updates: string[], max = 400): string {
+  const doc = new Y.Doc();
+  try {
+    for (const u of updates) Y.applyUpdate(doc, fromBase64(u));
+    const out: string[] = [];
+    let len = 0;
+    const walk = (n: Y.XmlFragment | Y.XmlElement) => {
+      for (const c of n.toArray()) {
+        if (len > max) return;
+        if (c instanceof Y.XmlText) continue;
+        const el = c as Y.XmlElement;
+        if (el.nodeName === 'heading') continue;
+        if (el.nodeName === 'paragraph' || el.nodeName === 'line') {
+          const t = textOf(el).replace(/\s+/g, ' ').trim();
+          if (t) {
+            out.push(t);
+            len += t.length + 1;
+          }
+        } else walk(el);
+      }
+    };
+    walk(doc.getXmlFragment('default'));
+    return out.join(' ').slice(0, max);
+  } finally {
+    doc.destroy();
+  }
+}
+
 let started = false;
 
 export function startIndexer() {

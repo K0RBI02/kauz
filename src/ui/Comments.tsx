@@ -1,4 +1,5 @@
 import { initial } from './people';
+import { AUTHOR_NAME } from '../lib/names';
 import { useState } from 'react';
 import { addComment, deleteComment, resolveComment } from '../lib/pages';
 import { ago, useWatch } from './hooks';
@@ -9,7 +10,7 @@ type C = { id: string; body: string; author_id: string; author_name: string; cre
 /** Kommentare zur Seite. Auch wer nur lesen darf, kann kommentieren. */
 export function Comments({ pageId, ctx, onClose }: { pageId: string; ctx: Ctx; onClose: () => void }) {
   const rows = useWatch<C>(
-    'SELECT id, body, author_id, author_name, created_at, resolved_at FROM comments WHERE page_id = ? ORDER BY created_at',
+    `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.resolved_at FROM comments c WHERE page_id = ? ORDER BY created_at`,
     [pageId]
   );
   const [text, setText] = useState('');
