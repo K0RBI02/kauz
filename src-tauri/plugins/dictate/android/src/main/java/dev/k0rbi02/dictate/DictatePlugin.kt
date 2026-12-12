@@ -4,6 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.ContentValues
+import android.graphics.Color
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintDocumentAdapter
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -89,7 +95,7 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
                 val name = args.title.ifBlank { "Kauz" }
                 val pm = activity.getSystemService(Context.PRINT_SERVICE) as PrintManager
                 val attrs = PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()
-                pm.print(name, w.createPrintDocumentAdapter(name), attrs)
+                pm.print(name, whitePaper(w, w.createPrintDocumentAdapter(name)), attrs)
                 invoke.resolve()
             } catch (e: Exception) {
                 invoke.reject(e.message ?: "Drucken geht gerade nicht")
@@ -114,7 +120,7 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
                     .setResolution(PrintAttributes.Resolution("pdf", "pdf", 600, 600))
                     .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                     .build()
-                KauzPdfWriter(attrs).write(w.createPrintDocumentAdapter(name), tmp) { err ->
+                KauzPdfWriter(attrs).write(whitePaper(w, w.createPrintDocumentAdapter(name)), tmp) { err ->
                     if (err != null) {
                         invoke.reject(err)
                         return@write
@@ -133,6 +139,25 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
                 }
             } catch (e: Exception) {
                 invoke.reject(e.message ?: "PDF geht gerade nicht")
+            }
+        }
+    }
+
+    /**
+     * Android füllt die Seitenränder beim Drucken mit der Hintergrundfarbe der Webansicht
+     * (Papierton der App). Für Druck und PDF solange auf Weiß stellen, danach zurück.
+     */
+    private fun whitePaper(w: WebView, inner: PrintDocumentAdapter): PrintDocumentAdapter {
+        w.setBackgroundColor(Color.WHITE)
+        return object : PrintDocumentAdapter() {
+            override fun onStart() = inner.onStart()
+            override fun onLayout(old: PrintAttributes?, new: PrintAttributes?, cancel: CancellationSignal?, cb: PrintDocumentAdapter.LayoutResultCallback?, extras: Bundle?) =
+                inner.onLayout(old, new, cancel, cb, extras)
+            override fun onWrite(pages: Array<out PageRange>?, dest: ParcelFileDescriptor?, cancel: CancellationSignal?, cb: PrintDocumentAdapter.WriteResultCallback?) =
+                inner.onWrite(pages, dest, cancel, cb)
+            override fun onFinish() {
+                inner.onFinish()
+                activity.runOnUiThread { w.setBackgroundColor(Color.parseColor("#F2F3F1")) }
             }
         }
     }
