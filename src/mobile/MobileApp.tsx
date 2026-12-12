@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AuthorsChip, CreatedChip, DeadlineChip } from '../ui/DocChrome';
 import { PeoplePicker, personName, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
@@ -736,8 +737,10 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     deadline_done: number;
     ws_kind: string | null;
     n: number;
+    created_at: string;
+    owner_id: string;
   }>(
-    `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind,
+    `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, p.created_at, p.owner_id,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
     [id]
@@ -878,6 +881,12 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
               {row && (
                 <>
                   <h1 className="mpage-t">{row.title || 'Ohne Titel'}</h1>
+                  {/* Druck/PDF: Kopf wie am Rechner (Erstellt, Beteiligte, Frist) */}
+                  <div className="kmeta print-only">
+                    <CreatedChip id={id} created={row.created_at} isOwner={false} />
+                    <AuthorsChip pageId={id} ownerId={row.owner_id} ctx={ctx} />
+                    <DeadlineChip id={id} deadline={row.deadline} done={!!row.deadline_done} canEdit={false} />
+                  </div>
                   <div className="mpage-m">
                     <span
                       style={{

@@ -5786,6 +5786,8 @@ body.chrome .st-hdr {
 @media print {
   .m-dochdr,
   .m-zoomwrap,
+  .mpage-m,
+  .win-ctl,
   .m-sheet,
   .m-scrim,
   .m-prhdr,
@@ -5798,7 +5800,7 @@ body.chrome .st-hdr {
   .m-view {
     position: static !important;
     overflow: visible !important;
-    background: none !important;
+    background: #fff !important;
     min-height: 0 !important;
   }
   [data-m-view] {
@@ -5972,9 +5974,12 @@ body.chrome .st-hdr {
       color: #8a867f;
     }
   }
+  :root,
   html,
   body,
   #root,
+  .m-view,
+  [data-m-view],
   .kpage,
   .kart,
   .kcol,
@@ -5994,6 +5999,9 @@ body.chrome .st-hdr {
   }
   .print-only {
     display: block !important;
+  }
+  .kmeta.print-only {
+    display: flex !important;
   }
   .kart h1.title,
   .pr-main h1.title,
@@ -6123,7 +6131,6 @@ body.chrome .st-hdr {
   }
   /* Kopfbereich wie in der App (Titel, Chips, Teilnehmer), darunter ein feiner Strich */
   .kmeta,
-  .mpage-m,
   .pr-dabei {
     margin: 9pt 0 20pt !important;
     padding-bottom: 14pt !important;
