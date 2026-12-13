@@ -15,7 +15,7 @@ import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWat
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
-import { ProtoSummary, assigneeName, protoDateLine } from '../ui/ProtoChrome';
+import { ProtoSummary, assigneeName, protoDateLine, protoElapsed, useProtoPause } from '../ui/ProtoChrome';
 import type { Ctx } from '../ui/platform';
 
 /*
@@ -1124,6 +1124,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const [lines, setLines] = useState<LineInfo[]>([]);
   const [doc, setDoc] = useState<Y.Doc | null>(null);
   const onDoc = useCallback((d: Y.Doc | null) => setDoc(d), []);
+  const pause = useProtoPause(doc);
   const [people, setPeople] = useState<string[]>([]);
   const [addPp, setAddPp] = useState(false);
   const known = useKnownPeople(ctx.userId);
@@ -1149,7 +1150,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   }, [doc, row?.owner_id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null;
   const readOnly = !!row.ended_at || !!row.trash_at;
-  const s = Math.max(0, Math.floor(((row.ended_at ? Date.parse(row.ended_at) : now) - Date.parse(row.created_at)) / 1000));
+  const paused = !row.ended_at && !!pause.pausedAt;
+  const s = protoElapsed(row.created_at, row.ended_at, paused ? pause.pausedAt! : now, pause);
   const p2 = (n: number) => String(n).padStart(2, '0');
   const clock = s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
   const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
@@ -1167,8 +1169,14 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
           </svg>
         </a>
         <span className="m-crumb">{row.folder ?? 'Privat'}</span>
-        <span className="m-clock" style={{ color: row.ended_at ? '#8A867F' : '#1F1E1D' }}>
-          {!row.ended_at && <span className="m-dot" aria-hidden="true" />}
+        <span className="m-clock" style={{ color: row.ended_at || paused ? '#8A867F' : '#1F1E1D' }}>
+          {!row.ended_at && !paused && <span className="m-dot" aria-hidden="true" />}
+          {paused && (
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-label="Pause">
+              <rect x="5" y="4" width="5" height="16" rx="1.5" />
+              <rect x="14" y="4" width="5" height="16" rx="1.5" />
+            </svg>
+          )}
           {row.ended_at && (
             <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="6" y="6" width="12" height="12" rx="2" />
@@ -1206,6 +1214,18 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                 >
                   Als Dokument ausarbeiten
                 </button>
+                {!readOnly && (
+                  <button
+                    className="m-tap m-menu"
+                    onClick={() => {
+                      setMore(false);
+                      if (paused) pause.resume();
+                      else pause.pause();
+                    }}
+                  >
+                    {paused ? 'Uhr weiterlaufen lassen' : 'Uhr anhalten'}
+                  </button>
+                )}
                 {!readOnly && (
                   <button
                     className="m-tap m-menu"

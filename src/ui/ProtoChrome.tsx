@@ -6,23 +6,67 @@ import { usePop } from './hooks';
 import { initial, tone } from './people';
 import { PeoplePicker, isGuest, personName, useKnownPeople } from './protoPeople';
 
-/** Laufzeit als 00:18:49, läuft jede Sekunde weiter, bis die Besprechung beendet ist. */
-export function Clock({ start, end }: { start: string; end: string | null }) {
-  const [now, setNow] = useState(Date.now());
+/**
+ * Pause der Besprechungsuhr. Steht im Protokoll selbst (Yjs-meta), damit sie auf allen Geräten gilt:
+ * `pausedAt` = seit wann pausiert (ms), `pausedMs` = Summe der früheren Pausen.
+ */
+export type ProtoPause = { pausedAt: number | null; pausedMs: number; pause: () => void; resume: () => void };
+
+export function useProtoPause(ydoc: Y.Doc | null): ProtoPause {
+  const [st, setSt] = useState<{ pausedAt: number | null; pausedMs: number }>({ pausedAt: null, pausedMs: 0 });
   useEffect(() => {
-    if (end) return;
+    if (!ydoc) return;
+    const meta = ydoc.getMap<unknown>('meta');
+    const read = () => setSt({ pausedAt: (meta.get('pausedAt') as number | null | undefined) ?? null, pausedMs: (meta.get('pausedMs') as number | undefined) ?? 0 });
+    read();
+    meta.observe(read);
+    return () => meta.unobserve(read);
+  }, [ydoc]);
+  const meta = () => ydoc?.getMap<unknown>('meta');
+  return {
+    ...st,
+    pause: () => {
+      const m = meta();
+      if (m && !m.get('pausedAt')) m.set('pausedAt', Date.now());
+    },
+    resume: () => {
+      const m = meta();
+      const at = m?.get('pausedAt') as number | null | undefined;
+      if (!m || !at) return;
+      ydoc!.transact(() => {
+        m.set('pausedMs', ((m.get('pausedMs') as number | undefined) ?? 0) + Math.max(0, Date.now() - at));
+        m.set('pausedAt', null);
+      });
+    }
+  };
+}
+
+/** Gelaufene Zeit in Sekunden, ohne die Pausen. */
+export function protoElapsed(start: string, end: string | null, now: number, pause?: { pausedAt: number | null; pausedMs: number }) {
+  const stop = end ? Date.parse(end) : now;
+  const open = pause?.pausedAt ? Math.max(0, stop - pause.pausedAt) : 0;
+  return Math.max(0, Math.floor((stop - Date.parse(start) - (pause?.pausedMs ?? 0) - open) / 1000));
+}
+
+/** Laufzeit als 00:18:49, läuft jede Sekunde weiter, bis die Besprechung beendet ist (steht in der Pause). */
+export function Clock({ start, end, pause }: { start: string; end: string | null; pause?: ProtoPause }) {
+  const [now, setNow] = useState(Date.now());
+  const paused = !end && !!pause?.pausedAt;
+  useEffect(() => {
+    if (end || paused) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [end]);
-  const s = Math.max(0, Math.floor(((end ? Date.parse(end) : now) - Date.parse(start)) / 1000));
+  }, [end, paused]);
+  const s = protoElapsed(start, end, paused ? pause!.pausedAt! : now, pause);
   const p = (n: number) => String(n).padStart(2, '0');
   return (
-    <span className="pr-clock2" style={{ color: end ? '#8A867F' : '#55524E' }} title="Laufzeit der Besprechung">
+    <span className="pr-clock2" style={{ color: end || paused ? '#8A867F' : '#55524E' }} title="Laufzeit der Besprechung">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" style={{ marginRight: 4 }}>
         <circle cx="12" cy="12" r="8" />
         <path d="M12 8v4l3 2" />
       </svg>
       {end && <span style={{ marginRight: 4 }}>Beendet</span>}
+      {paused && <span style={{ marginRight: 4 }}>Pause</span>}
       <span style={{ fontFamily: 'var(--mono)', fontVariantNumeric: 'tabular-nums' }}>
         {p(Math.floor(s / 3600))}:{p(Math.floor(s / 60) % 60)}:{p(s % 60)}
       </span>

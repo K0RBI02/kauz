@@ -11,7 +11,7 @@ import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
 import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
-import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName } from './ProtoChrome';
+import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
 import { initial, tone } from './people';
 import type * as Y from 'yjs';
 import {
@@ -84,6 +84,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const [compose, setCompose] = useState<string | null>(null);
   const [protoDoc, setProtoDoc] = useState<Y.Doc | null>(null);
   const onProtoDoc = useCallback((d: Y.Doc | null) => setProtoDoc(d), []);
+  const pause = useProtoPause(protoDoc);
 
   // Strg K: Suche über der Seite
   useEffect(() => {
@@ -285,7 +286,26 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <DocPeers pageId={row.id} />
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13 }}>
-              <Clock start={row.created_at} end={row.ended_at} />
+              <Clock start={row.created_at} end={row.ended_at} pause={pause} />
+              {!row.ended_at && !viewer && (
+                <button
+                  className="kb pr-tbtn"
+                  aria-label={pause.pausedAt ? 'Uhr weiterlaufen lassen' : 'Uhr anhalten'}
+                  title={pause.pausedAt ? 'Uhr weiterlaufen lassen' : 'Uhr anhalten'}
+                  onClick={() => (pause.pausedAt ? pause.resume() : pause.pause())}
+                >
+                  {pause.pausedAt ? (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" />
+                    </svg>
+                  ) : (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="5" y="4" width="5" height="16" rx="1.5" />
+                      <rect x="14" y="4" width="5" height="16" rx="1.5" />
+                    </svg>
+                  )}
+                </button>
+              )}
               {!row.ended_at && !viewer && (
                 <button
                   className="kb pr-tbtn"
