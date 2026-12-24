@@ -2,7 +2,8 @@
 // Teilen: dem Anfang bis zum ersten Trenner und je einem Teil pro Trenner. Vor dem Drucken fragt ein
 // kleines Fenster, welche Teile mit sollen; abgewählte Teile werden nur im Ausdruck ausgeblendet.
 
-type Part = { label: string; idx: number[] };
+/** div: Teil beginnt mit einem Trenner (idx[0] ist der Trenner) */
+type Part = { label: string; idx: number[]; div?: boolean };
 
 function editorRoot(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.kbody .ProseMirror, .ProseMirror.kbody');
@@ -13,7 +14,7 @@ function readParts(root: HTMLElement): Part[] {
   const parts: Part[] = [{ label: '', idx: [] }];
   kids.forEach((el, i) => {
     const div = el.matches('[data-divider]') ? el : el.querySelector('[data-divider]');
-    if (div) parts.push({ label: div.getAttribute('data-name') || 'Abschnitt', idx: [i] });
+    if (div) parts.push({ label: div.getAttribute('data-name') || 'Abschnitt', idx: [i], div: true });
     else parts[parts.length - 1].idx.push(i);
   });
   const first = parts[0];
@@ -95,12 +96,15 @@ export async function prepareParts(action: string): Promise<(() => void) | null>
   const pick = await ask(parts, action);
   if (!pick) return null;
   const hide = parts.filter((_p, k) => !pick[k]).flatMap((p) => p.idx);
+  // Nur ein Abschnitt gewählt: dessen Trenner selbst nicht mit ausdrucken (er trennt ja nichts mehr)
+  const chosen = parts.filter((_p, k) => pick[k]);
+  if (chosen.length === 1 && chosen[0].div) hide.push(chosen[0].idx[0]);
   if (!hide.length) return () => {};
   const st = document.createElement('style');
   st.textContent = `@media print { ${hide.map((i) => `.ProseMirror > :nth-child(${i + 1})`).join(',')} { display: none !important; } }`;
   // der erste sichtbare Teil beginnt ohne Seitenumbruch
   const firstShown = parts.find((_p, k) => pick[k]);
-  if (firstShown) st.textContent += `@media print { .ProseMirror > :nth-child(${firstShown.idx[0] + 1}) { break-before: auto !important; } }`;
+  if (firstShown && !hide.includes(firstShown.idx[0])) st.textContent += `@media print { .ProseMirror > :nth-child(${firstShown.idx[0] + 1}) { break-before: auto !important; } }`;
   document.head.append(st);
   // kurz warten, damit die Seite neu gesetzt ist, bevor gedruckt wird
   await new Promise((r) => setTimeout(r, 60));
