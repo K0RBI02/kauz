@@ -43,8 +43,10 @@ jobs:
 
       - name: LLVM und CMake (Windows, für whisper.cpp)
         if: runner.os == 'Windows'
+        # Auf den Windows-Rechnern von GitHub sind LLVM und CMake meist schon da: nur nachinstallieren, wenn nicht
         run: |
-          choco install llvm cmake --no-progress -y
+          if (-not (Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) { choco install llvm --no-progress -y }
+          if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { choco install cmake --no-progress -y }
           echo "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
 
       - uses: actions/setup-node@v4
