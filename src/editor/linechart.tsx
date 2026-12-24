@@ -143,7 +143,10 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   // Daten: eigene Werte oder aus einer Tabelle
   const tab = spec.source ? fromTable(editor, spec.source, spec.byRow) : null;
   const points = tab ? tab.points : spec.points;
-  const lines = tab ? tab.lines.map((l, k) => ({ ...l, name: fxText(l.name, reg) || l.name, color: spec.tcol?.[l.id] ?? k % COLORS.length })) : spec.lines;
+  // Namen dürfen Formeln sein („=Tabelle1!A2“), angezeigt wird der Text
+  const lines = tab
+    ? tab.lines.map((l, k) => ({ ...l, name: fxText(l.name, reg) || l.name, color: spec.tcol?.[l.id] ?? k % COLORS.length }))
+    : spec.lines.map((l) => ({ ...l, name: l.name.trim().startsWith('=') ? fxText(l.name, reg) : l.name }));
   const own = !tab;
 
   const vals = lines.map((l) => l.values.map((v) => fxNum(v, reg)));
@@ -205,12 +208,12 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
     setSel(null);
     // von einer Tabelle zu eigenen Werten: die bisher gezeigten Werte übernehmen
     if (!src && tab) {
-      const num$ = (v: number | null) => (v == null || isNaN(v) ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+      // als Formeln auf die Tabelle („=Tabelle1!B2“), damit Änderungen dort weiter ankommen
       write({
         ...spec,
         source: '',
-        points: [...labels],
-        lines: lines.map((l, li) => ({ id: 'l' + rid(), name: l.name, color: l.color, values: vals[li].map(num$) })),
+        points: [...tab.points],
+        lines: lines.map((l, li) => ({ id: 'l' + rid(), name: tab.lines[li].name, color: l.color, values: [...tab.lines[li].values] })),
         note: spec.note || `Quelle: „${spec.source}“`
       });
       return;
