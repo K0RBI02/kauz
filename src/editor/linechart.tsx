@@ -203,6 +203,18 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const setSource = (src: string) => {
     flush();
     setSel(null);
+    // von einer Tabelle zu eigenen Werten: die bisher gezeigten Werte übernehmen
+    if (!src && tab) {
+      const num$ = (v: number | null) => (v == null || isNaN(v) ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+      write({
+        ...spec,
+        source: '',
+        points: [...labels],
+        lines: lines.map((l, li) => ({ id: 'l' + rid(), name: l.name, color: l.color, values: vals[li].map(num$) })),
+        note: spec.note || `Quelle: „${spec.source}“`
+      });
+      return;
+    }
     write({ ...spec, source: src });
   };
 
