@@ -9,6 +9,7 @@ import Highlight from '@tiptap/extension-highlight';
 import { Chart } from './chart';
 import { Sheet } from './sheet';
 import { Divider } from './divider';
+import { LineChart } from './linechart';
 import { Footnotes } from './footnotes';
 
 /** Alte einfache Tabelle (nur noch zum Lesen und Umbauen in ein Tabellen-Modul). */
@@ -37,6 +38,7 @@ export function docExtensions() {
     Sheet,
     Chart,
     Divider,
+    LineChart,
     Footnotes,
     Placeholder.configure({ placeholder: 'Schreiben …' })
   ];

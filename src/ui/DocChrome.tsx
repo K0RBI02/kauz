@@ -1398,6 +1398,17 @@ export function Dock({
             }
           />
           <B
+            label="Graph einfügen"
+            extra="Graph – Liniendiagramm mit eigenen Werten"
+            run={() => editor.chain().focus().insertLineChart().run()}
+            d={
+              <svg {...svg(1.7, 18)}>
+                <path d="M4 19h16" />
+                <path d="M5 15l4.5-5 3.5 3 6-7" />
+              </svg>
+            }
+          />
+          <B
             label="Trenner einfügen"
             extra="Trenner – teilt das Dokument in Abschnitte, die sich beim Drucken einzeln abwählen lassen"
             run={() => editor.chain().focus().insertDivider().run()}
