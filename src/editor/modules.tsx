@@ -196,3 +196,60 @@ export function useCtxMenu<T>() {
 export function useEditable(editor: Editor) {
   return useEditorState({ editor, selector: ({ editor: e }) => e.isEditable });
 }
+
+// ── Kontextmenü der Module (Tabelle, Diagramm, Graph): eine Optik, ein Aufbau ──
+
+export type MenuItem =
+  | { sep: true }
+  | { head: string }
+  | { label: string; run: () => void; hint?: string; ink?: string; on?: boolean }
+  | { swatches: { color: string; label: string; on?: boolean }[]; pick: (i: number) => void };
+
+/** Rechtsklick-Menü an der Mausposition, wie in der Tabelle. Schließt nach jeder Auswahl. */
+export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: number; title: string; items: MenuItem[]; onClose: () => void; label: string }) {
+  return (
+    <div className="kpop kctx" role="menu" aria-label={label} style={{ position: 'fixed', left: x, top: y, width: 250 }}>
+      <span className="kctx-t">{title}</span>
+      {items.map((it, i) =>
+        'sep' in it ? (
+          <span key={i} aria-hidden="true" className="kctx-sep" />
+        ) : 'head' in it ? (
+          <span key={i} className="kctx-t" style={{ paddingTop: 4 }}>
+            {it.head}
+          </span>
+        ) : 'swatches' in it ? (
+          <span key={i} style={{ display: 'flex', gap: 8, padding: '6px 10px' }}>
+            {it.swatches.map((s, k) => (
+              <button
+                key={s.label}
+                onClick={() => {
+                  it.pick(k);
+                  onClose();
+                }}
+                aria-label={s.label}
+                title={s.label}
+                className="kdotbtn"
+                style={{ background: s.color, boxShadow: s.on ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${s.color}` : 'none' }}
+              />
+            ))}
+          </span>
+        ) : (
+          <button
+            key={i}
+            className="ki"
+            role={it.on != null ? 'menuitemradio' : 'menuitem'}
+            aria-checked={it.on}
+            onClick={() => {
+              it.run();
+              onClose();
+            }}
+            style={{ color: it.ink ?? '#1F1E1D' }}
+          >
+            {it.label}
+            <span className="ki-h">{it.on ? '✓' : it.hint ?? ''}</span>
+          </button>
+        )
+      )}
+    </div>
+  );
+}

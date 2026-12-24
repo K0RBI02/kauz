@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { de, fxNum, fxText, parseGrid, rid } from './sheetEngine';
-import { ModBar, useEditable, useRegistry } from './modules';
+import { CtxMenu, ModBar, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -82,42 +82,64 @@ function niceStep(range: number, n = 4) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
+/** Kleines Eingabefeld direkt an einer Stelle im Graph (wie eine Tabellenzelle). */
+function InlineField({ left, top, width, value, align, onChange, onEnter, onDone, label }: {
+  left: number; top: number; width: number; value: string; align: 'left' | 'right' | 'center'; label: string;
+  onChange: (v: string) => void; onEnter?: () => void; onDone: () => void;
+}) {
+  const [v, setV] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  // nur beim Öffnen markieren (das Feld wandert beim Tippen mit dem Punkt mit)
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  return (
+    <input
+      ref={ref}
+      className="kcell klc-in"
+      aria-label={label}
+      value={v}
+      spellCheck={false}
+      onChange={(e) => {
+        setV(e.target.value);
+        onChange(e.target.value);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (onEnter) onEnter();
+          else onDone();
+        } else if (e.key === 'Escape') onDone();
+      }}
+      onBlur={onDone}
+      style={{ position: 'absolute', left, top, width, textAlign: align, fontFamily: v.trim().startsWith('=') ? 'var(--mono)' : undefined }}
+    />
+  );
+}
+
 function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const stored = parse(node.attrs.spec);
   const { reg, names } = useRegistry(editor);
   const editable = useEditable(editor);
-  const [cfg, setCfg] = useState(false);
-  // eigene Kopie beim Bearbeiten, damit der Cursor in den Feldern nicht springt
+  // eigene Kopie beim Tippen, damit nichts springt; geschrieben wird kurz danach
   const [loc, setLoc] = useState<LSpec | null>(null);
   const spec = loc ?? stored;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // angeklickter Punkt (Linie li, Punkt i) oder angeklickte Linie (i = -1)
-  const [sel, setSel] = useState<{ li: number; i: number } | null>(null);
+  // gerade bearbeitete Stelle: Wert (Linie li, Punkt i), Beschriftung (li = -1) oder Name (i = -1)
+  const [edit, setEdit] = useState<{ li: number; i: number } | null>(null);
+  const menu = useCtxMenu<{ li: number; i: number }>();
   const svgRef = useRef<SVGSVGElement>(null);
+  const [k, setK] = useState(1);
 
-  // frisch eingefügt: gleich einstellen
-  useEffect(() => {
-    if (editable && node.attrs.fresh) {
-      setCfg(true);
-      const p = getPos();
-      if (p != null) editor.view.dispatch(editor.state.tr.setNodeAttribute(p, 'fresh', false));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
-    if (!sel) return;
-    const off = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.klc-pop, .klc-hit')) setSel(null);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setSel(null);
-    document.addEventListener('mousedown', off);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', off);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [sel]);
+    const el = svgRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setK(el.getBoundingClientRect().width / 720));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const write = (s: LSpec) => {
     const p = getPos();
@@ -127,17 +149,15 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const save = (s: LSpec) => {
     setLoc(s);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => write(s), 250);
+    timer.current = setTimeout(() => {
+      write(s);
+      setLoc(null);
+    }, 300);
   };
-  const flush = () => {
+  const now = (s: LSpec) => {
     clearTimeout(timer.current);
-    if (loc) write(loc);
     setLoc(null);
-  };
-  const done = () => {
-    flush();
-    setSel(null);
-    setCfg(false);
+    write(s);
   };
 
   // Daten: eigene Werte oder aus einer Tabelle
@@ -145,7 +165,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const points = tab ? tab.points : spec.points;
   // Namen dürfen Formeln sein („=Tabelle1!A2“), angezeigt wird der Text
   const lines = tab
-    ? tab.lines.map((l, k) => ({ ...l, name: fxText(l.name, reg) || l.name, color: spec.tcol?.[l.id] ?? k % COLORS.length }))
+    ? tab.lines.map((l, j) => ({ ...l, name: fxText(l.name, reg) || l.name, color: spec.tcol?.[l.id] ?? j % COLORS.length }))
     : spec.lines.map((l) => ({ ...l, name: l.name.trim().startsWith('=') ? fxText(l.name, reg) : l.name }));
   const own = !tab;
 
@@ -178,38 +198,26 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const labels = points.map((p) => fxText(p, reg));
   const every = Math.max(1, Math.ceil(n / 12));
 
-  const setLine = (li: number, patch: Partial<Line>) => {
-    if (own) save({ ...spec, lines: spec.lines.map((l, k) => (k === li ? { ...l, ...patch } : l)) });
-    // bei Tabellen nur die Farbe je Spalte merken
-    else if (patch.color != null) save({ ...spec, tcol: { ...spec.tcol, [lines[li].id]: patch.color } });
-  };
-  const setVal = (li: number, i: number, v: string) => setLine(li, { values: spec.lines[li].values.map((x0, k) => (k === i ? v : x0)) });
-  const setPoint = (i: number, v: string) => save({ ...spec, points: spec.points.map((q, k) => (k === i ? v : q)) });
-  const addPoint = () => {
-    const s2 = { ...spec, points: [...spec.points, ''], lines: spec.lines.map((l) => ({ ...l, values: [...l.values, ''] })) };
-    save(s2);
-    setSel({ li: 0, i: s2.points.length - 1 });
-  };
-  const delPoint = (i: number) => {
-    save({ ...spec, points: spec.points.filter((_p, k) => k !== i), lines: spec.lines.map((l) => ({ ...l, values: l.values.filter((_v, k) => k !== i) })) });
-    setSel(null);
-  };
+  // Ändern (nur eigene Werte; bei Tabellen nur Farben)
+  const withLines = (f: (ls: Line[]) => Line[]) => save({ ...spec, lines: f(spec.lines) });
+  const setVal = (li: number, i: number, v: string) => withLines((ls) => ls.map((l, j) => (j === li ? { ...l, values: l.values.map((x0, q) => (q === i ? v : x0)) } : l)));
+  const setName = (li: number, v: string) => withLines((ls) => ls.map((l, j) => (j === li ? { ...l, name: v } : l)));
+  const setPoint = (i: number, v: string) => save({ ...spec, points: spec.points.map((q, j) => (j === i ? v : q)) });
+  const setColor = (li: number, c: number) =>
+    own ? now({ ...spec, lines: spec.lines.map((l, j) => (j === li ? { ...l, color: c } : l)) }) : now({ ...spec, tcol: { ...spec.tcol, [lines[li].id]: c } });
+  const insPoint = (at: number) =>
+    now({ ...spec, points: [...spec.points.slice(0, at), '', ...spec.points.slice(at)], lines: spec.lines.map((l) => ({ ...l, values: [...l.values.slice(0, at), '', ...l.values.slice(at)] })) });
+  const delPoint = (i: number) => now({ ...spec, points: spec.points.filter((_p, j) => j !== i), lines: spec.lines.map((l) => ({ ...l, values: l.values.filter((_v, j) => j !== i) })) });
   const addLine = () => {
-    const s2 = { ...spec, lines: [...spec.lines, { id: 'l' + rid(), name: 'Reihe ' + (spec.lines.length + 1), color: spec.lines.length % COLORS.length, values: spec.points.map(() => '') }] };
-    save(s2);
-    setSel({ li: s2.lines.length - 1, i: -1 });
+    now({ ...spec, lines: [...spec.lines, { id: 'l' + rid(), name: 'Reihe ' + (spec.lines.length + 1), color: spec.lines.length % COLORS.length, values: spec.points.map(() => '') }] });
+    setEdit({ li: spec.lines.length, i: -1 });
   };
-  const delLine = (li: number) => {
-    save({ ...spec, lines: spec.lines.filter((_l, k) => k !== li) });
-    setSel(null);
-  };
+  const delLine = (li: number) => now({ ...spec, lines: spec.lines.filter((_l, j) => j !== li) });
   const setSource = (src: string) => {
-    flush();
-    setSel(null);
-    // von einer Tabelle zu eigenen Werten: die bisher gezeigten Werte übernehmen
+    setEdit(null);
+    // von einer Tabelle zu eigenen Werten: Formeln übernehmen, damit Änderungen dort weiter ankommen
     if (!src && tab) {
-      // als Formeln auf die Tabelle („=Tabelle1!B2“), damit Änderungen dort weiter ankommen
-      write({
+      now({
         ...spec,
         source: '',
         points: [...tab.points],
@@ -218,37 +226,56 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
       });
       return;
     }
-    write({ ...spec, source: src });
+    now({ ...spec, source: src });
   };
 
-  // Lage des Fensters zum angeklickten Punkt (in Pixeln innerhalb der Abbildung)
-  const popAt = (() => {
-    if (!sel || !svgRef.current) return null;
-    const k = svgRef.current.getBoundingClientRect().width / W;
-    if (sel.i < 0) return { left: 0, top: 0, legend: true };
-    const v = vals[sel.li]?.[sel.i];
-    const yy = v != null && !isNaN(v) ? y(v) : (T + H - B) / 2;
-    return { left: Math.min(Math.max(0, x(sel.i) * k - 120), svgRef.current.getBoundingClientRect().width - 250), top: yy * k + 14, legend: false };
-  })();
-
-  const cfgBtn = (
-    <button className="kb" onClick={() => (cfg ? done() : setCfg(true))} aria-label="Graph einstellen" title="Graph einstellen" aria-expanded={cfg}>
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-        <circle cx="16" cy="7" r="2" />
-        <circle cx="10" cy="17" r="2" />
-      </svg>
-    </button>
-  );
+  // Rechtsklick: was an der Stelle geht, darunter die Einstellungen des Graphen
+  const menuItems = (li: number, i: number): MenuItem[] => {
+    const out: MenuItem[] = [];
+    if (i >= 0 && !own && tab) out.push({ label: 'In Tabelle zeigen', run: () => flashRow(spec.source, tab.rowsK[spec.byRow ? Math.max(0, li) : i]) });
+    if (own && i >= 0) {
+      out.push({ label: 'Punkt davor einfügen', run: () => insPoint(i) }, { label: 'Punkt danach einfügen', run: () => insPoint(i + 1) });
+      if (spec.points.length > 1) out.push({ label: 'Punkt löschen', run: () => delPoint(i), ink: '#A33A2B' });
+      out.push({ sep: true });
+    }
+    if (li >= 0 && lines[li]) {
+      out.push({ head: lines[li].name || 'Linie' });
+      out.push({ swatches: COLORS.map((c, j) => ({ color: c, label: 'Farbe ' + COLNAMES[j], on: lines[li].color === j })), pick: (j) => setColor(li, j) });
+      if (own) {
+        out.push({ label: 'Linie umbenennen', run: () => setEdit({ li, i: -1 }) });
+        if (spec.lines.length > 1) out.push({ label: 'Linie löschen', run: () => delLine(li), ink: '#A33A2B' });
+      }
+      out.push({ sep: true });
+    }
+    if (own) out.push({ label: 'Neue Linie', run: addLine }, { label: 'Neuer Punkt am Ende', run: () => insPoint(spec.points.length) }, { sep: true });
+    out.push({ head: 'Achse' }, { label: 'Ab 0', on: spec.zero, run: () => now({ ...spec, zero: true }) }, { label: 'Passend zu den Werten', on: !spec.zero, run: () => now({ ...spec, zero: false }) });
+    out.push({ sep: true }, { label: 'Legende', on: spec.legend, run: () => now({ ...spec, legend: !spec.legend }) });
+    out.push({ sep: true }, { head: 'Werte' }, { label: 'Eigene Werte', on: own, run: () => setSource('') });
+    for (const nm of names) out.push({ label: 'Aus „' + nm + '“', on: spec.source === nm, run: () => setSource(nm) });
+    if (!own) out.push({ head: 'Legende aus' }, { label: 'Kopfzeile', on: !spec.byRow, run: () => now({ ...spec, byRow: false }) }, { label: 'Spalte A', on: !!spec.byRow, run: () => now({ ...spec, byRow: true }) });
+    return out;
+  };
 
   const aria = lines.map((l, li) => `${l.name}: ` + labels.map((p, i) => `${p} ${vals[li][i] != null && !isNaN(vals[li][i]!) ? fmt(vals[li][i]!) : '–'}`).join(', ')).join('; ');
-  const canEdit = cfg && editable;
-  const sl = sel ? lines[sel.li] : null;
+  const m = menu.m;
+
+  // Lage des Eingabefelds
+  const field = (() => {
+    if (!edit || !editable) return null;
+    if (edit.i >= 0 && edit.li >= 0) {
+      if (!own) return null;
+      const v = vals[edit.li]?.[edit.i];
+      const yy = v != null && !isNaN(v) ? y(v) : y(lo);
+      return { left: Math.max(0, x(edit.i) * k - 50), top: yy * k - 40, width: 100 };
+    }
+    if (edit.li < 0 && edit.i >= 0 && own) return { left: Math.max(0, x(edit.i) * k - 50), top: (H - 26) * k, width: 100 };
+    return null;
+  })();
 
   return (
     <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="linechart" contentEditable={false}>
-      {editable && <ModBar label="Graph" editor={editor} getPos={getPos} onRemove={deleteNode} extra={cfgBtn} />}
-      <figure className="kfig kline" style={{ position: 'relative' }}>
+      {editable && <ModBar label="Graph" editor={editor} getPos={getPos} onRemove={deleteNode} />}
+      <figure className="kfig kline" style={{ position: 'relative' }} onContextMenu={(e) => editable && menu.open(e, { li: -1, i: -1 }, 260, 520)}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={'Graph. ' + aria} style={{ display: 'block', overflow: 'visible' }}>
           {ticks.map((t) => (
             <g key={t}>
@@ -259,9 +286,20 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
             </g>
           ))}
           {labels.map((p, i) =>
-            i % every === 0 || i === n - 1 ? (
-              <text key={i} x={x(i)} y={H - 10} textAnchor={n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle'} fontSize="12" fill="#55524E" fontWeight="500">
-                {p}
+            i % every === 0 || i === n - 1 || (editable && own) ? (
+              <text
+                key={i}
+                className={editable && own ? 'klc-lab' : undefined}
+                x={x(i)}
+                y={H - 10}
+                textAnchor={n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle'}
+                fontSize="12"
+                fill={p ? '#55524E' : '#B5B1AB'}
+                fontWeight="500"
+                onClick={() => editable && own && setEdit({ li: -1, i })}
+                style={{ cursor: editable && own ? 'text' : undefined }}
+              >
+                {p || (editable && own ? 'Punkt ' + (i + 1) : '')}
               </text>
             ) : null
           )}
@@ -278,34 +316,32 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
               cur += (cur ? ' L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1);
             });
             if (cur) segs.push(cur);
-            const dim = canEdit && sel && sel.li !== li;
             return (
-              <g key={l.id} opacity={dim ? 0.35 : 1}>
-                {segs.map((d, k) => (
-                  <path key={k} d={d} fill="none" stroke={c} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+              <g key={l.id}>
+                {segs.map((d, q) => (
+                  <path key={q} d={d} fill="none" stroke={c} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
                 ))}
                 {vals[li].map((v, i) => {
                   const ok = v != null && !isNaN(v);
-                  // beim Einstellen auch leere Punkte zeigen, damit man sie anklicken kann
-                  if (!ok && !(canEdit && own)) return null;
+                  if (!ok && !(editable && own)) return null;
                   const cy = ok ? y(v!) : y(lo);
-                  const on = canEdit && sel?.li === li && sel.i === i;
+                  const on = edit?.li === li && edit.i === i;
                   return (
-                    <g key={i}>
+                    <g key={i} className={ok ? undefined : 'klc-empty'}>
                       <circle cx={x(i)} cy={cy} r={on ? 5 : n > 24 ? 2.2 : 3.4} fill={on ? c : '#F2F3F1'} stroke={c} strokeWidth="2" strokeDasharray={ok ? undefined : '2 2'}>
                         <title>{`${l.name} · ${labels[i]}: ${ok ? de(v!, 2) : 'kein Wert'}`}</title>
                       </circle>
-                      {canEdit && (
+                      {editable && (
                         <circle
-                          className="klc-hit"
                           cx={x(i)}
                           cy={cy}
                           r={11}
                           fill="transparent"
-                          style={{ cursor: 'pointer' }}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setSel({ li, i });
+                          style={{ cursor: own ? 'text' : 'pointer' }}
+                          onClick={() => own && setEdit({ li, i })}
+                          onContextMenu={(e) => {
+                            e.stopPropagation();
+                            menu.open(e, { li, i }, 260, 560);
                           }}
                         />
                       )}
@@ -317,178 +353,65 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           })}
           {!has && (
             <text x={(L + W - R) / 2} y={(T + H - B) / 2 - 24} textAnchor="middle" fontSize="13" fill="#8A867F">
-              {editable ? (cfg ? (own ? 'Punkt anklicken, um den Wert einzutragen' : 'Die Tabelle hat noch keine Zahlen') : 'Noch keine Werte – über das Regler-Symbol einstellen') : 'Noch keine Werte'}
+              {editable ? (own ? 'Punkt anklicken und Wert tippen · Rechtsklick für mehr' : 'Die Tabelle hat noch keine Zahlen') : 'Noch keine Werte'}
             </text>
           )}
         </svg>
 
-        {/* Punkt oder Linie bearbeiten: kleines Fenster am Punkt, wie beim Diagramm */}
-        {canEdit && sel && sl && popAt && !popAt.legend && (
-          <div className="kpop kctx klc-pop" style={{ position: 'absolute', left: popAt.left, top: popAt.top, width: 250 }}>
-            <span className="kctx-t" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="klegdot" style={{ background: COLORS[sl.color] }} />
-              {sl.name}
-            </span>
-            {own ? (
-              <>
-                <label className="kfx-l">
-                  Beschriftung (für alle Linien)
-                  <input className="kfx" value={spec.points[sel.i] ?? ''} placeholder={'Punkt ' + (sel.i + 1)} onChange={(e) => setPoint(sel.i, e.target.value)} />
-                </label>
-                <label className="kfx-l">
-                  Wert
-                  <input
-                    className="kfx"
-                    autoFocus
-                    value={spec.lines[sel.li]?.values[sel.i] ?? ''}
-                    placeholder="Zahl oder =Tabelle!B3"
-                    inputMode="decimal"
-                    onChange={(e) => setVal(sel.li, sel.i, e.target.value)}
-                    onKeyDown={(e) => {
-                      // Enter: zum nächsten Punkt dieser Linie
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        if (sel.i < spec.points.length - 1) setSel({ li: sel.li, i: sel.i + 1 });
-                        else setSel(null);
-                      }
-                    }}
-                    style={{ textAlign: 'right' }}
-                  />
-                </label>
-                <button className="ki" onClick={() => setSel({ li: sel.li, i: -1 })}>
-                  Linie bearbeiten
-                </button>
-                {spec.points.length > 1 && (
-                  <button className="ki" style={{ color: '#A33A2B' }} onClick={() => delPoint(sel.i)}>
-                    Punkt löschen
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <span style={{ padding: '2px 10px 6px', fontSize: 13 }}>
-                  {labels[sel.i]}: <b>{vals[sel.li][sel.i] != null && !isNaN(vals[sel.li][sel.i]!) ? de(vals[sel.li][sel.i]!, 2) : 'kein Wert'}</b>
-                </span>
-                <button
-                  className="ki"
-                  onClick={() => {
-                    if (tab) flashRow(spec.source, tab.rowsK[spec.byRow ? sel.li : sel.i]);
-                    setSel(null);
-                  }}
-                >
-                  In Tabelle zeigen
-                </button>
-              </>
-            )}
-          </div>
-        )}
-        {canEdit && sel && sl && sel.i < 0 && (
-          <div className="kpop kctx klc-pop" style={{ position: 'absolute', left: 0, bottom: 40, width: 250 }}>
-            <span className="kctx-t">Linie</span>
-            {own && (
-              <label className="kfx-l">
-                Name
-                <input className="kfx" autoFocus value={spec.lines[sel.li]?.name ?? ''} onChange={(e) => setLine(sel.li, { name: e.target.value })} />
-              </label>
-            )}
-            <span style={{ display: 'flex', gap: 6, padding: '6px 10px' }}>
-              {COLORS.map((c, k) => (
-                <button key={c} className="klc-dot" aria-label={'Farbe ' + COLNAMES[k]} title={COLNAMES[k]} aria-pressed={sl.color === k} onClick={() => setLine(sel.li, { color: k })} style={{ background: c, outline: sl.color === k ? '2px solid #1F1E1D' : 'none', outlineOffset: 2 }} />
-              ))}
-            </span>
-            {own && spec.lines.length > 1 && (
-              <button className="ki" style={{ color: '#A33A2B' }} onClick={() => delLine(sel.li)}>
-                Linie entfernen
-              </button>
-            )}
-          </div>
+        {field && edit && (
+          <InlineField
+            key={edit.li + ':' + edit.i}
+            left={field.left}
+            top={field.top}
+            width={field.width}
+            align={edit.li < 0 ? 'center' : 'right'}
+            label={edit.li < 0 ? 'Beschriftung Punkt ' + (edit.i + 1) : `${lines[edit.li]?.name}, ${labels[edit.i]}`}
+            value={edit.li < 0 ? spec.points[edit.i] ?? '' : spec.lines[edit.li]?.values[edit.i] ?? ''}
+            onChange={(v) => (edit.li < 0 ? setPoint(edit.i, v) : setVal(edit.li, edit.i, v))}
+            onEnter={() => {
+              // wie in der Tabelle: Enter springt weiter
+              if (edit.i < spec.points.length - 1) setEdit({ li: edit.li, i: edit.i + 1 });
+              else setEdit(null);
+            }}
+            onDone={() => setEdit(null)}
+          />
         )}
 
-        {canEdit && (
-          <div className="knp kbelow" onClick={(e) => e.stopPropagation()}>
-            {/* Woher die Werte kommen */}
-            <span style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-              <button className="ki kbelow-o" aria-pressed={own} onClick={() => setSource('')} style={{ background: own ? '#E0DFDA' : 'transparent' }}>
-                Eigene Werte
-              </button>
-              {names.map((nm) => (
-                <button key={nm} className="ki kbelow-o" aria-pressed={spec.source === nm} onClick={() => setSource(nm)} style={{ background: spec.source === nm ? '#E0DFDA' : 'transparent' }} title={'Werte aus der Tabelle „' + nm + '“'}>
-                  {nm}
-                </button>
-              ))}
-            </span>
-            {!own && (
-              <>
-                <span aria-hidden="true" className="kbelow-sep" />
-                {/* Linien aus den Spalten (Legende = Kopfzeile) oder aus den Zeilen (Legende = Spalte A) */}
-                <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <span style={{ fontSize: 12, color: '#8A867F', marginRight: 4 }}>Legende aus</span>
-                  {(
-                    [
-                      [false, 'Kopfzeile'],
-                      [true, 'Spalte A']
-                    ] as const
-                  ).map(([v, l]) => (
-                    <button key={l} className="ki kbelow-o" aria-pressed={!!spec.byRow === v} onClick={() => (setSel(null), save({ ...spec, byRow: v }))} style={{ background: !!spec.byRow === v ? '#E0DFDA' : 'transparent' }}>
-                      {l}
-                    </button>
-                  ))}
-                </span>
-              </>
-            )}
-            {own && (
-              <>
-                <span aria-hidden="true" className="kbelow-sep" />
-                <button className="kb" onClick={addPoint} style={{ padding: '6px 8px', borderRadius: 8, fontSize: 13 }}>
-                  + Punkt
-                </button>
-                <button className="kb" onClick={addLine} style={{ padding: '6px 8px', borderRadius: 8, fontSize: 13 }}>
-                  + Linie
-                </button>
-              </>
-            )}
-            <span aria-hidden="true" className="kbelow-sep" />
-            <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              {(
-                [
-                  [true, 'Ab 0'],
-                  [false, 'Passend zu den Werten']
-                ] as const
-              ).map(([v, l]) => (
-                <button key={l} className="ki kbelow-o" aria-pressed={spec.zero === v} onClick={() => save({ ...spec, zero: v })} style={{ background: spec.zero === v ? '#E0DFDA' : 'transparent' }}>
-                  {l}
-                </button>
-              ))}
-            </span>
-            <span aria-hidden="true" className="kbelow-sep" />
-            <button className="kbelow-sw" role="switch" aria-checked={spec.legend} onClick={() => save({ ...spec, legend: !spec.legend })}>
-              Legende
-              <span aria-hidden="true" className="kchsw" style={{ background: spec.legend ? '#1F1E1D' : '#DCD9D4' }}>
-                <span style={{ left: spec.legend ? 16 : 2 }} />
-              </span>
-            </button>
-            <button className="kd" onClick={done} style={{ marginLeft: 'auto', minHeight: 32, borderRadius: 8, padding: '0 14px', fontSize: 13, fontWeight: 600 }}>
-              Fertig
-            </button>
-          </div>
-        )}
+        {m && <CtxMenu x={m.x} y={m.y} label="Graph" title={m.i >= 0 ? `${lines[m.li]?.name ?? ''} · ${labels[m.i] ?? ''}` : 'Graph'} items={menuItems(m.li, m.i)} onClose={menu.close} />}
 
         <div className="kmodfoot" style={{ marginTop: 10 }}>
+          {editable && own && (
+            <span className="knp" style={{ display: 'flex', gap: 4, marginLeft: -10 }}>
+              <button className="kb kaddrc" onClick={() => insPoint(spec.points.length)}>
+                + Punkt
+              </button>
+              <button className="kb kaddrc" onClick={addLine}>
+                + Linie
+              </button>
+            </span>
+          )}
           {spec.legend && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: '#55524E' }}>
-              {lines.map((l, li) =>
-                canEdit ? (
-                  <button key={l.id} className="ki klc-hit klc-leg" onMouseDown={(e) => (e.preventDefault(), setSel({ li, i: -1 }))} title="Linie bearbeiten">
-                    <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
-                    {l.name}
-                  </button>
-                ) : (
-                  <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
-                    {l.name}
-                  </span>
-                )
-              )}
+              {lines.map((l, li) => (
+                <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onContextMenu={(e) => editable && (e.stopPropagation(), menu.open(e, { li, i: -1 }, 260, 520))}>
+                  <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
+                  {editable && own && edit?.li === li && edit.i === -1 ? (
+                    <input
+                      className="klegin"
+                      autoFocus
+                      value={spec.lines[li]?.name ?? ''}
+                      onChange={(e) => setName(li, e.target.value)}
+                      onBlur={() => setEdit(null)}
+                      onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && setEdit(null)}
+                      aria-label="Name der Linie"
+                    />
+                  ) : (
+                    <span onClick={() => editable && own && setEdit({ li, i: -1 })} style={{ cursor: editable && own ? 'text' : undefined }}>
+                      {l.name}
+                    </span>
+                  )}
+                </span>
+              ))}
             </div>
           )}
           <Note value={spec.note || (tab ? `Quelle: „${spec.source}“` : '')} editable={editable} onSave={(v) => save({ ...spec, note: v })} placeholder="Quelle: …" />

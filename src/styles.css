@@ -6603,3 +6603,28 @@ input.kdiv-name::placeholder {
   font-size: 12px;
   color: #55524e;
 }
+/* Graph: leere Punkte erst beim Überfahren, Eingabefeld direkt im Graph */
+.kline .klc-empty {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.kmod:hover .kline .klc-empty,
+.kmod:focus-within .kline .klc-empty {
+  opacity: 1;
+}
+.klc-in {
+  z-index: 5;
+  border-color: #2e62b8 !important;
+  background: #f2f3f1 !important;
+  box-shadow: 0 0 0 3px rgba(46, 98, 184, 0.15) !important;
+  padding: 6px 8px;
+}
+.klc-lab:hover {
+  fill: #1f1e1d;
+  text-decoration: underline dotted;
+}
+@media print {
+  .kline .klc-empty {
+    display: none;
+  }
+}

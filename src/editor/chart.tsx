@@ -1,11 +1,11 @@
 // Diagramm als Modul im Dokument, wie im Prototyp: waagerechte Balken, jeder mit Titel, Untertitel,
 // Wert (dunkel) und optional „bis“ (hell). Werte sind Zahlen oder Formeln auf Tabellen („=Flächen!D2/Flächen!C2“).
 // Einstellungen: + Balken, Skala, Reihenfolge, Legende; Rechtsklick auf einen Balken: In Tabelle zeigen, Farbe.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { colIdx, de, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
-import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry } from './modules';
+import { CtxMenu, getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -75,11 +75,20 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const spec = parseSpec(node.attrs.spec) ?? { bars: [], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
   const { reg, names } = useRegistry(editor);
   const editable = useEditable(editor);
-  const [cfg, setCfg] = useState(false);
   const [openBar, setOpenBar] = useState<string | null>(null);
   const [field, setField] = useState<string | null>(null);
   const fx = useActiveFx(editor);
   const menu = useCtxMenu<{ id: string }>();
+  // Klick neben einen geöffneten Balken schließt ihn wieder
+  useEffect(() => {
+    if (!openBar) return;
+    const off = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (!t.closest('.kbarcfg, .kcrow, .kctx')) setOpenBar(null);
+    };
+    document.addEventListener('mousedown', off);
+    return () => document.removeEventListener('mousedown', off);
+  }, [openBar]);
 
   const save = (patch: Partial<Spec>) => {
     const p = getPos();
@@ -131,18 +140,12 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       aria: name + ': ' + (has ? fmtV(v.a!) + (okN(v.b) && bb > a ? ', bis ' + fmtV(v.b) : '') : 'kein Wert')
     };
   });
-  const rows = cfg || spec.sort === 'table' ? rows0 : rows0.slice().sort((x, y) => (spec.sort === 'desc' ? y.sortA - x.sortA || y.sortB - x.sortB : x.sortA - y.sortA || x.sortB - y.sortB));
+  const rows = openBar || spec.sort === 'table' ? rows0 : rows0.slice().sort((x, y) => (spec.sort === 'desc' ? y.sortA - x.sortA || y.sortB - x.sortB : x.sortA - y.sortA || x.sortB - y.sortB));
   const axis = auto ? [0, 0.25, 0.5, 0.75, 1].map((f) => de(maxV * f, maxV * f < 10 ? 1 : 0)) : ['0 %', '25 %', '50 %', '75 %', '100 %'];
   const hasAdd = vals.some((v) => okN(v.b));
   const dot = BARCOL[spec.bars[0]?.color ?? 0] ?? BARCOL[0];
   const defName = names[0] ?? 'Tabelle1';
 
-  const toggleCfg = () => {
-    if (!editable && !cfg) return;
-    setCfg(!cfg);
-    setOpenBar(null);
-    setField(null);
-  };
   const addBar = () => {
     const b = blankBar();
     save({ bars: [...spec.bars, b] });
@@ -207,16 +210,6 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     );
   };
 
-  const cfgBtn = (
-    <button className="kb" onClick={toggleCfg} aria-label="Diagramm einstellen" title="Diagramm einstellen" aria-expanded={cfg}>
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-        <circle cx="16" cy="7" r="2" />
-        <circle cx="10" cy="17" r="2" />
-      </svg>
-    </button>
-  );
-
   const scales: [Spec['scale'], string][] = [
     ['pct', '0–100 %'],
     ['auto', 'Bis größter Wert']
@@ -226,110 +219,59 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     ['desc', 'Höchste zuerst'],
     ['asc', 'Niedrigste zuerst']
   ];
-  const Check = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M5 12l5 5L19 7" />
-    </svg>
-  );
-  const Sw = () => (
-    <span aria-hidden="true" className="kchsw" style={{ background: spec.legend ? '#1F1E1D' : '#DCD9D4' }}>
-      <span style={{ left: spec.legend ? 16 : 2 }} />
-    </span>
-  );
+  const insBar = (at: number) => {
+    const b = blankBar();
+    save({ bars: [...spec.bars.slice(0, at), b, ...spec.bars.slice(at)] });
+    setOpenBar(b.id);
+  };
+  // Rechtsklick: was am Balken geht, darunter die Einstellungen des Diagramms (wie in der Tabelle)
+  const menuItems = (r: (typeof rows0)[number] | null | undefined): MenuItem[] => {
+    const out: MenuItem[] = [];
+    if (r) {
+      const at = spec.bars.findIndex((x) => x.id === r.b.id);
+      if (r.fr) {
+        const fr = r.fr;
+        out.push({
+          label: 'In Tabelle zeigen',
+          run: () => {
+            flashRow(fr.name, fr.rowK);
+            const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
+            if (el) {
+              const hd = document.querySelector('.khdr');
+              const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
+              window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
+            }
+          }
+        });
+      }
+      out.push({ label: 'Balken bearbeiten', run: () => setOpenBar(r.b.id) });
+      out.push({ label: 'Balken darüber einfügen', run: () => insBar(at) }, { label: 'Balken darunter einfügen', run: () => insBar(at + 1) });
+      out.push({ label: 'Balken löschen', ink: '#A33A2B', run: () => save({ bars: spec.bars.filter((x) => x.id !== r.b.id) }) });
+      out.push({ swatches: BARCOL.map(([l, c1], i) => ({ color: c1, label: 'Farbe ' + l, on: (r.b.color || 0) === i })), pick: (i) => setBar(r.b.id, { color: i }) });
+      out.push({ sep: true });
+    } else out.push({ label: 'Neuer Balken', run: addBar }, { sep: true });
+    out.push({ head: 'Skala' }, ...scales.map(([v, l]) => ({ label: l, on: spec.scale === v, run: () => save({ scale: v }) })));
+    out.push({ sep: true }, { head: 'Reihenfolge' }, ...sorts.map(([v, l]) => ({ label: l, on: spec.sort === v, run: () => save({ sort: v }) })));
+    out.push({ sep: true }, { label: 'Legende', on: spec.legend, run: () => save({ legend: !spec.legend }) });
+    return out;
+  };
 
-  const bx = menu.m ? rows0.find((r) => r.b.id === menu.m!.id) : null;
+  const bx = menu.m && menu.m.id ? rows0.find((r) => r.b.id === menu.m!.id) : null;
 
   return (
     <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="chart" contentEditable={false}>
-      {editable && <ModBar label="Diagramm" editor={editor} getPos={getPos} onRemove={deleteNode} extra={cfgBtn} />}
-      {bx && menu.m && (
-        <div className="kpop kctx" role="menu" aria-label="Balken" style={{ position: 'fixed', left: menu.m.x, top: menu.m.y, width: 230 }}>
-          <span className="kctx-t">{bx.name}</span>
-          {bx.fr && (
-            <button
-              className="ki"
-              role="menuitem"
-              onClick={() => {
-                const fr = bx.fr!;
-                menu.close();
-                flashRow(fr.name, fr.rowK);
-                const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
-                if (el) {
-                  const hd = document.querySelector('.khdr');
-                  const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
-                  window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
-                }
-              }}
-            >
-              In Tabelle zeigen
-            </button>
-          )}
-          <button
-            className="ki"
-            role="menuitem"
-            onClick={() => {
-              const id = menu.m!.id;
-              menu.close();
-              setCfg(true);
-              setOpenBar(id);
-            }}
-          >
-            Balken bearbeiten
-          </button>
-          <span aria-hidden="true" className="kctx-sep" />
-          <span style={{ display: 'flex', gap: 8, padding: '6px 10px' }}>
-            {BARCOL.map(([l, c1], i) => (
-              <button
-                key={l}
-                onClick={() => {
-                  setBar(bx.b.id, { color: i });
-                  menu.close();
-                }}
-                aria-label={'Balken ' + l}
-                title={'Balken ' + l}
-                className="kdotbtn"
-                style={{ background: c1, boxShadow: (bx.b.color || 0) === i ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${c1}` : 'none' }}
-              />
-            ))}
-          </span>
-        </div>
+      {editable && <ModBar label="Diagramm" editor={editor} getPos={getPos} onRemove={deleteNode} />}
+      {menu.m && (
+        <CtxMenu
+          x={menu.m.x}
+          y={menu.m.y}
+          label="Diagramm"
+          title={bx ? bx.name : 'Diagramm'}
+          items={menuItems(bx)}
+          onClose={menu.close}
+        />
       )}
-      <figure className={cfg ? 'kfig kcfg' : 'kfig'}>
-        {cfg && editable && (
-          <div className="kside knp">
-            <div className="kside-in">
-              <span className="kside-h">Diagramm</span>
-              <p>Balken anklicken, um Titel, Werte und Farbe einzustellen.</p>
-              <button className="ki" onClick={addBar}>
-                + Balken
-              </button>
-              <span aria-hidden="true" className="kside-sep" />
-              <span className="kside-h">Skala</span>
-              {scales.map(([v, l]) => (
-                <button key={v} className="ki kside-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#E0DFDA' : 'transparent' }}>
-                  {l}
-                  {spec.scale === v && <Check />}
-                </button>
-              ))}
-              <span aria-hidden="true" className="kside-sep" />
-              <span className="kside-h">Reihenfolge</span>
-              {sorts.map(([v, l]) => (
-                <button key={v} className="ki kside-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#E0DFDA' : 'transparent' }}>
-                  {l}
-                  {spec.sort === v && <Check />}
-                </button>
-              ))}
-              <span aria-hidden="true" className="kside-sep" />
-              <button className="kside-o" role="switch" aria-checked={spec.legend} onClick={() => save({ legend: !spec.legend })}>
-                Legende
-                <Sw />
-              </button>
-              <button className="kd kside-done" onClick={toggleCfg}>
-                Fertig
-              </button>
-            </div>
-          </div>
-        )}
+      <figure className="kfig" onContextMenu={(e) => editable && menu.open(e, { id: '' }, 260, 520)}>
         <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column' }}>
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
             <div aria-hidden="true" className="kgridl">
@@ -339,23 +281,27 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               <span style={{ borderLeft: '1px solid #DCD9D4', borderRight: '1px solid #CFCBC5' }} />
             </div>
             {rows.map((r) => {
-              const sel = cfg && openBar === r.b.id;
+              const sel = editable && openBar === r.b.id;
               return (
                 <div key={r.b.id}>
                   <div
                     className="kcrow"
-                    onContextMenu={(e) => editable && menu.open(e, { id: r.b.id }, 240, 200)}
+                    onContextMenu={(e) => {
+                      if (!editable) return;
+                      e.stopPropagation();
+                      menu.open(e, { id: r.b.id }, 260, 560);
+                    }}
                     onClick={(e) => {
-                      if (!cfg) return;
+                      if (!editable) return;
                       e.stopPropagation();
                       setOpenBar(openBar === r.b.id ? null : r.b.id);
                     }}
                     style={{
                       zIndex: sel ? 3 : 1,
-                      opacity: cfg && !sel ? 0.5 : 1,
+                      opacity: openBar && !sel ? 0.5 : 1,
                       background: sel ? '#EAEAE6' : 'transparent',
                       borderRadius: sel ? '8px 8px 0 0' : 8,
-                      cursor: cfg ? 'pointer' : 'default',
+                      cursor: editable ? 'pointer' : 'default',
                       boxShadow: 'none'
                     }}
                   >
@@ -388,33 +334,6 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                         {field$(r.b, 'v1', 'Wert (dunkel)', auto ? `z. B. 25 oder =${defName}!B2` : `z. B. 62,5 % oder =${defName}!B2/${defName}!C2`)}
                         {field$(r.b, 'v2', 'bis (hell)', 'optional')}
                       </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 16px' }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: '#55524E' }}>
-                          Farbe
-                          <span style={{ display: 'flex', gap: 8 }}>
-                            {BARCOL.map(([l, c1], ci) => (
-                              <button
-                                key={l}
-                                onClick={() => setBar(r.b.id, { color: ci })}
-                                aria-label={'Farbe ' + l}
-                                title={l}
-                                className="kdotbtn"
-                                style={{ width: 18, height: 18, background: c1, boxShadow: (r.b.color || 0) === ci ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${c1}` : 'none' }}
-                              />
-                            ))}
-                          </span>
-                        </span>
-                        <button
-                          className="kb"
-                          onClick={() => {
-                            save({ bars: spec.bars.filter((x) => x.id !== r.b.id) });
-                            setOpenBar(null);
-                          }}
-                          style={{ marginLeft: 'auto', padding: '6px 8px', fontSize: 12, color: '#A33A2B', borderRadius: 8 }}
-                        >
-                          Balken entfernen
-                        </button>
-                      </div>
                       <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
                         Zahl oder Formel mit „=“. Während du eine Formel schreibst, fügt ein Klick auf eine Tabellenzelle ihren Bezug ein, z. B.{' '}
                         <span style={{ fontFamily: 'var(--mono)' }}>{defName}!D3</span>.
@@ -440,48 +359,24 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             </div>
           </div>
         </div>
-        {cfg && editable && (
-          <div className="knp kbelow" onClick={(e) => e.stopPropagation()}>
-            <button className="kb" onClick={addBar} style={{ padding: '6px 8px', borderRadius: 8, fontSize: 13 }}>
-              + Balken
-            </button>
-            <span aria-hidden="true" className="kbelow-sep" />
-            <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              {scales.map(([v, l]) => (
-                <button key={v} className="ki kbelow-o" aria-pressed={spec.scale === v} onClick={() => save({ scale: v })} style={{ background: spec.scale === v ? '#E0DFDA' : 'transparent' }}>
-                  {l}
-                </button>
-              ))}
-            </span>
-            <span aria-hidden="true" className="kbelow-sep" />
-            <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              {sorts.map(([v, l]) => (
-                <button key={v} className="ki kbelow-o" aria-pressed={spec.sort === v} onClick={() => save({ sort: v })} style={{ background: spec.sort === v ? '#E0DFDA' : 'transparent' }}>
-                  {l}
-                </button>
-              ))}
-            </span>
-            <span aria-hidden="true" className="kbelow-sep" />
-            <button className="kbelow-sw" role="switch" aria-checked={spec.legend} onClick={() => save({ legend: !spec.legend })}>
-              Legende
-              <Sw />
-            </button>
-            <button className="kd" onClick={toggleCfg} style={{ marginLeft: 'auto', minHeight: 32, borderRadius: 8, padding: '0 14px', fontSize: 13, fontWeight: 600 }}>
-              Fertig
-            </button>
-          </div>
-        )}
         <div className="kmodfoot" style={{ marginTop: 14 }}>
+          {editable && (
+            <span className="knp" style={{ display: 'flex', gap: 4, marginLeft: -10 }}>
+              <button className="kb kaddrc" onClick={addBar}>
+                + Balken
+              </button>
+            </span>
+          )}
           {spec.legend && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: '#55524E' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <span aria-hidden="true" className="klegdot" style={{ background: dot[1] }} />
-                {cfg && editable ? <input className="klegin" value={spec.lg1} onChange={(e) => save({ lg1: e.target.value })} aria-label="Beschriftung dunkel" /> : spec.lg1}
+                {editable ? <input className="klegin" value={spec.lg1} onChange={(e) => save({ lg1: e.target.value })} aria-label="Beschriftung dunkel" /> : spec.lg1}
               </span>
               {hasAdd && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <span aria-hidden="true" className="klegdot" style={{ background: dot[2] }} />
-                  {cfg && editable ? <input className="klegin" value={spec.lg2} onChange={(e) => save({ lg2: e.target.value })} aria-label="Beschriftung hell" /> : spec.lg2}
+                  {editable ? <input className="klegin" value={spec.lg2} onChange={(e) => save({ lg2: e.target.value })} aria-label="Beschriftung hell" /> : spec.lg2}
                 </span>
               )}
             </div>
