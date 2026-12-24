@@ -132,7 +132,13 @@ export function calc(g: Grid, ext?: Registry): Calc {
     const raw = rawAt(ci, row).trim();
     if (!raw.startsWith('=')) return num(raw);
     if (depth > 10) return NaN;
-    let ex = raw.slice(1).toUpperCase();
+    // Textformel (mit "…" oder &): zählt in Summen wie Text, also 0
+    if (/["&]/.test(raw)) return 0;
+    return evalExpr(raw.slice(1), depth);
+  };
+  /** Rechenausdruck ohne „=“ auswerten (Bezüge, SUMME, Grundrechenarten). */
+  function evalExpr(body: string, depth = 0): number {
+    let ex = body.toUpperCase();
     let bad = false;
     // Bezug in diese oder (mit „Name!“) eine andere Tabelle des Dokuments
     const at = (nm: string | undefined, x: number, y: number) => {
@@ -165,7 +171,7 @@ export function calc(g: Grid, ext?: Registry): Calc {
     } catch {
       return NaN;
     }
-  };
+  }
   const display = (ci: number, row: number) => {
     const raw = rawAt(ci, row);
     if (row === 1) return raw;
@@ -192,6 +198,11 @@ export function calc(g: Grid, ext?: Registry): Calc {
         }
       }
     }
+    // Text zusammensetzen: =A2&" m²", =Anbieter!A2 + "Telekom" (mit „+“ steht ein Leerzeichen dazwischen)
+    if (isF && /["&]/.test(raw)) {
+      const t = textFormula(raw.trim().slice(1));
+      if (t != null) return t;
+    }
     if (f === 'text' && !isF) return raw;
     // Zahl mit Fußnote („-100 [^1]“): Zahl formatieren, Fußnote hochgestellt dahinter
     const marks = isF ? '' : fnMarks(raw);
@@ -202,6 +213,44 @@ export function calc(g: Grid, ext?: Registry): Calc {
     const out = f === 'percent' ? pct(v * 100) : f === 'eur' ? eur(v) : de(v, 2);
     return marks ? `${out} ${marks}` : out;
   };
+  /** Teile an & (oder, wenn kein & vorkommt, an +) außerhalb von Anführungszeichen trennen und als Text verbinden. */
+  function textFormula(body: string): string | null {
+    const sep = body.includes('&') ? '&' : '+';
+    const parts: string[] = [];
+    let cur = '';
+    let q = false;
+    for (const ch of body) {
+      if (ch === '"') q = !q;
+      if (ch === sep && !q) {
+        parts.push(cur);
+        cur = '';
+      } else cur += ch;
+    }
+    parts.push(cur);
+    if (parts.length < 2 && !/^\s*".*"\s*$/.test(body)) return null;
+    const out = parts.map((p) => {
+      const t = p.trim();
+      const lit = /^"(.*)"$/.exec(t);
+      if (lit) return lit[1];
+      const one = new RegExp(`^(?:(${NM})!)?([A-Za-z])(\\d+)$`).exec(t);
+      if (one) {
+        const [, nm, c, r] = one;
+        const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? self : ext?.byName(nm);
+        if (!T) return '#FEHLER';
+        if (oneDepth > 8) return '#FEHLER';
+        oneDepth++;
+        try {
+          return T.display(colIdx(c.toUpperCase()), +r);
+        } finally {
+          oneDepth--;
+        }
+      }
+      // Rechnung in einem Teil: wie eine Formel auswerten
+      const v = evalExpr(t);
+      return isNaN(v) ? '#FEHLER' : de(v, 2);
+    });
+    return out.join(sep === '+' ? ' ' : '');
+  }
   const self: Calc = { name: g.name, nR, footRow, rowsK: g.rows.map((r) => r.k), rawAt, evalCell, display, fmtOf, alOf, stOf };
   return self;
 }
