@@ -24,7 +24,7 @@ import {
   type Scope
 } from './sheetEngine';
 import { footnoteText } from './footnotes';
-import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable } from './modules';
+import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry } from './modules';
 import { toast } from '../ui/hooks';
 
 declare module '@tiptap/core' {
@@ -88,7 +88,9 @@ type Ctx = { r: number; c: number; scope: Scope };
 
 function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const G = parseGrid(node.attrs.grid as string) ?? newGrid('Tabelle1');
-  const C = calc(G);
+  // mit den anderen Tabellen des Dokuments, für Bezüge wie „=Anbieter!B3“
+  const { reg } = useRegistry(editor);
+  const C = calc(G, reg);
   const editable = useEditable(editor);
   const [active, setActive] = useState<string | null>(null);
   const [tn, setTn] = useState<string | null>(null);

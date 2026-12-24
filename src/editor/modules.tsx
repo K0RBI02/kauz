@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
-import { calc, parseGrid, type Calc, type Registry } from './sheetEngine';
+import { calc, parseGrid, type Calc, type Grid, type Registry } from './sheetEngine';
 
 // ── aktive Formel ─────────────────────────────────────────────────────────
 
@@ -55,7 +55,7 @@ export function trackFx(e: Editor, el: HTMLInputElement, owner: string | null, i
 // ── Register der Tabellen ─────────────────────────────────────────────────
 
 const gridCache = new WeakMap<object, string>();
-const calcCache = new Map<string, Calc>();
+const gridCache2 = new Map<string, Grid>();
 
 /** Alle Tabellen im Dokument (Name → Rechenkern). Ohne Namen in der Formel: die erste Tabelle. */
 export function useRegistry(editor: Editor): { reg: Registry; names: string[] } {
@@ -77,20 +77,22 @@ export function useRegistry(editor: Editor): { reg: Registry; names: string[] } 
   });
   return useMemo(() => {
     const calcs: Calc[] = [];
+    const by = new Map<string, Calc>();
+    // jede Tabelle rechnet mit dem Register, damit Bezüge zwischen Tabellen gehen
+    const reg: Registry = { byName: (nm?: string) => (nm ? by.get(nm.toLowerCase()) : calcs[0]) ?? null };
     for (const s of raw ? raw.split('\u0000') : []) {
-      // unveränderte Tabellen nicht neu rechnen
-      let c = calcCache.get(s);
-      if (!c) {
-        const g = parseGrid(s);
+      let g = gridCache2.get(s);
+      if (!g) {
+        g = parseGrid(s) ?? undefined;
         if (!g) continue;
-        c = calc(g);
-        if (calcCache.size > 200) calcCache.clear();
-        calcCache.set(s, c);
+        if (gridCache2.size > 200) gridCache2.clear();
+        gridCache2.set(s, g);
       }
+      const c = calc(g, reg);
       calcs.push(c);
+      by.set(c.name.toLowerCase(), c);
     }
-    const by = new Map(calcs.map((c) => [c.name.toLowerCase(), c]));
-    return { reg: { byName: (nm?: string) => (nm ? by.get(nm.toLowerCase()) : calcs[0]) ?? null }, names: calcs.map((c) => c.name) };
+    return { reg, names: calcs.map((c) => c.name) };
   }, [raw]);
 }
 

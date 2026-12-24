@@ -32,6 +32,8 @@ export const num = (v: unknown) => {
   const n = parseFloat(s);
   return isNaN(n) ? 0 : isP ? n / 100 : n;
 };
+/** Tabellenname in Formeln (großgeschrieben verglichen) */
+const NM = '[A-Za-zÄÖÜäöüß_][A-Za-z0-9ÄÖÜäöüß_]*';
 const FN = /\s*\[\^\d{1,3}\]/g;
 const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 /** Fußnoten-Zeichen eines Zellwerts als hochgestellte Ziffern (für die Anzeige hinter der Zahl). */
@@ -104,7 +106,8 @@ export type Calc = {
   stOf: (ri: number, ci: number, isFoot: boolean) => NonNullable<Style> | Record<string, never>;
 };
 
-export function calc(g: Grid): Calc {
+/** ext: die anderen Tabellen im Dokument, für Bezüge wie „=Anbieter!B3“ */
+export function calc(g: Grid, ext?: Registry): Calc {
   const nR = g.rows.length;
   const footRow = nR + 2;
   const stOf = (ri: number, ci: number, isFoot: boolean) => ((isFoot ? g.footSt : g.rows[ri]?.st) ?? [])[ci] ?? {};
@@ -131,20 +134,26 @@ export function calc(g: Grid): Calc {
     if (depth > 10) return NaN;
     let ex = raw.slice(1).toUpperCase();
     let bad = false;
-    ex = ex.replace(/SUMME\(\s*([A-Z])(\d+)\s*:\s*([A-Z])(\d+)\s*\)/g, (_m, c1, r1, c2, r2) => {
+    // Bezug in diese oder (mit „Name!“) eine andere Tabelle des Dokuments
+    const at = (nm: string | undefined, x: number, y: number) => {
+      if (!nm || nm.toLowerCase() === g.name.toLowerCase()) return evalCell(x, y, depth + 1);
+      const T = ext?.byName(nm);
+      return T ? T.evalCell(x, y, depth + 1) : NaN;
+    };
+    ex = ex.replace(new RegExp(`SUMME\\(\\s*(?:(${NM})!)?([A-Z])(\\d+)\\s*:\\s*([A-Z])(\\d+)\\s*\\)`, 'g'), (_m, nm, c1, r1, c2, r2) => {
       let sum = 0;
       const a = colIdx(c1),
         b = colIdx(c2);
       for (let x = Math.min(a, b); x <= Math.max(a, b); x++)
         for (let y = Math.min(+r1, +r2); y <= Math.max(+r1, +r2); y++) {
-          const v = evalCell(x, y, depth + 1);
+          const v = at(nm, x, y);
           if (Number.isNaN(v)) bad = true;
           else sum += v || 0;
         }
       return `(${sum})`;
     });
-    ex = ex.replace(/([A-Z])(\d+)/g, (_m, c, r) => {
-      const v = evalCell(colIdx(c), +r, depth + 1);
+    ex = ex.replace(new RegExp(`(?:(${NM})!)?([A-Z])(\\d+)`, 'g'), (_m, nm, c, r) => {
+      const v = at(nm, colIdx(c), +r);
       if (Number.isNaN(v)) bad = true;
       return `(${v || 0})`;
     });
@@ -163,6 +172,26 @@ export function calc(g: Grid): Calc {
     const isF = raw.trim().startsWith('=');
     const isFoot = row === footRow;
     const f = fmtOf(row - 2, ci, isFoot);
+    // „=A3“ oder „=Anbieter!B3“ allein: die Zelle 1:1 übernehmen (auch Text, mit ihrem Format)
+    if (isF) {
+      const one = new RegExp(`^=\\s*(?:(${NM})!)?([A-Za-z])(\\d+)\\s*$`).exec(raw.trim());
+      if (one) {
+        const [, nm, c, r] = one;
+        const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? null : ext?.byName(nm);
+        if (nm && !T && nm.toLowerCase() !== g.name.toLowerCase()) return '#FEHLER';
+        const x = colIdx(c.toUpperCase());
+        const y = +r;
+        if (!(x === ci && y === row && !T)) {
+          if (oneDepth > 8) return '#FEHLER';
+          oneDepth++;
+          try {
+            return (T ?? self).display(x, y);
+          } finally {
+            oneDepth--;
+          }
+        }
+      }
+    }
     if (f === 'text' && !isF) return raw;
     // Zahl mit Fußnote („-100 [^1]“): Zahl formatieren, Fußnote hochgestellt dahinter
     const marks = isF ? '' : fnMarks(raw);
@@ -173,14 +202,18 @@ export function calc(g: Grid): Calc {
     const out = f === 'percent' ? pct(v * 100) : f === 'eur' ? eur(v) : de(v, 2);
     return marks ? `${out} ${marks}` : out;
   };
-  return { name: g.name, nR, footRow, rowsK: g.rows.map((r) => r.k), rawAt, evalCell, display, fmtOf, alOf, stOf };
+  const self: Calc = { name: g.name, nR, footRow, rowsK: g.rows.map((r) => r.k), rawAt, evalCell, display, fmtOf, alOf, stOf };
+  return self;
 }
+/** Schutz gegen Kreisbezüge bei „=Zelle“-Übernahmen */
+let oneDepth = 0;
 
 // ── Ändern, mit Mitziehen der Bezüge ───────────────────────────────────────
 
 const shiftRefs = (raw: string, map: (c: string, r: string) => string) =>
   String(raw).replace(/([A-Za-z])(\d+|@|#)/g, (m, c: string, r: string, off: number, whole: string) =>
-    off > 0 && /[A-Za-z]/.test(whole[off - 1]) ? m : map(c.toUpperCase(), r)
+    // Bezüge in andere Tabellen („Name!B3“) nicht verschieben
+    off > 0 && /[A-Za-z!]/.test(whole[off - 1]) ? m : map(c.toUpperCase(), r)
   );
 const colShift = (at: number, delta: number) => (raw: string | null) =>
   raw == null ? raw : String(raw).startsWith('=') ? shiftRefs(raw, (c, r) => (colIdx(c) >= at ? LET(Math.max(0, colIdx(c) + delta)) : c) + r) : raw;
