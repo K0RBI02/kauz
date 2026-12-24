@@ -1100,7 +1100,8 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
                 href="#"
                 aria-current={on}
                 title={h.text}
-                style={{ color: on ? '#1F1E1D' : '#8A867F' }}
+                // Trenner über die ganze Breite der Gliederung
+                style={{ color: on ? '#1F1E1D' : '#8A867F', width: h.div ? '100%' : undefined }}
                 onClick={(e) => {
                   e.preventDefault();
                   const el = els()[i];
@@ -1113,7 +1114,7 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
                 }}
               >
                 {/* Trenner: Strich links und rechts, damit man ihn von Überschriften unterscheidet */}
-                {h.div && <span className="kolbar" style={{ width: on ? 18 : 10, background: on ? '#1F1E1D' : '#C9C5BF' }} />}
+                {h.div && <span className="kolbar" style={{ flex: 1, minWidth: 10, background: on ? '#1F1E1D' : '#C9C5BF' }} />}
                 <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textTransform: h.div ? 'uppercase' : undefined, letterSpacing: h.div ? '0.06em' : undefined, fontSize: h.div ? 11 : undefined }}>{h.text}</span>
                 <span className="kolbar" style={{ width: on ? 18 : 10, background: on ? '#1F1E1D' : '#C9C5BF' }} />
               </a>
