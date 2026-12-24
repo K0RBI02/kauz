@@ -93,6 +93,9 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const C = calc(G, reg);
   const editable = useEditable(editor);
   const [active, setActive] = useState<string | null>(null);
+  // Was in der gerade bearbeiteten Zelle steht. Der Wert im Dokument kommt erst einen Moment
+  // später zurück; ohne diese Kopie springt der Cursor beim Tippen mitten im Text ans Ende.
+  const [draft, setDraft] = useState<{ id: string; v: string } | null>(null);
   const [tn, setTn] = useState<string | null>(null);
   const [widths, setWidths] = useState<Record<number, number>>({});
   const fx = useActiveFx(editor);
@@ -168,6 +171,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     const r = ring(row, ci);
     const mine = fx && fx.el === document.activeElement && focused ? scan : null;
     const update = (v: string, el: HTMLInputElement) => {
+      setDraft({ id, v });
       // „@“ (eigene Zeile) und „#“ (Gesamt) bleiben erhalten, wenn vorher drin
       const tok = isFoot ? '#' : '@';
       if (rawStored != null && String(rawStored).includes(tok) && v.trim().startsWith('='))
@@ -197,15 +201,17 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             className="kcell"
             type="text"
             data-cell={id}
-            value={focused ? raw : footnoteText(String(C.display(ci, row)))}
+            value={focused ? (draft?.id === id ? draft.v : raw) : footnoteText(String(C.display(ci, row)))}
             readOnly={!editable}
             onFocus={(e) => {
               if (!editable) return;
               setActive(id);
+              setDraft({ id, v: raw });
               track(e.currentTarget);
             }}
             onBlur={(e) => {
               setActive(null);
+              setDraft(null);
               if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
             }}
             onSelect={(e) => focused && track(e.currentTarget)}
@@ -403,9 +409,15 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       className="kcell khead"
                       type="text"
                       data-cell={'1:' + ci}
-                      value={col.name}
+                      value={draft?.id === '1:' + ci ? draft.v : col.name}
                       readOnly={!editable}
-                      onChange={(e) => edit((g) => (g.cols[ci].name = e.target.value))}
+                      onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
+                      onBlur={() => setDraft(null)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setDraft({ id: '1:' + ci, v });
+                        edit((g) => (g.cols[ci].name = v));
+                      }}
                       onKeyDown={keyNav}
                       onMouseDown={(e) => refDown(e, 1, ci)}
                       onContextMenu={(e) => editable && menu.open(e, { r: 1, c: ci, scope: 'col' })}

@@ -136,7 +136,7 @@ export function calc(g: Grid, ext?: Registry): Calc {
     if (/["&]/.test(raw)) return 0;
     return evalExpr(raw.slice(1), depth);
   };
-  /** Rechenausdruck ohne „=“ auswerten (Bezüge, SUMME, Grundrechenarten). */
+  /** Rechenausdruck ohne „=“ auswerten (Bezüge, SUMME/MIN/MAX/MITTELWERT/ANZAHL, Grundrechenarten). */
   function evalExpr(body: string, depth = 0): number {
     let ex = body.toUpperCase();
     let bad = false;
@@ -146,17 +146,60 @@ export function calc(g: Grid, ext?: Registry): Calc {
       const T = ext?.byName(nm);
       return T ? T.evalCell(x, y, depth + 1) : NaN;
     };
-    ex = ex.replace(new RegExp(`SUMME\\(\\s*(?:(${NM})!)?([A-Z])(\\d+)\\s*:\\s*([A-Z])(\\d+)\\s*\\)`, 'g'), (_m, nm, c1, r1, c2, r2) => {
-      let sum = 0;
-      const a = colIdx(c1),
-        b = colIdx(c2);
-      for (let x = Math.min(a, b); x <= Math.max(a, b); x++)
-        for (let y = Math.min(+r1, +r2); y <= Math.max(+r1, +r2); y++) {
-          const v = at(nm, x, y);
-          if (Number.isNaN(v)) bad = true;
-          else sum += v || 0;
+    // SUMME, MIN, MAX, MITTELWERT, ANZAHL: Bereiche („B2:B5“, auch „Anbieter!B2:B5“), einzelne Zellen
+    // oder Zahlen, getrennt mit „;“. Außer bei SUMME zählen leere Zellen und Text nicht mit.
+    const cellVal = (nm: string | undefined, x: number, y: number, all: boolean): number | null => {
+      const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? null : ext?.byName(nm);
+      if (nm && !T && nm.toLowerCase() !== g.name.toLowerCase()) {
+        bad = true;
+        return null;
+      }
+      const r = String((T ? T.rawAt(x, y) : rawAt(x, y)) ?? '').trim();
+      if (!all && !r.startsWith('=')) {
+        const bare = r.replace(/\s*\[\^\d{1,3}\]/g, '').replace(/[€%\s]/g, '');
+        if (!bare || isNaN(parseFloat(bare.replace(/\./g, '').replace(',', '.')))) return null;
+      }
+      const v = at(nm, x, y);
+      if (Number.isNaN(v)) {
+        bad = true;
+        return null;
+      }
+      return v || 0;
+    };
+    ex = ex.replace(/(SUMME|MIN|MAX|MITTELWERT|ANZAHL)\(([^()]*)\)/g, (_m, fn: string, args: string) => {
+      const all = fn === 'SUMME';
+      const vals: number[] = [];
+      for (const part of args.split(';')) {
+        const t = part.trim();
+        if (!t) continue;
+        const rg = new RegExp(`^(?:(${NM})!)?([A-Z])(\\d+)\\s*:\\s*([A-Z])(\\d+)$`).exec(t);
+        const one = new RegExp(`^(?:(${NM})!)?([A-Z])(\\d+)$`).exec(t);
+        if (rg) {
+          const [, nm, c1, r1, c2, r2] = rg;
+          const a = colIdx(c1),
+            b = colIdx(c2);
+          for (let x = Math.min(a, b); x <= Math.max(a, b); x++)
+            for (let y = Math.min(+r1, +r2); y <= Math.max(+r1, +r2); y++) {
+              const v = cellVal(nm, x, y, all);
+              if (v != null) vals.push(v);
+            }
+        } else if (one) {
+          const v = cellVal(one[1], colIdx(one[2]), +one[3], all);
+          if (v != null) vals.push(v);
+        } else {
+          const v = num(t);
+          if (/^[-+]?[0-9.,]+$/.test(t)) vals.push(v);
+          else bad = true;
         }
-      return `(${sum})`;
+      }
+      let r = 0;
+      if (fn === 'SUMME') r = vals.reduce((x, y) => x + y, 0);
+      else if (fn === 'ANZAHL') r = vals.length;
+      else if (!vals.length) r = 0;
+      else if (fn === 'MIN') r = Math.min(...vals);
+      else if (fn === 'MAX') r = Math.max(...vals);
+      else r = vals.reduce((x, y) => x + y, 0) / vals.length;
+      return `(${r})`;
     });
     ex = ex.replace(new RegExp(`(?:(${NM})!)?([A-Z])(\\d+)`, 'g'), (_m, nm, c, r) => {
       const v = at(nm, colIdx(c), +r);
