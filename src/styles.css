@@ -6535,66 +6535,51 @@ input.kdiv-name::placeholder {
   margin: 0 0 0 auto;
 }
 
-/* Graph (Liniendiagramm): Werte-Tabelle beim Einstellen */
-.klc-ed {
-  flex-direction: column;
-  align-items: stretch;
+/* Graph (Liniendiagramm): Werte beim Einstellen, im Stil der Tabelle */
+.klc-grid {
+  margin-top: 14px;
+  max-height: 360px;
+  overflow: auto;
 }
-.klc-scroll {
-  overflow-x: auto;
-  max-height: 340px;
-  overflow-y: auto;
-}
-.klc-tab {
-  border-collapse: separate;
-  border-spacing: 4px;
-  font-size: 13px;
-}
-.klc-tab th {
+.klc-hlab {
+  display: block;
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
   text-align: left;
-  font-weight: 500;
-  color: #6b6863;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.klc-tab td .kfx,
-.klc-tab th .kfx {
-  min-width: 90px;
-  min-height: 30px;
 }
 .klc-lh {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+.klc-lh .kcell {
+  flex: 1;
 }
 .klc-dot {
   flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
   border: 0;
   padding: 0;
+  margin-left: 6px;
   cursor: pointer;
 }
 .klc-x {
-  min-width: 26px;
-  min-height: 26px;
-  border-radius: 7px;
-  color: #8a867f;
-  font-size: 16px;
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  color: #a8a49e;
+  font-size: 15px;
   line-height: 1;
+  cursor: pointer;
 }
-.klc-add {
-  padding: 6px 8px;
-  border-radius: 8px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.klc-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
+.klc-x:hover {
+  background: #e7e7e3;
+  color: #a33a2b;
 }
 @media print {
   .kline svg text {

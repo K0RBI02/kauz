@@ -147,15 +147,15 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={'Graph. ' + aria} style={{ display: 'block', overflow: 'visible' }}>
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#C9C7C1' : '#E3E2DD'} strokeWidth={t === 0 ? 1.2 : 1} />
-              <text x={L - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill="#8A867F">
+              <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === lo ? '#CFCBC5' : '#DCD9D4'} strokeWidth={1} />
+              <text x={L - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill="#6B6863" fontFamily="var(--mono)">
                 {fmt(t)}
               </text>
             </g>
           ))}
           {labels.map((p, i) =>
             i % every === 0 || i === n - 1 ? (
-              <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="11" fill="#6B6863">
+              <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="12" fill="#55524E" fontWeight="500">
                 {p}
               </text>
             ) : null
@@ -197,60 +197,65 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
         </svg>
 
         {cfg && editable && (
-          <div className="kbelow klc-ed" onClick={(e) => e.stopPropagation()}>
-            <div className="klc-scroll">
-              <table className="klc-tab">
+          <>
+            {/* Werte wie im Modul „Tabelle“: Kopfzeile grau, Zeilen mit Linie, Felder ohne Rahmen */}
+            <div className="kgrid klc-grid" onClick={(e) => e.stopPropagation()}>
+              <table style={{ borderCollapse: 'collapse', tableLayout: 'fixed' }}>
                 <thead>
-                  <tr>
-                    <th>Punkt</th>
+                  <tr style={{ background: '#E8E8E4' }}>
+                    <th style={{ width: 150, padding: '2px 4px', fontWeight: 500 }}>
+                      <span className="kcell khead klc-hlab">Punkt</span>
+                    </th>
                     {spec.lines.map((l) => (
-                      <th key={l.id}>
+                      <th key={l.id} style={{ width: 130, padding: '2px 4px', fontWeight: 500 }}>
                         <span className="klc-lh">
                           <button
                             className="klc-dot"
-                            title={'Farbe: ' + COLNAMES[l.color]}
+                            title={'Farbe: ' + COLNAMES[l.color] + ' – klicken zum Wechseln'}
                             aria-label={'Farbe von ' + l.name + ' wechseln'}
                             onClick={() => setLine(l.id, { color: (l.color + 1) % COLORS.length })}
                             style={{ background: COLORS[l.color] }}
                           />
-                          <input className="kfx" value={l.name} onChange={(e) => setLine(l.id, { name: e.target.value })} aria-label="Name der Linie" />
+                          <input className="kcell khead" value={l.name} onChange={(e) => setLine(l.id, { name: e.target.value })} aria-label="Name der Linie" style={{ textAlign: 'right' }} />
                           {spec.lines.length > 1 && (
-                            <button className="kb klc-x" onClick={() => delLine(l.id)} aria-label={'Linie ' + l.name + ' entfernen'} title="Linie entfernen">
+                            <button className="kdel klc-x" onClick={() => delLine(l.id)} aria-label={'Linie ' + l.name + ' entfernen'} title="Linie entfernen">
                               ×
                             </button>
                           )}
                         </span>
                       </th>
                     ))}
-                    <th>
-                      <button className="kb klc-add" onClick={addLine}>
-                        + Linie
-                      </button>
-                    </th>
+                    <th style={{ width: 36, padding: 0, background: '#F2F3F1' }} />
                   </tr>
                 </thead>
                 <tbody>
                   {spec.points.map((p, i) => (
-                    <tr key={i}>
-                      <td>
-                        <input className="kfx" value={p} placeholder={'Punkt ' + (i + 1)} onChange={(e) => save({ ...spec, points: spec.points.map((q, k) => (k === i ? e.target.value : q)) })} aria-label={'Beschriftung Punkt ' + (i + 1)} />
+                    <tr key={i} className="krow" style={{ borderTop: '1px solid #DFDED9' }}>
+                      <td style={{ padding: '2px 4px' }}>
+                        <input
+                          className="kcell"
+                          value={p}
+                          placeholder={'Punkt ' + (i + 1)}
+                          onChange={(e) => save({ ...spec, points: spec.points.map((q, k) => (k === i ? e.target.value : q)) })}
+                          aria-label={'Beschriftung Punkt ' + (i + 1)}
+                          style={{ textAlign: 'left' }}
+                        />
                       </td>
                       {spec.lines.map((l) => (
-                        <td key={l.id}>
+                        <td key={l.id} style={{ padding: '2px 4px' }}>
                           <input
-                            className="kfx"
+                            className="kcell"
                             value={l.values[i] ?? ''}
-                            placeholder="Wert"
                             inputMode="decimal"
                             onChange={(e) => setVal(l.id, i, e.target.value)}
                             aria-label={`${l.name}, ${p || 'Punkt ' + (i + 1)}`}
-                            style={{ textAlign: 'right', fontFamily: (l.values[i] ?? '').startsWith('=') ? 'var(--mono)' : undefined }}
+                            style={{ fontFamily: (l.values[i] ?? '').startsWith('=') ? 'var(--mono)' : undefined }}
                           />
                         </td>
                       ))}
-                      <td>
+                      <td style={{ padding: 0, textAlign: 'center' }}>
                         {spec.points.length > 1 && (
-                          <button className="kb klc-x" onClick={() => delPoint(i)} aria-label={'Punkt ' + (p || i + 1) + ' entfernen'} title="Punkt entfernen">
+                          <button className="kdel klc-x" onClick={() => delPoint(i)} aria-label={'Punkt ' + (p || i + 1) + ' entfernen'} title="Punkt entfernen">
                             ×
                           </button>
                         )}
@@ -260,29 +265,39 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
                 </tbody>
               </table>
             </div>
-            <div className="klc-row">
-              <button className="kb klc-add" onClick={addPoint}>
+            {/* Einstell-Leiste wie beim Diagramm */}
+            <div className="knp kbelow" onClick={(e) => e.stopPropagation()}>
+              <button className="kb" onClick={addPoint} style={{ padding: '6px 8px', borderRadius: 8, fontSize: 13 }}>
                 + Punkt
               </button>
-              <span aria-hidden="true" className="kbelow-sep" />
-              <button className="kbelow-sw" role="switch" aria-checked={spec.zero} onClick={() => save({ ...spec, zero: !spec.zero })}>
-                Achse ab 0
-                <span aria-hidden="true" className="kchsw" style={{ background: spec.zero ? '#1F1E1D' : '#DCD9D4' }}>
-                  <span style={{ left: spec.zero ? 16 : 2 }} />
-                </span>
+              <button className="kb" onClick={addLine} style={{ padding: '6px 8px', borderRadius: 8, fontSize: 13 }}>
+                + Linie
               </button>
+              <span aria-hidden="true" className="kbelow-sep" />
+              <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                {(
+                  [
+                    [true, 'Ab 0'],
+                    [false, 'Passend zu den Werten']
+                  ] as const
+                ).map(([v, l]) => (
+                  <button key={l} className="ki kbelow-o" aria-pressed={spec.zero === v} onClick={() => save({ ...spec, zero: v })} style={{ background: spec.zero === v ? '#E0DFDA' : 'transparent' }}>
+                    {l}
+                  </button>
+                ))}
+              </span>
+              <span aria-hidden="true" className="kbelow-sep" />
               <button className="kbelow-sw" role="switch" aria-checked={spec.legend} onClick={() => save({ ...spec, legend: !spec.legend })}>
                 Legende
                 <span aria-hidden="true" className="kchsw" style={{ background: spec.legend ? '#1F1E1D' : '#DCD9D4' }}>
                   <span style={{ left: spec.legend ? 16 : 2 }} />
                 </span>
               </button>
-              <span style={{ fontSize: 12, color: '#8A867F' }}>Werte: Zahl oder Formel, z. B. =Anbieter!B3</span>
               <button className="kd" onClick={done} style={{ marginLeft: 'auto', minHeight: 32, borderRadius: 8, padding: '0 14px', fontSize: 13, fontWeight: 600 }}>
                 Fertig
               </button>
             </div>
-          </div>
+          </>
         )}
 
         <div className="kmodfoot" style={{ marginTop: 10 }}>
@@ -290,7 +305,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: '#55524E' }}>
               {spec.lines.map((l) => (
                 <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <span aria-hidden="true" style={{ width: 14, height: 3, borderRadius: 2, background: COLORS[l.color] }} />
+                  <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
                   {l.name}
                 </span>
               ))}
