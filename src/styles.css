@@ -6398,10 +6398,10 @@ html:has(.sk-back) {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #8a867f;
-  background: #e8e8e4;
+  background: transparent;
   border: 0;
-  border-radius: 999px;
-  padding: 6px 12px;
+  border-radius: 6px;
+  padding: 4px 2px;
   text-align: center;
   outline: none;
   field-sizing: content;

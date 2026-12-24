@@ -25,6 +25,7 @@ import {
 } from './sheetEngine';
 import { footnoteText } from './footnotes';
 import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable } from './modules';
+import { toast } from '../ui/hooks';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -266,7 +267,10 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     setTn(null);
     if (nv == null || !editable) return;
     const taken = sheetNames(editor.state.doc).filter((n) => n.toLowerCase() === nv.toLowerCase()).length > (nv.toLowerCase() === G.name.toLowerCase() ? 1 : 0);
-    if (!nv || !NAME_OK.test(nv) || taken || nv === G.name) return;
+    if (!nv || nv === G.name) return;
+    // Nicht still verwerfen, sondern sagen, warum der Name nicht geht
+    if (!NAME_OK.test(nv)) return toast(`„${nv}“ geht als Tabellenname nicht: Er muss mit einem Buchstaben anfangen (z. B. „Anbieter1und1“).`);
+    if (taken) return toast(`„${nv}“ gibt es schon als Tabellenname.`);
     const g = clone(G);
     const old = G.name;
     g.name = nv;
@@ -319,6 +323,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       [
         ['number', 'Zahl', '1.060'],
         ['percent', 'Prozent', '%'],
+        ['eur', 'Buchhaltung', '1.060,00 €'],
         ['text', 'Text', 'Abc']
       ] as const
     ).forEach(([v, l, h]) => items.push(it('Format: ' + l, () => save(applyStyle(G, cx, 'fmt', v)), f === v ? '✓' : h)));

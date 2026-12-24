@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as Y from 'yjs';
 import { db } from '../lib/db';
-import { fromBase64, saveUpdate } from '../lib/pages';
+import { compactPage, fromBase64, saveUpdate } from '../lib/pages';
 import { LIVE, useLive } from './live';
 import { configMissing } from '../lib/sync';
 
@@ -14,31 +14,46 @@ export type Props = { pageId: string; workspaceId: string; userId: string; userN
 export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
   const ydoc = useMemo(() => new Y.Doc(), [pageId]);
   const [loaded, setLoaded] = useState(false);
+  // schon im Dokument enthaltene Updates (geladen oder selbst gespeichert) – nicht noch einmal laden
+  const applied = useMemo(() => new Set<string>(), [ydoc]);
 
   // Eingehende Updates (lokal gespeicherte und vom Server) anwenden.
   useEffect(() => {
     setLoaded(false);
-    const applied = new Set<string>();
     const abort = new AbortController();
+    // Nur die IDs beobachten und nur neue Updates nachladen. Vorher kamen bei jedem Speichern
+    // alle Updates der Seite samt Inhalt zurück – bei großen Dokumenten der Grund fürs Ruckeln.
+    let busy = Promise.resolve();
     db.watch(
-      'SELECT id, data FROM page_updates WHERE page_id = ?',
+      'SELECT id FROM page_updates WHERE page_id = ?',
       [pageId],
       {
         onResult: (res) => {
-          const rows = (res.rows?._array ?? []) as { id: string; data: string }[];
-          for (const r of rows) {
-            if (applied.has(r.id)) continue;
-            applied.add(r.id);
-            Y.applyUpdate(ydoc, fromBase64(r.data), REMOTE);
-          }
-          setLoaded(true);
+          const ids = ((res.rows?._array ?? []) as { id: string }[]).map((r) => r.id).filter((id) => !applied.has(id));
+          busy = busy.then(async () => {
+            const fresh = ids.filter((id) => !applied.has(id));
+            for (let i = 0; i < fresh.length; i += 200) {
+              const part = fresh.slice(i, i + 200);
+              const rows = await db.getAll<{ id: string; data: string }>(
+                `SELECT id, data FROM page_updates WHERE id IN (${part.map(() => '?').join(',')})`,
+                part
+              );
+              for (const r of rows) {
+                if (applied.has(r.id)) continue;
+                applied.add(r.id);
+                if (abort.signal.aborted) return;
+                Y.applyUpdate(ydoc, fromBase64(r.data), REMOTE);
+              }
+            }
+            if (!abort.signal.aborted) setLoaded(true);
+          });
         },
         onError: (e) => console.error('watch page_updates', e)
       },
       { signal: abort.signal }
     );
     return () => abort.abort();
-  }, [pageId, ydoc]);
+  }, [pageId, ydoc, applied]);
 
   // Lokale Änderungen sammeln und gebündelt speichern (nicht jeden Tastendruck einzeln).
   useEffect(() => {
@@ -50,9 +65,7 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
       if (!pending.length) return;
       const merged = Y.mergeUpdates(pending);
       pending = [];
-      saveUpdate(pageId, workspaceId, userId, merged).catch((e) =>
-        console.error('Speichern fehlgeschlagen', e)
-      );
+      saveUpdate(pageId, workspaceId, userId, merged, (id) => applied.add(id)).catch((e) => console.error('Speichern fehlgeschlagen', e));
     };
 
     const onUpdate = (update: Uint8Array, origin: unknown) => {
@@ -63,12 +76,23 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
     };
 
     ydoc.on('update', onUpdate);
+    // Eigene Updates regelmäßig zu einem zusammenführen, damit die Seite nicht aus Tausenden
+    // kleiner Stücke besteht (langsames Öffnen, viel Arbeit beim Speichern und Suchen)
+    const tidy = () =>
+      db
+        .getOptional<{ c: number }>('SELECT count(*) AS c FROM page_updates WHERE page_id = ? AND (created_by = ? OR created_by IS NULL)', [pageId, userId])
+        .then((r) => (r && r.c > 40 ? compactPage(pageId, workspaceId, userId, (id) => applied.add(id)) : 0))
+        .catch((e) => console.warn('Zusammenführen', e));
+    const first = setTimeout(tidy, 5000);
+    const every = setInterval(tidy, 120000);
     return () => {
       ydoc.off('update', onUpdate);
+      clearTimeout(first);
+      clearInterval(every);
       if (timer) clearTimeout(timer);
       flush(); // Beim Seitenwechsel nichts verlieren
     };
-  }, [ydoc, pageId, workspaceId, userId]);
+  }, [ydoc, pageId, workspaceId, userId, applied]);
 
   // Live-Kanal erst, wenn der Stand geladen ist (sonst schickt "hello" einen leeren Stand)
   const awareness = useLive(pageId, ydoc, { id: userId, name: userName ?? '' }, loaded && !configMissing);

@@ -2,7 +2,8 @@
 // Zellen mit Zahlen, Text oder Formeln („=D2/C2“, „=SUMME(B2:B4)“), eine Gesamt-Zeile,
 // Formate je Spalte/Zelle und Bezüge aus anderen Tabellen und Diagrammen („Flächen!D3“).
 
-export type Fmt = 'number' | 'percent' | 'text';
+/** eur: Buchhaltung – immer zwei Nachkommastellen und „€“ dahinter */
+export type Fmt = 'number' | 'percent' | 'eur' | 'text';
 export type Align = 'left' | 'center' | 'right';
 export type Style = { bg?: string; fmt?: Fmt; al?: Align } | null;
 export type Col = { name: string; align: Align; fmt: Fmt; w?: number };
@@ -22,7 +23,8 @@ export const colIdx = (L: string) => L.toUpperCase().charCodeAt(0) - 65;
 
 /** „1.060“, „62,5 %“ → Zahl (Prozent als Anteil). Nicht lesbar → 0, wie im Prototyp. */
 export const num = (v: unknown) => {
-  let s = String(v ?? '').trim();
+  // Fußnoten-Zeichen („[^1]“) und ein „€“ gehören nicht zur Zahl
+  let s = String(v ?? '').replace(FN, '').replace(/€/g, '').trim();
   const isP = /%\s*$/.test(s);
   s = s.replace(/%\s*$/, '').trim();
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
@@ -30,6 +32,11 @@ export const num = (v: unknown) => {
   const n = parseFloat(s);
   return isNaN(n) ? 0 : isP ? n / 100 : n;
 };
+const FN = /\s*\[\^\d{1,3}\]/g;
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+/** Fußnoten-Zeichen eines Zellwerts als hochgestellte Ziffern (für die Anzeige hinter der Zahl). */
+const fnMarks = (raw: string) => (raw.match(FN) ?? []).map((m) => m.replace(/\D/g, '').replace(/\d/g, (d) => SUP[+d])).join(' ');
+export const eur = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 export const de = (n: number, d?: number) => n.toLocaleString('de-DE', { maximumFractionDigits: d ?? 0 });
 export const pct = (n: number) => de(Math.round(n * 10) / 10, 1) + ' %';
 
@@ -157,10 +164,14 @@ export function calc(g: Grid): Calc {
     const isFoot = row === footRow;
     const f = fmtOf(row - 2, ci, isFoot);
     if (f === 'text' && !isF) return raw;
-    if (!isF && (raw.trim() === '' || isNaN(parseFloat(raw.replace(',', '.').replace('%', ''))))) return raw;
+    // Zahl mit Fußnote („-100 [^1]“): Zahl formatieren, Fußnote hochgestellt dahinter
+    const marks = isF ? '' : fnMarks(raw);
+    const bare = raw.replace(FN, '').replace(/€/g, '');
+    if (!isF && (bare.trim() === '' || isNaN(parseFloat(bare.replace(/\./g, '').replace(',', '.').replace('%', ''))))) return raw;
     const v = evalCell(ci, row);
     if (isNaN(v)) return isF ? '#FEHLER' : raw;
-    return f === 'percent' ? pct(v * 100) : de(v, 2);
+    const out = f === 'percent' ? pct(v * 100) : f === 'eur' ? eur(v) : de(v, 2);
+    return marks ? `${out} ${marks}` : out;
   };
   return { name: g.name, nR, footRow, rowsK: g.rows.map((r) => r.k), rawAt, evalCell, display, fmtOf, alOf, stOf };
 }

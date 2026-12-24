@@ -1020,19 +1020,24 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
 
 // ── Inhaltsverzeichnis rechts ──────────────────────────────────────────────
 
-type Head = { id: number; text: string };
+type Head = { id: number; text: string; div?: boolean };
 
 export function Outline({ editor, source }: { editor: Editor | null; source?: { href: string; title: string } | null }) {
   const [heads, setHeads] = useState<Head[]>([]);
   const [act, setAct] = useState(0);
   const lock = useRef(0);
   // Überschriften immer frisch aus dem Editor holen: Yjs kann die DOM-Knoten jederzeit ersetzen
-  const els = () => (editor ? (Array.from(editor.view.dom.querySelectorAll(':scope > h2')) as HTMLElement[]).filter((el) => el.textContent?.trim()) : []);
+  // Überschriften und Trenner (Abschnitte) in Reihenfolge
+  const nameOf = (el: HTMLElement) => (el.matches('h2') ? el.textContent!.trim() : (el.querySelector('[data-divider]')?.getAttribute('data-name') || 'Abschnitt'));
+  const els = () =>
+    editor
+      ? (Array.from(editor.view.dom.querySelectorAll(':scope > h2, :scope > .node-divider')) as HTMLElement[]).filter((el) => !el.matches('h2') || el.textContent?.trim())
+      : [];
   useEffect(() => {
     if (!editor) return;
     const read = () => {
-      const next = els().map((el, i) => ({ id: i, text: el.textContent!.trim() }));
-      setHeads((cur) => (cur.length === next.length && cur.every((h, i) => h.text === next[i].text) ? cur : next));
+      const next = els().map((el, i) => ({ id: i, text: nameOf(el), div: !el.matches('h2') }));
+      setHeads((cur) => (cur.length === next.length && cur.every((h, i) => h.text === next[i].text && h.div === next[i].div) ? cur : next));
     };
     read();
     editor.on('update', read);
@@ -1107,7 +1112,9 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
                   lock.current = Date.now() + 900;
                 }}
               >
-                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.text}</span>
+                {/* Trenner: Strich links und rechts, damit man ihn von Überschriften unterscheidet */}
+                {h.div && <span className="kolbar" style={{ width: on ? 18 : 10, background: on ? '#1F1E1D' : '#C9C5BF' }} />}
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textTransform: h.div ? 'uppercase' : undefined, letterSpacing: h.div ? '0.06em' : undefined, fontSize: h.div ? 11 : undefined }}>{h.text}</span>
                 <span className="kolbar" style={{ width: on ? 18 : 10, background: on ? '#1F1E1D' : '#C9C5BF' }} />
               </a>
             );

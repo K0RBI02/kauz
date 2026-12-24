@@ -471,8 +471,9 @@ export function fromBase64(b64: string): Uint8Array {
  * (page_contributors). Das bleibt erhalten, auch wenn page_updates später
  * zusammengeführt werden.
  */
-export async function saveUpdate(pageId: string, workspaceId: string, userId: string, update: Uint8Array) {
+export async function saveUpdate(pageId: string, workspaceId: string, userId: string, update: Uint8Array, onId?: (id: string) => void) {
   const id = uuid();
+  onId?.(id);
   const t = now();
   await db.writeTransaction(async (tx) => {
     await tx.execute(
@@ -508,7 +509,7 @@ async function noteContributor(pageId: string, workspaceId: string, userId: stri
  * Führt alle Updates einer Seite zu einem zusammen. Sicher bei parallelen Geräten:
  * gelöscht werden nur die Zeilen, die im neuen Update enthalten sind.
  */
-export async function compactPage(pageId: string, workspaceId: string, userId: string) {
+export async function compactPage(pageId: string, workspaceId: string, userId: string, onId?: (id: string) => void) {
   // Nur die eigenen Änderungen zusammenführen. So bleibt erkennbar, wer sonst noch
   // an der Seite mitgeschrieben hat (Beteiligte), auch ohne Migration 012.
   const rows = await db.getAll<{ id: string; data: string }>(
@@ -517,11 +518,13 @@ export async function compactPage(pageId: string, workspaceId: string, userId: s
   );
   if (rows.length < 2) return 0;
   const merged = Y.mergeUpdates(rows.map((r) => fromBase64(r.data)));
+  const nid = uuid();
+  onId?.(nid);
   await db.writeTransaction(async (tx) => {
     await tx.execute(
       `INSERT INTO page_updates (id, page_id, workspace_id, data, created_by, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [uuid(), pageId, workspaceId, toBase64(merged), userId, now()]
+      [nid, pageId, workspaceId, toBase64(merged), userId, now()]
     );
     for (const r of rows) await tx.execute('DELETE FROM page_updates WHERE id = ?', [r.id]);
   });

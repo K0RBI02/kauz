@@ -54,24 +54,40 @@ export function trackFx(e: Editor, el: HTMLInputElement, owner: string | null, i
 
 // ── Register der Tabellen ─────────────────────────────────────────────────
 
+const gridCache = new WeakMap<object, string>();
+const calcCache = new Map<string, Calc>();
+
 /** Alle Tabellen im Dokument (Name → Rechenkern). Ohne Namen in der Formel: die erste Tabelle. */
 export function useRegistry(editor: Editor): { reg: Registry; names: string[] } {
   const raw = useEditorState({
     editor,
     selector: ({ editor: e }) => {
+      // Tabellen stehen immer auf oberster Ebene: nur dort suchen, und pro Dokumentstand nur einmal
+      const doc = e.state.doc;
+      const hit = gridCache.get(doc);
+      if (hit != null) return hit;
       const out: string[] = [];
-      e.state.doc.descendants((n) => {
+      doc.forEach((n) => {
         if (n.type.name === 'sheet') out.push(n.attrs.grid as string);
-        return n.isBlock && n.type.name !== 'sheet';
       });
-      return out.join('\u0000');
+      const s = out.join('\u0000');
+      gridCache.set(doc, s);
+      return s;
     }
   });
   return useMemo(() => {
     const calcs: Calc[] = [];
     for (const s of raw ? raw.split('\u0000') : []) {
-      const g = parseGrid(s);
-      if (g) calcs.push(calc(g));
+      // unveränderte Tabellen nicht neu rechnen
+      let c = calcCache.get(s);
+      if (!c) {
+        const g = parseGrid(s);
+        if (!g) continue;
+        c = calc(g);
+        if (calcCache.size > 200) calcCache.clear();
+        calcCache.set(s, c);
+      }
+      calcs.push(c);
     }
     const by = new Map(calcs.map((c) => [c.name.toLowerCase(), c]));
     return { reg: { byName: (nm?: string) => (nm ? by.get(nm.toLowerCase()) : calcs[0]) ?? null }, names: calcs.map((c) => c.name) };

@@ -109,7 +109,16 @@ export const Footnotes = Extension.create({
     return [
       new Plugin({
         key: new PluginKey('footnotes'),
-        props: { decorations: decorate },
+        // Darstellung nur neu berechnen, wenn sich Text oder Auswahl geändert hat
+        state: {
+          init: (_c, state) => decorate(state),
+          apply: (tr, old, _o, state) => (tr.docChanged || tr.selectionSet ? decorate(state) : old)
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          }
+        },
         appendTransaction(trs, _old, state) {
           // nur eigene Änderungen ordnen, nie die von anderen Geräten (sonst doppelt)
           if (trs.some((t) => t.getMeta(ySyncPluginKey) || t.getMeta('footnotes'))) return null;

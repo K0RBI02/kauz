@@ -107,8 +107,17 @@ export function startIndexer() {
                GROUP BY n.id`;
   const queryAll = () => db.getAll<{ id: string; c: number; m: string | null }>(SQL);
 
+  // Erst indexieren, wenn eine Weile nichts mehr geschrieben wurde: sonst läuft das bei jedem
+  // Speichern (alle paar hundert Millisekunden beim Tippen) und bremst das Schreiben aus
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  let first = true;
   db.watch(SQL, [], {
-    onResult: (res) => run((res.rows?._array ?? []) as { id: string; c: number; m: string | null }[]),
+    onResult: (res) => {
+      const rows = (res.rows?._array ?? []) as { id: string; c: number; m: string | null }[];
+      clearTimeout(wait);
+      wait = setTimeout(() => run(rows), first ? 1500 : 15000);
+      first = false;
+    },
     onError: (e) => console.warn('Indexer watch', e)
   });
 }
