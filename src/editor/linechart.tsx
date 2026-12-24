@@ -16,7 +16,8 @@ declare module '@tiptap/core' {
 
 type Line = { id: string; name: string; color: number; values: string[] };
 /** source: leer = eigene Werte, sonst Name der Tabelle, aus der der Graph liest */
-type LSpec = { points: string[]; lines: Line[]; legend: boolean; zero: boolean; note: string; source: string; tcol?: Record<string, number> };
+/** byRow: bei Tabellen ist jede Zeile eine Linie (Legende aus Spalte A, Punkte aus der Kopfzeile) */
+type LSpec = { points: string[]; lines: Line[]; legend: boolean; zero: boolean; note: string; source: string; tcol?: Record<string, number>; byRow?: boolean };
 
 const COLORS = ['#2E62B8', '#3E9B62', '#C98A1E', '#8A5CC2', '#C0504D', '#55524E'];
 const COLNAMES = ['Blau', 'Grün', 'Amber', 'Lila', 'Rot', 'Grau'];
@@ -36,14 +37,14 @@ function parse(s: unknown): LSpec {
     const o = JSON.parse(s);
     const points: string[] = Array.isArray(o.points) ? o.points.map(String) : [];
     const lines: Line[] = Array.isArray(o.lines) ? o.lines : [];
-    return { points, lines: lines.map((l) => ({ ...l, values: points.map((_p, i) => String(l.values?.[i] ?? '')) })), legend: o.legend !== false, zero: o.zero !== false, note: o.note ?? '', source: o.source ?? '', tcol: o.tcol ?? {} };
+    return { points, lines: lines.map((l) => ({ ...l, values: points.map((_p, i) => String(l.values?.[i] ?? '')) })), legend: o.legend !== false, zero: o.zero !== false, note: o.note ?? '', source: o.source ?? '', tcol: o.tcol ?? {}, byRow: !!o.byRow };
   } catch {
     return blank();
   }
 }
 
 /** Graph-Daten aus einer Tabelle: Spalte A = Punkte, jede Zahlenspalte = eine Linie (ohne Gesamt-Zeile). */
-function fromTable(editor: Editor, name: string): { points: string[]; lines: Line[]; rowsK: string[] } | null {
+function fromTable(editor: Editor, name: string, byRow = false): { points: string[]; lines: Line[]; rowsK: string[] } | null {
   let g: ReturnType<typeof parseGrid> = null;
   editor.state.doc.forEach((n) => {
     if (!g && n.type.name === 'sheet') {
@@ -55,6 +56,16 @@ function fromTable(editor: Editor, name: string): { points: string[]; lines: Lin
   if (!G) return null;
   const N = G.name + '!';
   const rows = G.rows.map((_r, ri) => ri + 2);
+  const L = (ci: number) => String.fromCharCode(65 + ci);
+  if (byRow) {
+    // jede Zeile eine Linie, die Zahlenspalten sind die Punkte (Beschriftung aus der Kopfzeile)
+    const cols = G.cols.map((c, ci) => ({ c, ci })).filter(({ c, ci }) => ci > 0 && c.fmt !== 'text');
+    return {
+      points: cols.map(({ ci }) => `=${N}${L(ci)}1`),
+      lines: rows.map((r, k) => ({ id: 'r' + G.rows[k].k, name: `=${N}A${r}`, color: k % COLORS.length, values: cols.map(({ ci }) => `=${N}${L(ci)}${r}`) })),
+      rowsK: G.rows.map((r) => r.k)
+    };
+  }
   const lines: Line[] = [];
   G.cols.forEach((c, ci) => {
     if (ci === 0 || c.fmt === 'text') return;
@@ -130,9 +141,9 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   };
 
   // Daten: eigene Werte oder aus einer Tabelle
-  const tab = spec.source ? fromTable(editor, spec.source) : null;
+  const tab = spec.source ? fromTable(editor, spec.source, spec.byRow) : null;
   const points = tab ? tab.points : spec.points;
-  const lines = tab ? tab.lines.map((l, k) => ({ ...l, color: spec.tcol?.[l.id] ?? k % COLORS.length })) : spec.lines;
+  const lines = tab ? tab.lines.map((l, k) => ({ ...l, name: fxText(l.name, reg) || l.name, color: spec.tcol?.[l.id] ?? k % COLORS.length })) : spec.lines;
   const own = !tab;
 
   const vals = lines.map((l) => l.values.map((v) => fxNum(v, reg)));
@@ -234,7 +245,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           ))}
           {labels.map((p, i) =>
             i % every === 0 || i === n - 1 ? (
-              <text key={i} x={x(i)} y={H - 10} textAnchor="middle" fontSize="12" fill="#55524E" fontWeight="500">
+              <text key={i} x={x(i)} y={H - 10} textAnchor={n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle'} fontSize="12" fill="#55524E" fontWeight="500">
                 {p}
               </text>
             ) : null
@@ -346,7 +357,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
                 <button
                   className="ki"
                   onClick={() => {
-                    if (tab) flashRow(spec.source, tab.rowsK[sel.i]);
+                    if (tab) flashRow(spec.source, tab.rowsK[spec.byRow ? sel.li : sel.i]);
                     setSel(null);
                   }}
                 >
@@ -391,6 +402,25 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
                 </button>
               ))}
             </span>
+            {!own && (
+              <>
+                <span aria-hidden="true" className="kbelow-sep" />
+                {/* Linien aus den Spalten (Legende = Kopfzeile) oder aus den Zeilen (Legende = Spalte A) */}
+                <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <span style={{ fontSize: 12, color: '#8A867F', marginRight: 4 }}>Legende aus</span>
+                  {(
+                    [
+                      [false, 'Kopfzeile'],
+                      [true, 'Spalte A']
+                    ] as const
+                  ).map(([v, l]) => (
+                    <button key={l} className="ki kbelow-o" aria-pressed={!!spec.byRow === v} onClick={() => (setSel(null), save({ ...spec, byRow: v }))} style={{ background: !!spec.byRow === v ? '#E0DFDA' : 'transparent' }}>
+                      {l}
+                    </button>
+                  ))}
+                </span>
+              </>
+            )}
             {own && (
               <>
                 <span aria-hidden="true" className="kbelow-sep" />
