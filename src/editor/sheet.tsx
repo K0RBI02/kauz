@@ -136,6 +136,9 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     a.insert((same ? '' : G.name + '!') + LET(ci) + row);
   };
 
+  // Die farbige Formel-Anzeige über der Zelle mit dem Feld mitscrollen, damit der Cursor sichtbar bleibt
+  const followScroll = (el: HTMLInputElement) => el.parentElement?.style.setProperty('--sx', `${-el.scrollLeft}px`);
+
   const keyNav = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const id = e.currentTarget.getAttribute('data-cell');
     if (!id) return;
@@ -214,7 +217,12 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               setDraft(null);
               if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
             }}
-            onSelect={(e) => focused && track(e.currentTarget)}
+            onSelect={(e) => {
+              followScroll(e.currentTarget);
+              if (focused) track(e.currentTarget);
+            }}
+            onScroll={(e) => followScroll(e.currentTarget)}
+            onKeyUp={(e) => followScroll(e.currentTarget)}
             onMouseDown={(e) => refDown(e, row, ci)}
             onChange={(e) => update(e.target.value, e.target)}
             onKeyDown={keyNav}

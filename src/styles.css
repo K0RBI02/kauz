@@ -4058,6 +4058,8 @@ nav.areas {
   background-color: #EDEEEB;
 }
 .kcell:focus {
+  /* beim Bearbeiten nicht abkürzen, sonst wandert der Text nicht mit dem Cursor */
+  text-overflow: clip;
   border-color: #2e62b8;
   background: #F2F3F1;
   box-shadow: 0 0 0 3px rgba(46, 98, 184, 0.15);
@@ -4087,6 +4089,7 @@ nav.areas {
   pointer-events: none;
 }
 .kfxov > span {
+  transform: translateX(var(--sx, 0px));
   white-space: pre;
   font-family: var(--mono);
   font-size: 14px;
