@@ -58,6 +58,63 @@ pub async fn save_pdf<R: Runtime>(window: WebviewWindow<R>, title: String) -> Re
     Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
+/// Drucken unter Windows: Der Druckdialog der Webansicht lässt die Fußzeile (Kauz-Logo, „Seite x
+/// von y“) weg. Darum wird erst wie beim PDF-Export ein PDF geschrieben (dort stimmt alles), dann in
+/// einem eigenen Fenster gezeigt und dessen Druckdialog geöffnet. Gedruckt wird so genau das PDF.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn print_doc<R: Runtime>(window: WebviewWindow<R>, title: String) -> Result<(), String> {
+    use tauri::webview::PageLoadEvent;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+    let dir = std::env::temp_dir().join("Kauz-Druck");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = target(&dir, &title);
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    write(&window, path.clone(), tx)?;
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(Duration::from_secs(60))
+            .unwrap_or_else(|_| Err("Zeitüberschreitung beim Schreiben".into()))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    res?;
+    let url = tauri::Url::from_file_path(&path).map_err(|_| "Pfad für den Druck ungültig".to_string())?;
+    let label = format!("druck{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
+    let shown = WebviewWindowBuilder::new(window.app_handle(), label, WebviewUrl::External(url))
+        .title(format!("Drucken – {}", if title.is_empty() { "Kauz" } else { title.as_str() }))
+        .inner_size(900.0, 1000.0)
+        .on_page_load(|w, p| {
+            if p.event() != PageLoadEvent::Finished {
+                return;
+            }
+            // dem PDF-Betrachter einen Moment zum Aufbauen geben, dann Druckdialog öffnen
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(900));
+                let _ = w.with_webview(|pv| unsafe {
+                    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_16, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER};
+                    use windows::core::Interface;
+                    if let Ok(core) = pv.controller().CoreWebView2() {
+                        if let Ok(c16) = core.cast::<ICoreWebView2_16>() {
+                            let _ = c16.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER);
+                        }
+                    }
+                });
+            });
+        })
+        .build();
+    if shown.is_err() {
+        // Notlösung: PDF im PDF-Programm öffnen, gedruckt wird dort
+        open_file(&path);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn print_doc<R: Runtime>(_window: WebviewWindow<R>, _title: String) -> Result<(), String> {
+    Err("Nur unter Windows".into())
+}
+
 #[cfg(target_os = "linux")]
 fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
     window

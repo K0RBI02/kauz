@@ -146,7 +146,8 @@ pub fn run() {
             connect,
             disconnect,
             desktop::set_close_to_tray,
-            pdf::save_pdf
+            pdf::save_pdf,
+            pdf::print_doc
         ])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten von Kauz");

@@ -732,7 +732,7 @@ export function ShareMenu({
                 <span style={{ fontSize: 12, color: '#6B6863' }}>{isApp() ? 'Landet in „Downloads“ und öffnet sich gleich' : 'Im Druckfenster „Als PDF speichern“ wählen'}</span>
               </span>
             </button>
-            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => printPage(page.title || 'Dokument'), 150))}>
+            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => printPage(page.title || 'Dokument').catch((e) => toast(`Drucken geht gerade nicht: ${(e as Error)?.message ?? e}`)), 150))}>
               <svg {...svg(1.7, 18)}>
                 <path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
                 <path d="M7 14h10v7H7z" />

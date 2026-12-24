@@ -138,7 +138,9 @@ export async function printPage(title: string) {
     return;
   }
   try {
-    window.print();
+    // Windows: der Druckdialog der Webansicht lässt die Fußzeile weg, darum über ein PDF drucken
+    if (isApp() && /Windows/i.test(navigator.userAgent)) await invoke('print_doc', { title: title || 'Kauz' });
+    else window.print();
   } finally {
     done();
   }
