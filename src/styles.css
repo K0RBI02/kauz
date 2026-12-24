@@ -6586,3 +6586,20 @@ input.kdiv-name::placeholder {
     fill: #55524e;
   }
 }
+
+.klc-pop {
+  z-index: 20;
+  gap: 4px;
+}
+.klc-pop .kfx-l {
+  padding: 2px 8px;
+}
+.klc-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #55524e;
+}
