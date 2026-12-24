@@ -6333,3 +6333,201 @@ html:has(.sk-back) {
     transition-duration: 0s !important;
   }
 }
+
+/* ── Fußnoten ──────────────────────────────────────────────────────────────
+   „[^1]“ im Text erscheint als hochgestellte 1; die Zeile „[^1]: …“ als Fußnote am
+   Abschnittsende: klein, grau, mit kurzem Strich über der ersten. Beim Bearbeiten
+   (Cursor drin) steht wieder die Schreibweise da. */
+.kfn-ref,
+.kfn-mark {
+  font-size: 0;
+}
+.kfn-ref::after,
+.kfn-mark::after {
+  content: attr(data-n);
+  /* der Text selbst hat Schriftgröße 0, darum hochgestellt per Verschieben */
+  position: relative;
+  top: -0.55em;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #55524e;
+  padding: 0 1px;
+}
+.kfn-mark::after {
+  margin-right: 4px;
+}
+.kbody p.kfn-def {
+  margin: 0 0 4px;
+  font-size: 0.82em;
+  line-height: 1.5;
+  color: #6b6863;
+}
+.kbody p.kfn-first {
+  margin-top: 14px;
+  padding-top: 8px;
+  position: relative;
+}
+.kbody p.kfn-first::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  border-top: 1px solid #c9c7c1;
+}
+
+/* ── Trenner (Abschnitt) ───────────────────────────────────────────────────
+   feine Linie über die ganze Breite, Name in der Mitte */
+.kdiv {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 34px 0 26px;
+  user-select: none;
+}
+.kdiv-line {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: #e3e2dd;
+}
+.kdiv-name {
+  flex: none;
+  font: 600 11px/1 'Inter Variable', Inter, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a867f;
+  background: #e8e8e4;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  text-align: center;
+  outline: none;
+  field-sizing: content;
+  min-width: 4ch;
+}
+input.kdiv-name:focus {
+  box-shadow: 0 0 0 2px #8a867f inset;
+  color: #1f1e1d;
+}
+input.kdiv-name::placeholder {
+  color: #b5b1ab;
+}
+.kdiv[data-sel] .kdiv-line {
+  background: #c9c7c1;
+}
+
+/* ── Leseansicht: Tabellen bis zum Rand des Textes, ohne leere Bearbeitungs-Spalte ── */
+.kro .kgrid table {
+  min-width: 100%;
+}
+.kro .kgrid tr > :last-child:empty {
+  display: none;
+}
+
+@media print {
+  /* Ränder des Blatts weiß (sonst scheint unter Windows die Fensterfarbe durch) */
+  @page {
+    background: #fff;
+  }
+  /* jeder Abschnitt beginnt auf einer neuen Seite */
+  .ProseMirror > .node-divider,
+  .ProseMirror > [data-divider] {
+    break-before: page;
+  }
+  .ProseMirror > .node-divider:first-child,
+  .ProseMirror > [data-divider]:first-child {
+    break-before: auto;
+  }
+  .kdiv {
+    margin-top: 0;
+  }
+  .kdiv-line {
+    background: #d6d5d0;
+  }
+  .kfn-ref::after,
+  .kfn-mark::after {
+    font-size: 6.5pt;
+  }
+}
+
+/* Auswahl der Abschnitte vor dem Drucken */
+.kparts {
+  align-self: flex-start;
+  width: 320px;
+  max-width: calc(100% - 48px);
+  background: #f2f3f1;
+  border: 1px solid #dbdad5;
+  border-radius: 16px;
+  box-shadow: 0 18px 50px rgba(31, 30, 29, 0.18);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kparts-h {
+  margin: 0 4px 8px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #1f1e1d;
+}
+.kparts-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #1f1e1d;
+  cursor: pointer;
+}
+.kparts-row:hover {
+  background: #e7e7e3;
+}
+.kparts-row input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.6px solid #6b6863;
+  border-radius: 4.5px;
+  background: transparent center / 12px 12px no-repeat;
+  cursor: pointer;
+}
+.kparts-row input:checked {
+  border-color: #1f1e1d;
+  background-color: #1f1e1d;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2F3F1' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");
+}
+.kparts-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.kparts-no,
+.kparts-ok {
+  border-radius: 10px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 14px;
+}
+.kparts-ok {
+  background: #1f1e1d;
+  color: #f2f3f1;
+}
+.kparts-ok:disabled {
+  opacity: 0.4;
+}
+@media print {
+  .kparts-back {
+    display: none !important;
+  }
+}
+/* Quelle unter Tabellen: auch in der Leseansicht rechtsbündig am Tabellenrand */
+.kbody .kmodfoot .kqed {
+  margin: 0 0 0 auto;
+}

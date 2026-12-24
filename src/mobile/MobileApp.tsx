@@ -1342,8 +1342,7 @@ void setTaskDone;
 /** PDF speichern mit Rückmeldung. Kurz warten, damit Blatt oder Menü vorher zu sind. */
 function exportPdf(title: string) {
   setTimeout(() => {
-    toast('PDF wird erstellt …');
-    savePdf(title).then(
+    savePdf(title, () => toast('PDF wird erstellt …')).then(
       (name) => name && toast(`„${name}“ liegt in Downloads.`),
       (e) => toast(`PDF geht gerade nicht: ${(e as Error)?.message ?? e}`)
     );

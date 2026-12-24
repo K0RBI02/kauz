@@ -1,5 +1,5 @@
 // Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
-import { isApp, savePdf } from '../lib/system';
+import { isApp, printPage, savePdf } from '../lib/system';
 import { AUTHOR_NAME } from '../lib/names';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
@@ -716,9 +716,7 @@ export function ShareMenu({
               onClick={() => {
                 pop.close();
                 setTimeout(() => {
-                  if (!isApp()) return window.print();
-                  toast('PDF wird erstellt …');
-                  savePdf(page.title || 'Dokument').then(
+                  savePdf(page.title || 'Dokument', () => isApp() && toast('PDF wird erstellt …')).then(
                     (name) => name && toast(`„${name}“ liegt in Downloads.`),
                     (e) => toast(`PDF geht gerade nicht: ${(e as Error)?.message ?? e}`)
                   );
@@ -734,7 +732,7 @@ export function ShareMenu({
                 <span style={{ fontSize: 12, color: '#6B6863' }}>{isApp() ? 'Landet in „Downloads“ und öffnet sich gleich' : 'Im Druckfenster „Als PDF speichern“ wählen'}</span>
               </span>
             </button>
-            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => window.print(), 150))}>
+            <button className="ki kexp" onClick={() => (pop.close(), setTimeout(() => printPage(page.title || 'Dokument'), 150))}>
               <svg {...svg(1.7, 18)}>
                 <path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
                 <path d="M7 14h10v7H7z" />
@@ -1388,6 +1386,17 @@ export function Dock({
             d={
               <svg {...svg(1.7, 18)}>
                 <path d="M5 20V11M12 20V5M19 20v-6" />
+              </svg>
+            }
+          />
+          <B
+            label="Trenner einfügen"
+            extra="Trenner – teilt das Dokument in Abschnitte, die sich beim Drucken einzeln abwählen lassen"
+            run={() => editor.chain().focus().insertDivider().run()}
+            d={
+              <svg {...svg(1.7, 18)}>
+                <path d="M3 12h5M16 12h5" />
+                <rect x="9" y="9.5" width="6" height="5" rx="2.5" />
               </svg>
             }
           />

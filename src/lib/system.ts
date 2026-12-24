@@ -1,5 +1,6 @@
 // Einbindung ins Betriebssystem: Schnellnotiz/Tray/Kurzbefehle, „Teilen mit Kauz“, Mitteilungen.
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { prepareParts } from './printParts';
 import { listen } from '@tauri-apps/api/event';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
@@ -124,20 +125,39 @@ export async function notify(title: string, body: string) {
  * Ausgegeben wird nur das Dokument (Druck-Stile in styles.css).
  */
 export async function printPage(title: string) {
+  // bei Trennern: erst fragen, welche Abschnitte mit sollen
+  const done = await prepareParts('Drucken');
+  if (!done) return;
   if (isApp() && isAndroid()) {
-    await invoke('plugin:dictate|print_page', { title: title || 'Kauz' });
+    try {
+      await invoke('plugin:dictate|print_page', { title: title || 'Kauz' });
+    } finally {
+      // Android setzt die Seiten erst im Druckdialog: Auswahl eine Weile stehen lassen
+      setTimeout(done, 120000);
+    }
     return;
   }
-  window.print();
+  try {
+    window.print();
+  } finally {
+    done();
+  }
 }
 
 /** Seite direkt als PDF in „Downloads“ speichern und öffnen, ohne Druckdialog (Android, Windows, Linux). Gibt den Dateinamen zurück. */
-export async function savePdf(title: string): Promise<string | null> {
-  if (isApp() && isAndroid()) {
-    const r = await invoke<{ name: string }>('plugin:dictate|save_pdf', { title: title || 'Kauz' });
-    return r?.name ?? null;
+export async function savePdf(title: string, onStart?: () => void): Promise<string | null> {
+  const done = await prepareParts('PDF speichern');
+  if (!done) return null;
+  onStart?.();
+  try {
+    if (isApp() && isAndroid()) {
+      const r = await invoke<{ name: string }>('plugin:dictate|save_pdf', { title: title || 'Kauz' });
+      return r?.name ?? null;
+    }
+    if (isApp()) return await invoke<string>('save_pdf', { title: title || 'Kauz' });
+    window.print();
+    return null;
+  } finally {
+    done();
   }
-  if (isApp()) return await invoke<string>('save_pdf', { title: title || 'Kauz' });
-  window.print();
-  return null;
 }

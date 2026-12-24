@@ -23,6 +23,7 @@ import {
   type RefMap,
   type Scope
 } from './sheetEngine';
+import { footnoteText } from './footnotes';
 import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable } from './modules';
 
 declare module '@tiptap/core' {
@@ -193,7 +194,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             className="kcell"
             type="text"
             data-cell={id}
-            value={focused ? raw : C.display(ci, row)}
+            value={focused ? raw : footnoteText(String(C.display(ci, row)))}
             readOnly={!editable}
             onFocus={(e) => {
               if (!editable) return;

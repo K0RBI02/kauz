@@ -97,11 +97,21 @@ fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<
 fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<Result<(), String>>) -> Result<(), String> {
     window
         .with_webview(move |pv| unsafe {
-            use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7};
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                ICoreWebView2Controller2, ICoreWebView2Environment6, ICoreWebView2_7, COREWEBVIEW2_COLOR,
+            };
             use webview2_com::PrintToPdfCompletedHandler;
             use windows::core::{Interface, HSTRING};
             let run = || -> windows::core::Result<()> {
                 let core = pv.controller().CoreWebView2()?;
+                // Fensterfarbe beim PDF weiß, sonst scheint sie an den Seitenrändern durch; danach zurück
+                let ctl: Option<ICoreWebView2Controller2> = pv.controller().cast().ok();
+                let mut before = COREWEBVIEW2_COLOR { A: 255, R: 0xF2, G: 0xF3, B: 0xF1 };
+                if let Some(c) = &ctl {
+                    let _ = c.DefaultBackgroundColor(&mut before);
+                    let _ = c.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR { A: 255, R: 255, G: 255, B: 255 });
+                }
+                let restore = ctl.clone();
                 let core7: ICoreWebView2_7 = core.cast()?;
                 let env6: ICoreWebView2Environment6 = pv.environment().cast()?;
                 let st = env6.CreatePrintSettings()?;
@@ -115,6 +125,9 @@ fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<
                 st.SetMarginRight(0.79)?;
                 let t = tx.clone();
                 let handler = PrintToPdfCompletedHandler::create(Box::new(move |res, ok| {
+                    if let Some(c) = &restore {
+                        let _ = c.SetDefaultBackgroundColor(before);
+                    }
                     let _ = t.send(match (res, ok) {
                         (Ok(()), true) => Ok(()),
                         (Err(e), _) => Err(e.message().to_string()),

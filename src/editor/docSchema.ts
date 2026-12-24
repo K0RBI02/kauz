@@ -8,6 +8,8 @@ import TextAlign from '@tiptap/extension-text-align';
 import Highlight from '@tiptap/extension-highlight';
 import { Chart } from './chart';
 import { Sheet } from './sheet';
+import { Divider } from './divider';
+import { Footnotes } from './footnotes';
 
 /** Alte einfache Tabelle (nur noch zum Lesen und Umbauen in ein Tabellen-Modul). */
 const NamedTable = Table.extend({
@@ -34,6 +36,8 @@ export function docExtensions() {
     Highlight,
     Sheet,
     Chart,
+    Divider,
+    Footnotes,
     Placeholder.configure({ placeholder: 'Schreiben …' })
   ];
 }
