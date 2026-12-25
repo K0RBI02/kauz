@@ -6628,3 +6628,8 @@ input.kdiv-name::placeholder {
     display: none;
   }
 }
+.kdl-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

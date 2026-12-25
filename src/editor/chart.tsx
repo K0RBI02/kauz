@@ -78,6 +78,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const [openBar, setOpenBar] = useState<string | null>(null);
   const [field, setField] = useState<string | null>(null);
   const fx = useActiveFx(editor);
+  const [draft, setDraft] = useState<{ id: string; v: string } | null>(null);
   const menu = useCtxMenu<{ id: string }>();
   // Klick neben einen geöffneten Balken schließt ihn wieder
   useEffect(() => {
@@ -154,7 +155,8 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
 
   const field$ = (b: Bar, key: 'title' | 'sub' | 'v1' | 'v2', label: string, ph: string) => {
     const id = b.id + ':' + key;
-    const raw = String(b[key] ?? '');
+    // beim Tippen die eigene Kopie zeigen (sonst springt der Cursor, wie früher in der Tabelle)
+    const raw = draft?.id === id ? draft.v : String(b[key] ?? '');
     const isF = raw.trim().startsWith('=');
     const foc = field === id;
     const scan = foc && isF && fx && fx.el === document.activeElement ? refScan(raw, fx.caret, () => false) : null;
@@ -162,7 +164,9 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       trackFx(editor, el, null, (t) => {
         const s = el.selectionStart ?? el.value.length;
         const e2 = el.selectionEnd ?? s;
-        setBar(b.id, { [key]: el.value.slice(0, s) + t + el.value.slice(e2) });
+        const nv = el.value.slice(0, s) + t + el.value.slice(e2);
+        setDraft({ id, v: nv });
+        setBar(b.id, { [key]: nv });
         requestAnimationFrame(() => {
           el.focus();
           el.setSelectionRange(s + t.length, s + t.length);
@@ -180,16 +184,24 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             placeholder={ph}
             spellCheck={false}
             onChange={(e) => {
+              setDraft({ id, v: e.target.value });
               setBar(b.id, { [key]: e.target.value });
               track(e.target);
             }}
             onFocus={(e) => {
               setField(id);
+              setDraft({ id, v: String(b[key] ?? '') });
               track(e.currentTarget);
             }}
-            onSelect={(e) => track(e.currentTarget)}
+            onSelect={(e) => {
+              e.currentTarget.parentElement?.style.setProperty('--sx', `${-e.currentTarget.scrollLeft}px`);
+              track(e.currentTarget);
+            }}
+            onScroll={(e) => e.currentTarget.parentElement?.style.setProperty('--sx', `${-e.currentTarget.scrollLeft}px`)}
+            onKeyUp={(e) => e.currentTarget.parentElement?.style.setProperty('--sx', `${-e.currentTarget.scrollLeft}px`)}
             onBlur={(e) => {
               setField(null);
+              setDraft(null);
               if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
             }}
             style={{ fontFamily: isF ? 'var(--mono)' : 'inherit', fontSize: isF ? 12 : 13, color: scan ? 'transparent' : '#1F1E1D' }}

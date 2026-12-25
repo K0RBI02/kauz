@@ -1,6 +1,6 @@
 // Gemeinsames für die Module im Dokument (Tabelle, Diagramm): Modul-Leiste rechts,
 // Register aller Tabellen und die „aktive Formel“, damit ein Klick auf eine Zelle ihren Bezug einfügt.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode, useLayoutEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import { calc, parseGrid, type Calc, type Grid, type Registry } from './sheetEngine';
@@ -207,8 +207,17 @@ export type MenuItem =
 
 /** Rechtsklick-Menü an der Mausposition, wie in der Tabelle. Schließt nach jeder Auswahl. */
 export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: number; title: string; items: MenuItem[]; onClose: () => void; label: string }) {
+  // Nach dem Aufbau messen und ins Fenster schieben; zu lange Menüs scrollen
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+  }, [x, y]);
   return (
-    <div className="kpop kctx" role="menu" aria-label={label} style={{ position: 'fixed', left: x, top: y, width: 250 }}>
+    <div ref={ref} className="kpop kctx" role="menu" aria-label={label} style={{ position: 'fixed', left: pos.left, top: pos.top, width: 250, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}>
       <span className="kctx-t">{title}</span>
       {items.map((it, i) =>
         'sep' in it ? (

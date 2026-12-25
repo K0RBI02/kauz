@@ -1001,16 +1001,22 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
           <IcX />
         </button>
         <Calendar value={deadline} onPick={(v) => setDeadline(id, v, false)} />
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+        {/* Der schwarze Knopf ist „Fertig“ (schließt nur, das Datum ist schon gespeichert).
+            Erledigt markieren ist bewusst ein unauffälliger Knopf daneben, damit man ihn nicht aus Gewohnheit trifft. */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button className="kb ktext" onClick={() => (setDeadline(id, null, false), pop.close())}>
             Keine Frist
           </button>
-          <button
-            className="kd ksmall"
-            disabled={!deadline}
-            onClick={() => (setDeadline(id, deadline, !done), pop.close())}
-          >
-            {done ? 'Wieder offen' : 'Erledigt'}
+          {deadline && (
+            <button className="kb ktext kdl-done" onClick={() => (setDeadline(id, deadline, !done), pop.close())} title={done ? 'Frist wieder öffnen' : 'Frist als erledigt markieren'}>
+              <svg {...svg(2.2, 13)}>
+                <path d={done ? 'M4 12a8 8 0 1 0 3-6.2M4 4v4h4' : 'M5 12l5 5 9-10'} />
+              </svg>
+              {done ? 'Wieder offen' : 'Erledigt'}
+            </button>
+          )}
+          <button className="kd ksmall" style={{ marginLeft: 'auto' }} onClick={pop.close}>
+            Fertig
           </button>
         </div>
       </KPop>
