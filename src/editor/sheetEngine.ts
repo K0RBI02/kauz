@@ -18,6 +18,26 @@ export type Grid = {
   note?: string;
 };
 
+/** Spalte mit Text statt Zahlen: „Text“ ist seit dem gemeinsamen Format „123 / Abc“ kein eigener Modus mehr,
+ *  daher am Inhalt erkennen (ein Wert ohne Zahl und keiner mit Zahl → Textspalte). */
+/** Sieht der Eintrag wie eine Zahl aus? („1.060“, „-62,5 %“, „3,5 €“) – „1&1“, „O2“ oder „08150“ sind Text. */
+export const looksNum = (raw: string) => {
+  const v = raw.replace(FN, '').replace(/€/g, '').trim();
+  return /^[-+]?(0|[1-9]\d{0,2}(\.\d{3})+|[1-9]\d*)(,\d+)?\s*%?$/.test(v) || /^[-+]?0?,\d+\s*%?$/.test(v);
+};
+
+export function isTextCol(G: Grid, ci: number): boolean {
+  if (G.cols[ci]?.fmt === 'text') return true;
+  let txt = false;
+  for (const r of G.rows) {
+    const v = String(r.cells[ci] ?? '').trim();
+    if (!v.replace(FN, '').trim()) continue;
+    if (v.startsWith('=') || looksNum(v)) return false;
+    txt = true;
+  }
+  return txt;
+}
+
 export const LET = (i: number) => String.fromCharCode(65 + i);
 export const colIdx = (L: string) => L.toUpperCase().charCodeAt(0) - 65;
 
@@ -250,7 +270,7 @@ export function calc(g: Grid, ext?: Registry): Calc {
     // Zahl mit Fußnote („-100 [^1]“): Zahl formatieren, Fußnote hochgestellt dahinter
     const marks = isF ? '' : fnMarks(raw);
     const bare = raw.replace(FN, '').replace(/€/g, '');
-    if (!isF && (bare.trim() === '' || isNaN(parseFloat(bare.replace(/\./g, '').replace(',', '.').replace('%', ''))))) return raw;
+    if (!isF && (bare.trim() === '' || !looksNum(raw))) return raw;
     const v = evalCell(ci, row);
     if (isNaN(v)) return isF ? '#FEHLER' : raw;
     const out = f === 'percent' ? pct(v * 100) : f === 'eur' ? eur(v) : de(v, 2);

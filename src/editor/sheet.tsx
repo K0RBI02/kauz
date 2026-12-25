@@ -331,12 +331,11 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
         ).map(([a, l, d]): MenuIcon => ({ label: l, d, on: al === a, run: () => save(applyStyle(G, cx, 'al', a)) })),
         ...(
           [
+            ['number', 'Format: Zahl oder Text', '123 / Abc'],
             ['percent', 'Format: Prozent', '%'],
-            ['eur', 'Format: Buchhaltung', '€'],
-            ['text', 'Format: Text', 'Abc'],
-            ['number', 'Format: Zahl', '123']
+            ['eur', 'Format: Buchhaltung', '€']
           ] as const
-        ).map(([v, l, t]): MenuIcon => ({ label: l, text: t, on: f === v, run: () => save(applyStyle(G, cx, 'fmt', v)) }))
+        ).map(([v, l, t]): MenuIcon => ({ label: l, text: t, on: f === v || (v === 'number' && f === 'text'), run: () => save(applyStyle(G, cx, 'fmt', v)) }))
       ]
     });
     items.push({ sep: true }, { swatches: COLORS.map(([, label, bg]) => ({ color: bg, label: 'Hintergrund ' + label })), pick: (i) => save(applyStyle(G, cx, 'bg', COLORS[i][0])), soft: true });

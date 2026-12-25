@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { colIdx, de, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
+import { colIdx, de, isTextCol, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
 import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
@@ -72,7 +72,7 @@ export function defaultSpec(editor: Editor): Spec {
   });
   const g = grid as ReturnType<typeof parseGrid>;
   if (!g || g.cols.length < 2) return { bars: [blankBar()], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
-  const vc = Math.max(1, g.cols.findIndex((c, i) => i > 0 && c.fmt !== 'text'));
+  const vc = Math.max(1, g.cols.findIndex((_c, i) => i > 0 && !isTextCol(g, i)));
   const T = g.name + '!';
   return {
     bars: [],
@@ -105,7 +105,7 @@ function tableBars(editor: Editor, s: Spec): { bars: Bar[]; cols: { ci: number; 
   const G = g as ReturnType<typeof parseGrid>;
   if (!G) return null;
   const T = G.name + '!';
-  const cols = G.cols.map((c, ci) => ({ ci, name: c.name || 'Spalte ' + LET(ci), fmt: c.fmt })).filter((c) => c.ci > 0 && c.fmt !== 'text');
+  const cols = G.cols.map((c, ci) => ({ ci, name: c.name || 'Spalte ' + LET(ci), fmt: c.fmt })).filter((c) => c.ci > 0 && !isTextCol(G, c.ci));
   const dark = Math.min(Math.max(1, s.dark ?? 1), G.cols.length - 1);
   return {
     cols,

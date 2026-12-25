@@ -6637,7 +6637,7 @@ input.kdiv-name::placeholder {
 .kctx-icons {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0;
+  gap: 2px;
   padding: 4px 4px;
 }
 .kctx-ic {

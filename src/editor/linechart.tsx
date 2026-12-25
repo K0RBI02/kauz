@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { de, fxNum, fxText, parseGrid, rid } from './sheetEngine';
+import { de, isTextCol, fxNum, fxText, parseGrid, rid } from './sheetEngine';
 import { CtxMenu, IC, ModBar, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
@@ -59,7 +59,7 @@ function fromTable(editor: Editor, name: string, byRow = false): { points: strin
   const L = (ci: number) => String.fromCharCode(65 + ci);
   if (byRow) {
     // jede Zeile eine Linie, die Zahlenspalten sind die Punkte (Beschriftung aus der Kopfzeile)
-    const cols = G.cols.map((c, ci) => ({ c, ci })).filter(({ c, ci }) => ci > 0 && c.fmt !== 'text');
+    const cols = G.cols.map((c, ci) => ({ c, ci })).filter(({ ci }) => ci > 0 && !isTextCol(G, ci));
     return {
       points: cols.map(({ ci }) => `=${N}${L(ci)}1`),
       lines: rows.map((r, k) => ({ id: 'r' + G.rows[k].k, name: `=${N}A${r}`, color: k % COLORS.length, values: cols.map(({ ci }) => `=${N}${L(ci)}${r}`) })),
@@ -68,7 +68,7 @@ function fromTable(editor: Editor, name: string, byRow = false): { points: strin
   }
   const lines: Line[] = [];
   G.cols.forEach((c, ci) => {
-    if (ci === 0 || c.fmt === 'text') return;
+    if (ci === 0 || isTextCol(G, ci)) return;
     lines.push({ id: 't' + ci, name: c.name || 'Spalte ' + (ci + 1), color: (lines.length) % COLORS.length, values: rows.map((r) => `=${N}${String.fromCharCode(65 + ci)}${r}`) });
   });
   return { points: rows.map((r) => `=${N}A${r}`), lines, rowsK: G.rows.map((r) => r.k) };
