@@ -313,16 +313,30 @@ export const IC = {
   table: 'M3 5h18v14H3zM3 10h18M9 10v9'
 };
 
-/** Daten-Menü von Diagramm und Graph: legt sich über die Fläche des Moduls, dahinter leicht grau und weichgezeichnet. */
+/** Daten-Menü von Diagramm und Graph: liegt direkt auf der Fläche des Moduls (leicht grau, weichgezeichnet),
+ *  die Abschnitte nebeneinander als Spalten statt als schwebende Karte. */
 export function DataOverlay({ items, onClose, label }: { items: MenuItem[]; onClose: () => void; label: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
+  // an den Trennlinien in Spalten teilen; eine Überschrift am Anfang wird zum Spaltentitel
+  const groups: { title: string; items: MenuItem[] }[] = [];
+  let cur: MenuItem[] = [];
+  const push = () => {
+    if (!cur.length) return;
+    const h = cur[0] && 'head' in cur[0] ? cur[0].head : groups.length ? '' : 'Daten';
+    groups.push({ title: h, items: 'head' in cur[0] ? cur.slice(1) : cur });
+    cur = [];
+  };
+  for (const it of items) 'sep' in it ? push() : cur.push(it);
+  push();
   return (
-    <div className="kdataov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <CtxMenu x={0} y={0} inline label={label} title="Daten" items={items} onClose={onClose} />
+    <div className="kdataov" role="dialog" aria-label={label} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      {groups.map((g, i) => (
+        <CtxMenu key={i} x={0} y={0} inline label={g.title || label} title={g.title} items={g.items} onClose={onClose} />
+      ))}
     </div>
   );
 }
