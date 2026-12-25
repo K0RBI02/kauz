@@ -6633,3 +6633,27 @@ input.kdiv-name::placeholder {
   align-items: center;
   gap: 5px;
 }
+/* Symbolzeile in Modul-Menüs */
+.kctx-icons {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 4px 4px;
+}
+.kctx-ic {
+  min-width: 30px;
+  height: 32px;
+  padding: 0 3px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #3f3c39;
+}
+.kctx-ic:hover {
+  background: #e7e7e3;
+}
+.kctx-ict {
+  font: 600 12px/1 'Inter Variable', Inter, sans-serif;
+  padding: 0 4px;
+}

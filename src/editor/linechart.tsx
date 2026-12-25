@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { de, fxNum, fxText, parseGrid, rid } from './sheetEngine';
-import { CtxMenu, ModBar, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
+import { CtxMenu, IC, ModBar, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -230,29 +230,36 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   };
 
   // Rechtsklick: was an der Stelle geht, darunter die Einstellungen des Graphen
-  const menuItems = (li: number, i: number): MenuItem[] => {
+  const menuItems = (li: number, i: number, fromLegend = false): MenuItem[] => {
     const out: MenuItem[] = [];
+    if (i >= 0 && own) {
+      const ic: MenuIcon[] = [
+        { label: 'Punkt davor einfügen', d: IC.before, run: () => insPoint(i) },
+        { label: 'Punkt danach einfügen', d: IC.after, run: () => insPoint(i + 1) }
+      ];
+      if (spec.points.length > 1) ic.push({ label: 'Punkt löschen', d: IC.trash, danger: true, run: () => delPoint(i) });
+      ic.push({ label: 'Linie umbenennen', d: IC.pencil, run: () => setEdit({ li, i: -1 }) });
+      out.push({ icons: ic });
+    }
     if (i >= 0 && !own && tab) out.push({ label: 'In Tabelle zeigen', run: () => flashRow(spec.source, tab.rowsK[spec.byRow ? Math.max(0, li) : i]) });
-    if (own && i >= 0) {
-      out.push({ label: 'Punkt davor einfügen', run: () => insPoint(i) }, { label: 'Punkt danach einfügen', run: () => insPoint(i + 1) });
-      if (spec.points.length > 1) out.push({ label: 'Punkt löschen', run: () => delPoint(i), ink: '#A33A2B' });
-      out.push({ sep: true });
-    }
     if (li >= 0 && lines[li]) {
-      out.push({ head: lines[li].name || 'Linie' });
+      out.push({ sep: true }, { head: lines[li].name || 'Linie' });
       out.push({ swatches: COLORS.map((c, j) => ({ color: c, label: 'Farbe ' + COLNAMES[j], on: lines[li].color === j })), pick: (j) => setColor(li, j) });
-      if (own) {
-        out.push({ label: 'Linie umbenennen', run: () => setEdit({ li, i: -1 }) });
-        if (spec.lines.length > 1) out.push({ label: 'Linie löschen', run: () => delLine(li), ink: '#A33A2B' });
-      }
-      out.push({ sep: true });
+      if (own && fromLegend) out.push({ label: 'Linie umbenennen', run: () => setEdit({ li, i: -1 }) });
+      if (own && spec.lines.length > 1) out.push({ label: 'Linie löschen', run: () => delLine(li), ink: '#A33A2B' });
     }
-    if (own) out.push({ label: 'Neue Linie', run: addLine }, { label: 'Neuer Punkt am Ende', run: () => insPoint(spec.points.length) }, { sep: true });
-    out.push({ head: 'Achse' }, { label: 'Ab 0', on: spec.zero, run: () => now({ ...spec, zero: true }) }, { label: 'Passend zu den Werten', on: !spec.zero, run: () => now({ ...spec, zero: false }) });
+    if (own) out.push({ sep: true }, { label: 'Neue Linie', run: addLine }, { label: 'Neuer Punkt am Ende', run: () => insPoint(spec.points.length) });
+    out.push({ sep: true }, { head: 'Achse' }, { label: 'Ab 0', on: spec.zero, run: () => now({ ...spec, zero: true }) }, { label: 'Passend zu den Werten', on: !spec.zero, run: () => now({ ...spec, zero: false }) });
     out.push({ sep: true }, { label: 'Legende', on: spec.legend, run: () => now({ ...spec, legend: !spec.legend }) });
-    out.push({ sep: true }, { head: 'Werte' }, { label: 'Eigene Werte', on: own, run: () => setSource('') });
+    // erste Trennlinie weglassen, wenn oben nichts steht
+    while (out.length && 'sep' in out[0]) out.shift();
+    return out;
+  };
+  // Menü in der Leiste: nur woher die Daten kommen
+  const dataItems = (): MenuItem[] => {
+    const out: MenuItem[] = [{ label: 'Eigene Werte', on: own, run: () => setSource('') }];
     for (const nm of names) out.push({ label: 'Aus „' + nm + '“', on: spec.source === nm, run: () => setSource(nm) });
-    if (!own) out.push({ head: 'Legende aus' }, { label: 'Kopfzeile', on: !spec.byRow, run: () => now({ ...spec, byRow: false }) }, { label: 'Spalte A', on: !!spec.byRow, run: () => now({ ...spec, byRow: true }) });
+    if (!own) out.push({ sep: true }, { head: 'Legende aus' }, { label: 'Kopfzeile', on: !spec.byRow, run: () => now({ ...spec, byRow: false }) }, { label: 'Spalte A', on: !!spec.byRow, run: () => now({ ...spec, byRow: true }) });
     return out;
   };
 
@@ -274,7 +281,29 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
 
   return (
     <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="linechart" contentEditable={false}>
-      {editable && <ModBar label="Graph" editor={editor} getPos={getPos} onRemove={deleteNode} />}
+      {editable && (
+        <ModBar
+          label="Graph"
+          editor={editor}
+          getPos={getPos}
+          onRemove={deleteNode}
+          extra={
+            <button
+              className="kb"
+              aria-label="Daten des Graphen"
+              title="Daten: woher die Werte kommen"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                menu.openAt(r.left - 220, r.bottom + 6, { li: -9, i: -1 });
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={IC.table} />
+              </svg>
+            </button>
+          }
+        />
+      )}
       <figure className="kfig kline" style={{ position: 'relative' }} onContextMenu={(e) => editable && menu.open(e, { li: -1, i: -1 }, 260, 520)}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={'Graph. ' + aria} style={{ display: 'block', overflow: 'visible' }}>
           {ticks.map((t) => (
@@ -377,7 +406,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           />
         )}
 
-        {m && <CtxMenu x={m.x} y={m.y} label="Graph" title={m.i >= 0 ? `${lines[m.li]?.name ?? ''} · ${labels[m.i] ?? ''}` : 'Graph'} items={menuItems(m.li, m.i)} onClose={menu.close} />}
+        {m && <CtxMenu x={m.x} y={m.y} label="Graph" title={m.li === -9 ? 'Daten' : m.i >= 0 ? `${lines[m.li]?.name ?? ''} · ${labels[m.i] ?? ''}` : 'Graph'} items={m.li === -9 ? dataItems() : menuItems(m.li, Math.max(-1, m.i), m.i === -2)} onClose={menu.close} />}
 
         <div className="kmodfoot" style={{ marginTop: 10 }}>
           {editable && own && (
@@ -393,7 +422,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           {spec.legend && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: '#55524E' }}>
               {lines.map((l, li) => (
-                <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onContextMenu={(e) => editable && (e.stopPropagation(), menu.open(e, { li, i: -1 }, 260, 520))}>
+                <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onContextMenu={(e) => editable && (e.stopPropagation(), menu.open(e, { li, i: -2 }, 260, 520))}>
                   <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
                   {editable && own && edit?.li === li && edit.i === -1 ? (
                     <input

@@ -24,7 +24,7 @@ import {
   type Scope
 } from './sheetEngine';
 import { footnoteText } from './footnotes';
-import { getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry } from './modules';
+import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { toast } from '../ui/hooks';
 
 declare module '@tiptap/core' {
@@ -295,13 +295,12 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
 
   // Kontextmenü
   const cx = menu.m;
-  const ctxTitle = !cx ? '' : cx.scope === 'col' ? `Spalte ${LET(cx.c)}${G.cols[cx.c] ? ' · ' + G.cols[cx.c].name : ''}` : cx.scope === 'row' ? (cx.r === C.footRow ? 'Zeile Gesamt' : `Zeile ${cx.r}`) : `Zelle ${LET(cx.c)}${cx.r}`;
-  type It = { sep?: boolean; colors?: boolean; label?: string; hint?: string; ink?: string; run?: () => void };
-  const items: It[] = [];
+  const ctxTitle = !cx ? '' : cx.scope === 'col' ? `Spalte ${LET(cx.c)}${G.cols[cx.c]?.name && G.cols[cx.c].name !== 'Spalte ' + LET(cx.c) ? ' · ' + G.cols[cx.c].name : ''}` : cx.scope === 'row' ? (cx.r === C.footRow ? 'Zeile Gesamt' : `Zeile ${cx.r}`) : `Zelle ${LET(cx.c)}${cx.r}`;
+  // Aufbau wie skizziert: oben Symbolzeilen (Einfügen, Sortieren, Ausrichten, Format), dann Farben, dann Löschen
+  const items: MenuItem[] = [];
   if (cx) {
     const dataRow = cx.r >= 2 && cx.r <= C.nR + 1 ? cx.r - 2 : null;
     const isFootC = cx.r === C.footRow;
-    const it = (label: string, run: () => void, hint = '', ink = '#1F1E1D'): It => ({ label, hint, ink, run: () => (run(), menu.close()) });
     const cur = (key: 'fmt' | 'al') => {
       if (cx.scope === 'col') return key === 'fmt' ? G.cols[cx.c].fmt : G.cols[cx.c].align;
       if (cx.scope === 'row') {
@@ -310,43 +309,40 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       }
       return key === 'fmt' ? C.fmtOf(dataRow ?? 0, cx.c, isFootC) : C.alOf(dataRow ?? 0, cx.c, isFootC);
     };
-    const n0 = items.length;
-    if (cx.scope !== 'col' && dataRow != null) {
-      items.push(it('Zeile oberhalb einfügen', () => withShift(insertRow(G, dataRow))));
-      items.push(it('Zeile unterhalb einfügen', () => withShift(insertRow(G, dataRow + 1))));
-    }
-    if (cx.scope !== 'row') {
-      items.push(it('Spalte links einfügen', () => withShift(insertCol(G, cx.c))));
-      items.push(it('Spalte rechts einfügen', () => withShift(insertCol(G, cx.c + 1))));
-    }
-    if (items.length > n0) items.push({ sep: true });
-    if (cx.scope === 'col') {
-      items.push(it('Aufsteigend sortieren', () => save(sortCol(G, cx.c, 1)), 'A→Z'));
-      items.push(it('Absteigend sortieren', () => save(sortCol(G, cx.c, -1)), 'Z→A'));
-      items.push({ sep: true });
-    }
+    const ins: MenuIcon[] = [];
+    if (cx.scope !== 'col' && dataRow != null)
+      ins.push({ label: 'Zeile oberhalb einfügen', d: IC.rowAbove, run: () => withShift(insertRow(G, dataRow)) }, { label: 'Zeile unterhalb einfügen', d: IC.rowBelow, run: () => withShift(insertRow(G, dataRow + 1)) });
+    if (cx.scope !== 'row')
+      ins.push({ label: 'Spalte links einfügen', d: IC.colLeft, run: () => withShift(insertCol(G, cx.c)) }, { label: 'Spalte rechts einfügen', d: IC.colRight, run: () => withShift(insertCol(G, cx.c + 1)) });
+    if (cx.scope === 'col')
+      ins.push({ label: 'Aufsteigend sortieren', text: 'A→Z', run: () => save(sortCol(G, cx.c, 1)) }, { label: 'Absteigend sortieren', text: 'Z→A', run: () => save(sortCol(G, cx.c, -1)) });
+    if (ins.length) items.push({ icons: ins });
     const al = cur('al');
-    (
-      [
-        ['left', 'Links ausrichten'],
-        ['center', 'Zentriert'],
-        ['right', 'Rechts ausrichten']
-      ] as const
-    ).forEach(([a, l]) => items.push(it(l, () => save(applyStyle(G, cx, 'al', a)), al === a ? '✓' : '')));
-    items.push({ sep: true });
     const f = cur('fmt');
-    (
-      [
-        ['number', 'Zahl', '1.060'],
-        ['percent', 'Prozent', '%'],
-        ['eur', 'Buchhaltung', '1.060,00 €'],
-        ['text', 'Text', 'Abc']
-      ] as const
-    ).forEach(([v, l, h]) => items.push(it('Format: ' + l, () => save(applyStyle(G, cx, 'fmt', v)), f === v ? '✓' : h)));
-    items.push({ sep: true }, { colors: true });
-    const del: It[] = [];
-    if (cx.scope !== 'col' && dataRow != null && C.nR > 1) del.push(it('Zeile löschen', () => withShift(deleteRow(G, dataRow)), '', '#A33A2B'));
-    if (cx.scope !== 'row' && G.cols.length > 1) del.push(it('Spalte löschen', () => withShift(deleteCol(G, cx.c)), '', '#A33A2B'));
+    // Ausrichten und Format in einer Zeile, wie skizziert
+    items.push({
+      icons: [
+        ...(
+          [
+            ['left', 'Links ausrichten', IC.alLeft],
+            ['center', 'Zentriert', IC.alCenter],
+            ['right', 'Rechts ausrichten', IC.alRight]
+          ] as const
+        ).map(([a, l, d]): MenuIcon => ({ label: l, d, on: al === a, run: () => save(applyStyle(G, cx, 'al', a)) })),
+        ...(
+          [
+            ['percent', 'Format: Prozent', '%'],
+            ['eur', 'Format: Buchhaltung', '€'],
+            ['text', 'Format: Text', 'Abc'],
+            ['number', 'Format: Zahl', '123']
+          ] as const
+        ).map(([v, l, t]): MenuIcon => ({ label: l, text: t, on: f === v, run: () => save(applyStyle(G, cx, 'fmt', v)) }))
+      ]
+    });
+    items.push({ sep: true }, { swatches: COLORS.map(([, label, bg]) => ({ color: bg, label: 'Hintergrund ' + label })), pick: (i) => save(applyStyle(G, cx, 'bg', COLORS[i][0])), soft: true });
+    const del: MenuItem[] = [];
+    if (cx.scope !== 'col' && dataRow != null && C.nR > 1) del.push({ label: 'Zeile löschen', run: () => withShift(deleteRow(G, dataRow)), ink: '#A33A2B' });
+    if (cx.scope !== 'row' && G.cols.length > 1) del.push({ label: 'Spalte löschen', run: () => withShift(deleteCol(G, cx.c)), ink: '#A33A2B' });
     if (del.length) items.push({ sep: true }, ...del);
   }
 
@@ -472,37 +468,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
           </table>
         </div>
       </div>
-      {cx && (
-        <div className="kpop kctx" role="menu" aria-label="Tabelle" style={{ position: 'fixed', left: cx.x, top: cx.y, width: 250 }}>
-          <span className="kctx-t">{ctxTitle}</span>
-          {items.map((it, i) =>
-            it.sep ? (
-              <span key={i} aria-hidden="true" className="kctx-sep" />
-            ) : it.colors ? (
-              <span key={i} style={{ display: 'flex', gap: 6, padding: '6px 10px' }}>
-                {COLORS.map(([v, label, bg]) => (
-                  <button
-                    key={label}
-                    onClick={() => {
-                      save(applyStyle(G, cx, 'bg', v));
-                      menu.close();
-                    }}
-                    aria-label={'Hintergrund ' + label}
-                    title={'Hintergrund ' + label}
-                    className="kswatch"
-                    style={{ background: bg }}
-                  />
-                ))}
-              </span>
-            ) : (
-              <button key={i} className="ki" role="menuitem" onClick={it.run} style={{ color: it.ink }}>
-                {it.label}
-                <span className="ki-h">{it.hint}</span>
-              </button>
-            )
-          )}
-        </div>
-      )}
+      {cx && <CtxMenu x={cx.x} y={cx.y} label="Tabelle" title={ctxTitle} items={items} onClose={menu.close} />}
       <div className="kmodfoot">
         {editable && (
           <span className="knp" style={{ display: 'flex', gap: 4, marginLeft: -10 }}>

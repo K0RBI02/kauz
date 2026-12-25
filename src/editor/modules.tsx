@@ -189,7 +189,9 @@ export function useCtxMenu<T>() {
     e.preventDefault();
     setM({ ...data, x: Math.min(e.clientX, window.innerWidth - w), y: Math.min(e.clientY, window.innerHeight - h) } as T & { x: number; y: number });
   };
-  return { m, open, close: () => setM(null) };
+  // Menü an einer festen Stelle öffnen (z. B. unter einem Knopf)
+  const openAt = (x: number, y: number, data: T) => setM({ ...data, x, y } as T & { x: number; y: number });
+  return { m, open, openAt, close: () => setM(null) };
 }
 
 /** Bearbeiten an/aus, so dass Module sofort umschalten (Modus Bearbeiten/Kommentieren/Lesen). */
@@ -199,11 +201,15 @@ export function useEditable(editor: Editor) {
 
 // ── Kontextmenü der Module (Tabelle, Diagramm, Graph): eine Optik, ein Aufbau ──
 
+/** Ein Symbol in einer Symbolzeile des Menüs: SVG-Pfad(e) oder kurzer Text (z. B. „%“, „A→Z“). */
+export type MenuIcon = { label: string; d?: string; text?: string; run: () => void; on?: boolean; danger?: boolean };
+
 export type MenuItem =
   | { sep: true }
+  | { icons: MenuIcon[] }
   | { head: string }
   | { label: string; run: () => void; hint?: string; ink?: string; on?: boolean }
-  | { swatches: { color: string; label: string; on?: boolean }[]; pick: (i: number) => void };
+  | { swatches: { color: string; label: string; on?: boolean }[]; pick: (i: number) => void; soft?: boolean };
 
 /** Rechtsklick-Menü an der Mausposition, wie in der Tabelle. Schließt nach jeder Auswahl. */
 export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: number; title: string; items: MenuItem[]; onClose: () => void; label: string }) {
@@ -226,6 +232,32 @@ export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: 
           <span key={i} className="kctx-t" style={{ paddingTop: 4 }}>
             {it.head}
           </span>
+        ) : 'icons' in it ? (
+          <span key={i} className="kctx-icons">
+            {it.icons.map((ic) => (
+              <button
+                key={ic.label}
+                className="kb kctx-ic"
+                role="menuitem"
+                aria-label={ic.label}
+                aria-pressed={ic.on}
+                title={ic.label}
+                onClick={() => {
+                  ic.run();
+                  onClose();
+                }}
+                style={{ color: ic.danger ? '#A33A2B' : undefined, background: ic.on ? '#E0DFDA' : undefined }}
+              >
+                {ic.d ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={ic.d} />
+                  </svg>
+                ) : (
+                  <span className="kctx-ict">{ic.text}</span>
+                )}
+              </button>
+            ))}
+          </span>
         ) : 'swatches' in it ? (
           <span key={i} style={{ display: 'flex', gap: 8, padding: '6px 10px' }}>
             {it.swatches.map((s, k) => (
@@ -237,8 +269,8 @@ export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: 
                 }}
                 aria-label={s.label}
                 title={s.label}
-                className="kdotbtn"
-                style={{ background: s.color, boxShadow: s.on ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${s.color}` : 'none' }}
+                className={it.soft ? 'kswatch' : 'kdotbtn'}
+                style={{ background: s.color, boxShadow: it.soft ? undefined : s.on ? `0 0 0 2px #F2F3F1, 0 0 0 4px ${s.color}` : 'none' }}
               />
             ))}
           </span>
@@ -262,3 +294,21 @@ export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: 
     </div>
   );
 }
+
+/** Symbole der Modul-Menüs, überall dieselben */
+export const IC = {
+  rowAbove: 'M4 13h16v7H4zM12 10V3M9 6l3-3 3 3',
+  rowBelow: 'M4 4h16v7H4zM12 14v7M9 18l3 3 3-3',
+  colLeft: 'M13 4h7v16h-7zM10 12H3M6 9l-3 3 3 3',
+  colRight: 'M4 4h7v16H4zM14 12h7M18 9l3 3-3 3',
+  alLeft: 'M4 6h16M4 12h10M4 18h13',
+  alCenter: 'M4 6h16M7 12h10M5.5 18h13',
+  alRight: 'M4 6h16M10 12h10M7 18h13',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  pencil: 'M4 20l4.5-1L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5',
+  before: 'M15 4v16M11 12H3M6 9l-3 3 3 3',
+  after: 'M9 4v16M13 12h8M18 9l3 3-3 3',
+  barsDesc: 'M4 6h16M4 12h11M4 18h6',
+  barsAsc: 'M4 6h6M4 12h11M4 18h16',
+  table: 'M3 5h18v14H3zM3 10h18M9 10v9'
+};

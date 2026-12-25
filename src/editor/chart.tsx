@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { colIdx, de, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
-import { CtxMenu, getActiveFx, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
+import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -15,7 +15,20 @@ declare module '@tiptap/core' {
 }
 
 export type Bar = { id: string; title: string; sub: string; v1: string; v2: string; color: number };
-export type Spec = { bars: Bar[]; scale: 'pct' | 'auto'; sort: 'table' | 'desc' | 'asc'; legend: boolean; lg1: string; lg2: string; note: string };
+/** source: leer = eigene Werte, sonst Tabelle (dark/light = Spalten für Wert und „bis“, tcol = Farben je Zeile) */
+export type Spec = {
+  bars: Bar[];
+  scale: 'pct' | 'auto';
+  sort: 'table' | 'desc' | 'asc';
+  legend: boolean;
+  lg1: string;
+  lg2: string;
+  note: string;
+  source?: string;
+  dark?: number;
+  light?: number | null;
+  tcol?: Record<string, number>;
+};
 
 const BARCOL: [string, string, string][] = [
   ['Blau', '#2E62B8', '#DDE8F4'],
@@ -39,14 +52,18 @@ export function parseSpec(s: unknown): Spec | null {
       legend: o.legend !== false,
       lg1: o.lg1 ?? 'Wert',
       lg2: o.lg2 ?? 'Zusatz',
-      note: o.note ?? ''
+      note: o.note ?? '',
+      source: o.source ?? '',
+      dark: typeof o.dark === 'number' ? o.dark : 1,
+      light: typeof o.light === 'number' ? o.light : null,
+      tcol: o.tcol ?? {}
     };
   } catch {
     return null;
   }
 }
 
-/** Neues Diagramm: wenn es schon eine Tabelle gibt, ein Balken je Zeile (Titel aus Spalte A, Wert aus Spalte B). */
+/** Neues Diagramm: gibt es schon eine Tabelle, kommen die Werte aus ihr (umstellbar im Daten-Menü der Leiste). */
 export function defaultSpec(editor: Editor): Spec {
   let grid: ReturnType<typeof parseGrid> = null;
   editor.state.doc.descendants((n) => {
@@ -58,7 +75,11 @@ export function defaultSpec(editor: Editor): Spec {
   const vc = Math.max(1, g.cols.findIndex((c, i) => i > 0 && c.fmt !== 'text'));
   const T = g.name + '!';
   return {
-    bars: g.rows.map((r, ri) => ({ id: 'b' + rid(), title: `=${T}A${ri + 2}`, sub: '', v1: `=${T}${LET(vc)}${ri + 2}`, v2: '', color: 0 })),
+    bars: [],
+    source: g.name,
+    dark: vc,
+    light: null,
+    tcol: {},
     scale: g.cols[vc].fmt === 'percent' ? 'pct' : 'auto',
     sort: 'table',
     legend: true,
@@ -71,9 +92,41 @@ export function defaultSpec(editor: Editor): Spec {
 const okN = (v: number | null): v is number => v != null && !isNaN(v);
 const clamp = (x: number) => Math.max(0, Math.min(100, x));
 
+/** Balken aus einer Tabelle: eine Zeile je Balken, Titel aus Spalte A, Werte aus den gewählten Spalten. */
+function tableBars(editor: Editor, s: Spec): { bars: Bar[]; cols: { ci: number; name: string }[] } | null {
+  let g: ReturnType<typeof parseGrid> = null;
+  editor.state.doc.descendants((n) => {
+    if (g) return false;
+    if (n.type.name === 'sheet') {
+      const x = parseGrid(n.attrs.grid as string);
+      if (x && x.name.toLowerCase() === (s.source ?? '').toLowerCase()) g = x;
+    }
+  });
+  const G = g as ReturnType<typeof parseGrid>;
+  if (!G) return null;
+  const T = G.name + '!';
+  const cols = G.cols.map((c, ci) => ({ ci, name: c.name || 'Spalte ' + LET(ci), fmt: c.fmt })).filter((c) => c.ci > 0 && c.fmt !== 'text');
+  const dark = Math.min(Math.max(1, s.dark ?? 1), G.cols.length - 1);
+  return {
+    cols,
+    bars: G.rows.map((r, ri) => ({
+      id: 't' + r.k,
+      title: `=${T}A${ri + 2}`,
+      sub: '',
+      v1: `=${T}${LET(dark)}${ri + 2}`,
+      v2: s.light != null && s.light < G.cols.length ? `=${T}${LET(s.light)}${ri + 2}` : '',
+      color: s.tcol?.[r.k] ?? 0
+    }))
+  };
+}
+
 function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
-  const spec = parseSpec(node.attrs.spec) ?? { bars: [], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
+  const stored = parseSpec(node.attrs.spec) ?? { bars: [], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
   const { reg, names } = useRegistry(editor);
+  const tb = stored.source ? tableBars(editor, stored) : null;
+  const own = !tb;
+  // bei einer Tabelle als Quelle sind die Balken aus ihr abgeleitet
+  const spec: Spec = tb ? { ...stored, bars: tb.bars } : stored;
   const editable = useEditable(editor);
   const [openBar, setOpenBar] = useState<string | null>(null);
   const [field, setField] = useState<string | null>(null);
@@ -94,9 +147,22 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const save = (patch: Partial<Spec>) => {
     const p = getPos();
     if (p == null || !editor.isEditable) return;
-    editor.view.dispatch(editor.state.tr.setNodeAttribute(p, 'spec', JSON.stringify({ ...spec, ...patch })));
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(p, 'spec', JSON.stringify({ ...stored, ...patch })));
   };
-  const setBar = (id: string, patch: Partial<Bar>) => save({ bars: spec.bars.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+  const setBar = (id: string, patch: Partial<Bar>) => {
+    // Tabelle als Quelle: nur die Farbe je Zeile merken
+    if (!own) {
+      if (patch.color != null) save({ tcol: { ...stored.tcol, [id.slice(1)]: patch.color } });
+      return;
+    }
+    save({ bars: stored.bars.map((b) => (b.id === id ? { ...b, ...patch } : b)) });
+  };
+  const setSource = (src: string) => {
+    setOpenBar(null);
+    // von der Tabelle zu eigenen Werten: Formeln übernehmen
+    if (!src && tb) return save({ source: '', bars: tb.bars.map((b) => ({ ...b, id: 'b' + rid() })), note: stored.note || `Quelle: „${stored.source}“` });
+    save({ source: src, note: stored.note || (src ? `Quelle: „${src}“` : '') });
+  };
 
   const auto = spec.scale === 'auto';
   const vals = spec.bars.map((b) => ({ a: fxNum(b.v1, reg), b: fxNum(b.v2, reg) }));
@@ -149,7 +215,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
 
   const addBar = () => {
     const b = blankBar();
-    save({ bars: [...spec.bars, b] });
+    save({ bars: [...stored.bars, b] });
     setOpenBar(b.id);
   };
 
@@ -233,38 +299,66 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   ];
   const insBar = (at: number) => {
     const b = blankBar();
-    save({ bars: [...spec.bars.slice(0, at), b, ...spec.bars.slice(at)] });
+    save({ bars: [...stored.bars.slice(0, at), b, ...stored.bars.slice(at)] });
     setOpenBar(b.id);
   };
-  // Rechtsklick: was am Balken geht, darunter die Einstellungen des Diagramms (wie in der Tabelle)
+  const showInTable = (fr: NonNullable<(typeof rows0)[number]['fr']>) => {
+    flashRow(fr.name, fr.rowK);
+    const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
+    if (el) {
+      const hd = document.querySelector('.khdr');
+      const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
+    }
+  };
+  // Rechtsklick: oben Symbole für den Balken, Farbe, dann Skala, Reihenfolge, Legende
   const menuItems = (r: (typeof rows0)[number] | null | undefined): MenuItem[] => {
     const out: MenuItem[] = [];
     if (r) {
-      const at = spec.bars.findIndex((x) => x.id === r.b.id);
-      if (r.fr) {
-        const fr = r.fr;
+      const at = stored.bars.findIndex((x) => x.id === r.b.id);
+      if (own)
         out.push({
-          label: 'In Tabelle zeigen',
-          run: () => {
-            flashRow(fr.name, fr.rowK);
-            const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
-            if (el) {
-              const hd = document.querySelector('.khdr');
-              const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
-              window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
-            }
-          }
+          icons: [
+            { label: 'Balken darüber einfügen', d: IC.rowAbove, run: () => insBar(at) },
+            { label: 'Balken darunter einfügen', d: IC.rowBelow, run: () => insBar(at + 1) },
+            { label: 'Balken löschen', d: IC.trash, danger: true, run: () => save({ bars: stored.bars.filter((x) => x.id !== r.b.id) }) }
+          ]
         });
+      else if (r.fr) {
+        const fr = r.fr;
+        out.push({ label: 'In Tabelle zeigen', run: () => showInTable(fr) });
       }
-      out.push({ label: 'Balken bearbeiten', run: () => setOpenBar(r.b.id) });
-      out.push({ label: 'Balken darüber einfügen', run: () => insBar(at) }, { label: 'Balken darunter einfügen', run: () => insBar(at + 1) });
-      out.push({ label: 'Balken löschen', ink: '#A33A2B', run: () => save({ bars: spec.bars.filter((x) => x.id !== r.b.id) }) });
       out.push({ swatches: BARCOL.map(([l, c1], i) => ({ color: c1, label: 'Farbe ' + l, on: (r.b.color || 0) === i })), pick: (i) => setBar(r.b.id, { color: i }) });
       out.push({ sep: true });
-    } else out.push({ label: 'Neuer Balken', run: addBar }, { sep: true });
+    } else if (own) out.push({ label: 'Neuer Balken', run: addBar }, { sep: true });
     out.push({ head: 'Skala' }, ...scales.map(([v, l]) => ({ label: l, on: spec.scale === v, run: () => save({ scale: v }) })));
-    out.push({ sep: true }, { head: 'Reihenfolge' }, ...sorts.map(([v, l]) => ({ label: l, on: spec.sort === v, run: () => save({ sort: v }) })));
+    out.push(
+      { sep: true },
+      { head: 'Reihenfolge' },
+      {
+        icons: [
+          { label: 'Wie angelegt', text: '1 2 3', on: spec.sort === 'table', run: () => save({ sort: 'table' }) },
+          { label: 'Höchste zuerst', d: IC.barsDesc, on: spec.sort === 'desc', run: () => save({ sort: 'desc' }) },
+          { label: 'Niedrigste zuerst', d: IC.barsAsc, on: spec.sort === 'asc', run: () => save({ sort: 'asc' }) }
+        ]
+      }
+    );
     out.push({ sep: true }, { label: 'Legende', on: spec.legend, run: () => save({ legend: !spec.legend }) });
+    return out;
+  };
+  // Menü in der Leiste: nur woher die Daten kommen
+  const dataItems = (): MenuItem[] => {
+    const out: MenuItem[] = [{ label: 'Eigene Werte', on: own, run: () => setSource('') }];
+    for (const nm of names) out.push({ label: 'Aus „' + nm + '“', on: !own && stored.source?.toLowerCase() === nm.toLowerCase(), run: () => setSource(nm) });
+    if (tb && tb.cols.length) {
+      out.push({ sep: true }, { head: 'Wert (dunkel)' }, ...tb.cols.map((c) => ({ label: c.name, on: (stored.dark ?? 1) === c.ci, run: () => save({ dark: c.ci, lg1: c.name }) })));
+      out.push(
+        { sep: true },
+        { head: 'bis (hell)' },
+        { label: 'Keiner', on: stored.light == null, run: () => save({ light: null }) },
+        ...tb.cols.map((c) => ({ label: c.name, on: stored.light === c.ci, run: () => save({ light: c.ci, lg2: c.name }) }))
+      );
+    }
     return out;
   };
 
@@ -272,14 +366,36 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
 
   return (
     <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="chart" contentEditable={false}>
-      {editable && <ModBar label="Diagramm" editor={editor} getPos={getPos} onRemove={deleteNode} />}
+      {editable && (
+        <ModBar
+          label="Diagramm"
+          editor={editor}
+          getPos={getPos}
+          onRemove={deleteNode}
+          extra={
+            <button
+              className="kb"
+              aria-label="Daten des Diagramms"
+              title="Daten: woher die Werte kommen"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                menu.openAt(r.left - 220, r.bottom + 6, { id: '#data' });
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d={IC.table} />
+              </svg>
+            </button>
+          }
+        />
+      )}
       {menu.m && (
         <CtxMenu
           x={menu.m.x}
           y={menu.m.y}
           label="Diagramm"
-          title={bx ? bx.name : 'Diagramm'}
-          items={menuItems(bx)}
+          title={menu.m.id === '#data' ? 'Daten' : bx ? bx.name : 'Diagramm'}
+          items={menu.m.id === '#data' ? dataItems() : menuItems(bx)}
           onClose={menu.close}
         />
       )}
@@ -306,6 +422,8 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                     onClick={(e) => {
                       if (!editable) return;
                       e.stopPropagation();
+                      // aus einer Tabelle: dort zeigen, wo die Werte stehen
+                      if (!own) return r.fr && showInTable(r.fr);
                       setOpenBar(openBar === r.b.id ? null : r.b.id);
                     }}
                     style={{
@@ -372,7 +490,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
           </div>
         </div>
         <div className="kmodfoot" style={{ marginTop: 14 }}>
-          {editable && (
+          {editable && own && (
             <span className="knp" style={{ display: 'flex', gap: 4, marginLeft: -10 }}>
               <button className="kb kaddrc" onClick={addBar}>
                 + Balken
