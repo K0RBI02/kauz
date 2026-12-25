@@ -212,18 +212,18 @@ export type MenuItem =
   | { swatches: { color: string; label: string; on?: boolean }[]; pick: (i: number) => void; soft?: boolean };
 
 /** Rechtsklick-Menü an der Mausposition, wie in der Tabelle. Schließt nach jeder Auswahl. */
-export function CtxMenu({ x, y, title, items, onClose, label }: { x: number; y: number; title: string; items: MenuItem[]; onClose: () => void; label: string }) {
+export function CtxMenu({ x, y, title, items, onClose, label, inline }: { x: number; y: number; title: string; items: MenuItem[]; onClose: () => void; label: string; inline?: boolean }) {
   // Nach dem Aufbau messen und ins Fenster schieben; zu lange Menüs scrollen
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || inline) return;
     const r = el.getBoundingClientRect();
     setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
   }, [x, y]);
   return (
-    <div ref={ref} className="kpop kctx" role="menu" aria-label={label} style={{ position: 'fixed', left: pos.left, top: pos.top, width: 250, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}>
+    <div ref={ref} className="kpop kctx" role="menu" aria-label={label} style={inline ? { position: 'relative', width: 250, alignSelf: 'flex-start' } : { position: 'fixed', left: pos.left, top: pos.top, width: 250, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}>
       <span className="kctx-t">{title}</span>
       {items.map((it, i) =>
         'sep' in it ? (
@@ -312,3 +312,17 @@ export const IC = {
   barsAsc: 'M4 6h6M4 12h11M4 18h16',
   table: 'M3 5h18v14H3zM3 10h18M9 10v9'
 };
+
+/** Daten-Menü von Diagramm und Graph: legt sich über die Fläche des Moduls, dahinter leicht grau und weichgezeichnet. */
+export function DataOverlay({ items, onClose, label }: { items: MenuItem[]; onClose: () => void; label: string }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="kdataov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <CtxMenu x={0} y={0} inline label={label} title="Daten" items={items} onClose={onClose} />
+    </div>
+  );
+}

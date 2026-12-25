@@ -331,7 +331,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
         ).map(([a, l, d]): MenuIcon => ({ label: l, d, on: al === a, run: () => save(applyStyle(G, cx, 'al', a)) })),
         ...(
           [
-            ['number', 'Format: Zahl oder Text', '123 / Abc'],
+            ['number', 'Format: Text und Zahl', 'Abc'],
             ['percent', 'Format: Prozent', '%'],
             ['eur', 'Format: Buchhaltung', '€']
           ] as const

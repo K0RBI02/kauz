@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { colIdx, de, isTextCol, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
-import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
+import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -379,7 +379,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               title="Daten: woher die Werte kommen"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                menu.openAt(r.left - 220, r.bottom + 6, { id: '#data' });
+                menu.openAt(r.left, r.bottom, { id: '#data' });
               }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -389,15 +389,9 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
           }
         />
       )}
-      {menu.m && (
-        <CtxMenu
-          x={menu.m.x}
-          y={menu.m.y}
-          label="Diagramm"
-          title={menu.m.id === '#data' ? 'Daten' : bx ? bx.name : 'Diagramm'}
-          items={menu.m.id === '#data' ? dataItems() : menuItems(bx)}
-          onClose={menu.close}
-        />
+      {menu.m && menu.m.id === '#data' && <DataOverlay label="Daten des Diagramms" items={dataItems()} onClose={menu.close} />}
+      {menu.m && menu.m.id !== '#data' && (
+        <CtxMenu x={menu.m.x} y={menu.m.y} label="Diagramm" title={bx ? bx.name : 'Diagramm'} items={menuItems(bx)} onClose={menu.close} />
       )}
       <figure className="kfig" onContextMenu={(e) => editable && menu.open(e, { id: '' }, 260, 520)}>
         <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column' }}>

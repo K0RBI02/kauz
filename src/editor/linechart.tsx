@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { de, isTextCol, fxNum, fxText, parseGrid, rid } from './sheetEngine';
-import { CtxMenu, IC, ModBar, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
+import { CtxMenu, DataOverlay, IC, ModBar, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -294,7 +294,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
               title="Daten: woher die Werte kommen"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                menu.openAt(r.left - 220, r.bottom + 6, { li: -9, i: -1 });
+                menu.openAt(r.left, r.bottom, { li: -9, i: -1 });
               }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -304,6 +304,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           }
         />
       )}
+      {m && m.li === -9 && <DataOverlay label="Daten des Graphen" items={dataItems()} onClose={menu.close} />}
       <figure className="kfig kline" style={{ position: 'relative' }} onContextMenu={(e) => editable && menu.open(e, { li: -1, i: -1 }, 260, 520)}>
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={'Graph. ' + aria} style={{ display: 'block', overflow: 'visible' }}>
           {ticks.map((t) => (
@@ -406,7 +407,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           />
         )}
 
-        {m && <CtxMenu x={m.x} y={m.y} label="Graph" title={m.li === -9 ? 'Daten' : m.i >= 0 ? `${lines[m.li]?.name ?? ''} · ${labels[m.i] ?? ''}` : 'Graph'} items={m.li === -9 ? dataItems() : menuItems(m.li, Math.max(-1, m.i), m.i === -2)} onClose={menu.close} />}
+        {m && m.li !== -9 && <CtxMenu x={m.x} y={m.y} label="Graph" title={m.i >= 0 ? `${lines[m.li]?.name ?? ''} · ${labels[m.i] ?? ''}` : 'Graph'} items={menuItems(m.li, Math.max(-1, m.i), m.i === -2)} onClose={menu.close} />}
 
         <div className="kmodfoot" style={{ marginTop: 10 }}>
           {editable && own && (
