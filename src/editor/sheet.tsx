@@ -204,6 +204,8 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             type="text"
             data-cell={id}
             value={focused ? (draft?.id === id ? draft.v : raw) : footnoteText(String(C.display(ci, row)))}
+            // Breite nach Inhalt für den Druck: WebKitGTK kennt field-sizing nicht und schnitt z. B. „ €“ ab
+            size={Math.max(2, footnoteText(String(C.display(ci, row))).length + 1)}
             readOnly={!editable}
             onFocus={(e) => {
               if (!editable) return;
@@ -412,6 +414,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       type="text"
                       data-cell={'1:' + ci}
                       value={draft?.id === '1:' + ci ? draft.v : footnoteText(col.name)}
+                      size={Math.max(2, footnoteText(col.name).length + 1)}
                       readOnly={!editable}
                       onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
                       onBlur={() => setDraft(null)}

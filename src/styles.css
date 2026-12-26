@@ -6744,3 +6744,34 @@ input.kdiv-name::placeholder {
   font-size: 11px;
   top: -0.65em;
 }
+
+@media print {
+  /* Fußnotenzeichen in Überschriften im Druck: zur Druckgröße passend, ohne Abstand */
+  .kbody h2 .kfn-ref::after {
+    font-size: 8pt;
+    top: -0.75em;
+    padding: 0;
+  }
+  .kbody h3 .kfn-ref::after,
+  .kbody h4 .kfn-ref::after {
+    font-size: 6.5pt;
+    top: -0.6em;
+    padding: 0;
+  }
+  /* Überschrift nicht allein unten auf der Seite: WebKit beachtet break-after: avoid nicht,
+     darum reserviert ein unsichtbarer Polster unter der Überschrift Platz für das Folgende */
+  .kbody h2,
+  .kbody h3 {
+    break-inside: avoid;
+    padding-bottom: 90pt;
+    margin-bottom: -84pt !important;
+  }
+  /* vor Tabelle, Diagramm oder Graph: Platz für das ganze Modul freihalten */
+  .kbody h2:has(+ .react-renderer),
+  .kbody h3:has(+ .react-renderer),
+  .kbody h2:has(+ p:empty + .react-renderer),
+  .kbody h3:has(+ p:empty + .react-renderer) {
+    padding-bottom: 250pt;
+    margin-bottom: -244pt !important;
+  }
+}
