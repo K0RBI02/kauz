@@ -38,6 +38,23 @@ export function isTextCol(G: Grid, ci: number): boolean {
   return txt;
 }
 
+/** „=A1/24+=B2“: ein weiteres „=“ hinter einem Rechenzeichen ist ein Tippfehler und wird ignoriert
+ *  (nicht in Anführungszeichen, damit Text wie "a=b" bleibt). */
+export const noStrayEq = (body: string) => {
+  let out = '';
+  let q = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '"') q = !q;
+    if (!q && ch === '=') {
+      const prev = out.trimEnd().slice(-1);
+      if (prev === '' || '+-*/(;&'.includes(prev)) continue;
+    }
+    out += ch;
+  }
+  return out;
+};
+
 export const LET = (i: number) => String.fromCharCode(65 + i);
 export const colIdx = (L: string) => L.toUpperCase().charCodeAt(0) - 65;
 
@@ -158,7 +175,7 @@ export function calc(g: Grid, ext?: Registry): Calc {
   };
   /** Rechenausdruck ohne „=“ auswerten (Bezüge, SUMME/MIN/MAX/MITTELWERT/ANZAHL, Grundrechenarten). */
   function evalExpr(body: string, depth = 0): number {
-    let ex = body.toUpperCase();
+    let ex = noStrayEq(body).toUpperCase();
     let bad = false;
     // Bezug in diese oder (mit „Name!“) eine andere Tabelle des Dokuments
     const at = (nm: string | undefined, x: number, y: number) => {
@@ -277,7 +294,8 @@ export function calc(g: Grid, ext?: Registry): Calc {
     return marks ? `${out} ${marks}` : out;
   };
   /** Teile an & (oder, wenn kein & vorkommt, an +) außerhalb von Anführungszeichen trennen und als Text verbinden. */
-  function textFormula(body: string): string | null {
+  function textFormula(body0: string): string | null {
+    const body = noStrayEq(body0);
     const sep = body.includes('&') ? '&' : '+';
     const parts: string[] = [];
     let cur = '';
