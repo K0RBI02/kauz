@@ -174,15 +174,22 @@ export function useCtxMenu<T>() {
     if (!m) return;
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
-      if (e.target instanceof Element && e.target.closest('.kctx')) return;
+      if (e.target instanceof Element && e.target.closest('.kctx, .kdataov')) return;
+      setM(null);
+    };
+    // Scrollen schließt schwebende Menüs; das Daten-Menü liegt im Modul und darf selbst scrollen
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('.kctx, .kdataov')) return;
+      if (document.querySelector('.kdataov')) return;
       setM(null);
     };
     document.addEventListener('mousedown', close, true);
     document.addEventListener('keydown', close, true);
-    window.addEventListener('scroll', () => setM(null), { once: true, capture: true });
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', close, true);
       document.removeEventListener('keydown', close, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [m]);
   const open = (e: React.MouseEvent, data: T, w = 260, h = 460) => {
@@ -223,7 +230,7 @@ export function CtxMenu({ x, y, title, items, onClose, label, inline }: { x: num
     setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
   }, [x, y]);
   return (
-    <div ref={ref} className="kpop kctx" role="menu" aria-label={label} style={inline ? { position: 'relative', width: 250, alignSelf: 'flex-start' } : { position: 'fixed', left: pos.left, top: pos.top, width: 250, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}>
+    <div ref={ref} className="kpop kctx" role="menu" aria-label={label} style={inline ? { position: 'relative' } : { position: 'fixed', left: pos.left, top: pos.top, width: 250, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto' }}>
       <span className="kctx-t">{title}</span>
       {items.map((it, i) =>
         'sep' in it ? (
@@ -321,22 +328,16 @@ export function DataOverlay({ items, onClose, label }: { items: MenuItem[]; onCl
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  // an den Trennlinien in Spalten teilen; eine Überschrift am Anfang wird zum Spaltentitel
-  const groups: { title: string; items: MenuItem[] }[] = [];
-  let cur: MenuItem[] = [];
-  const push = () => {
-    if (!cur.length) return;
-    const h = cur[0] && 'head' in cur[0] ? cur[0].head : groups.length ? '' : 'Daten';
-    groups.push({ title: h, items: 'head' in cur[0] ? cur.slice(1) : cur });
-    cur = [];
-  };
-  for (const it of items) 'sep' in it ? push() : cur.push(it);
-  push();
+  // eine Liste über die ganze Fläche: Einträge in so vielen Spalten, wie Platz ist; Überschriften über die volle Breite
   return (
-    <div className="kdataov" role="dialog" aria-label={label} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      {groups.map((g, i) => (
-        <CtxMenu key={i} x={0} y={0} inline label={g.title || label} title={g.title} items={g.items} onClose={onClose} />
-      ))}
+    <div className="kdataov" role="dialog" aria-label={label}       onMouseDown={(e) => {
+        // Klick auf die freie Fläche schließt, nicht aber ein Griff an die Bildlaufleiste
+        const el = e.currentTarget;
+        if (e.target === el && e.nativeEvent.offsetX < el.clientWidth) onClose();
+      }}
+      onWheel={(e) => e.stopPropagation()}
+    >
+      <CtxMenu x={0} y={0} inline label={label} title="Daten" items={items} onClose={onClose} />
     </div>
   );
 }

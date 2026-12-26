@@ -6658,18 +6658,14 @@ input.kdiv-name::placeholder {
   padding: 0 4px;
 }
 
-/* Daten-Menü von Diagramm und Graph: liegt auf der Modulfläche, Abschnitte als Spalten */
+/* Daten-Menü von Diagramm und Graph: liegt auf der Modulfläche, Einträge in Spalten je nach Breite */
 .kdataov {
   position: absolute;
   inset: 0;
   z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: center;
-  gap: 8px 24px;
-  padding: 40px 12px 12px;
-  overflow: auto;
+  padding: 40px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 12px;
   background: rgba(242, 243, 241, 0.7);
   -webkit-backdrop-filter: blur(6px);
@@ -6677,10 +6673,19 @@ input.kdiv-name::placeholder {
   animation: kdataov-in 0.14s ease-out;
 }
 .kdataov > .kctx {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  column-gap: 16px;
+  align-content: start;
+  width: auto !important;
   background: transparent;
   border: 0;
   box-shadow: none;
-  width: 190px !important;
+}
+.kdataov > .kctx > .kctx-t,
+.kdataov > .kctx > .kctx-sep,
+.kdataov > .kctx > .kctx-icons {
+  grid-column: 1 / -1;
 }
 @keyframes kdataov-in {
   from {
