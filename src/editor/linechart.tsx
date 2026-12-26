@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { de, isTextCol, fxNum, fxText, parseGrid, rid } from './sheetEngine';
-import { CtxMenu, DataOverlay, IC, ModBar, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
+import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -84,12 +84,33 @@ function niceStep(range: number, n = 4) {
 }
 
 /** Kleines Eingabefeld direkt an einer Stelle im Graph (wie eine Tabellenzelle). */
-function InlineField({ left, top, width, value, align, onChange, onEnter, onDone, label }: {
-  left: number; top: number; width: number; value: string; align: 'left' | 'right' | 'center'; label: string;
+function InlineField({ editor, left, top, width, value, align, onChange, onEnter, onDone, label }: {
+  editor: Editor; left: number; top: number; width: number; value: string; align: 'left' | 'right' | 'center'; label: string;
   onChange: (v: string) => void; onEnter?: () => void; onDone: () => void;
 }) {
   const [v, setV] = useState(value);
   const ref = useRef<HTMLInputElement>(null);
+  // „=“ wie in der Tabelle: Zellen anklicken fügt den Bezug an der Cursorstelle ein
+  const track = (el: HTMLInputElement) =>
+    trackFx(editor, el, null, (t) => {
+      const a = el.selectionStart ?? el.value.length;
+      const b = el.selectionEnd ?? a;
+      const nv = el.value.slice(0, a) + t + el.value.slice(b);
+      setV(nv);
+      onChange(nv);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(a + t.length, a + t.length);
+        track(el);
+      });
+    });
+  useEffect(
+    () => () => {
+      const el = ref.current;
+      if (el && getActiveFx(editor)?.el === el) setActiveFx(editor, null);
+    },
+    [editor]
+  );
   // nur beim Öffnen markieren (das Feld wandert beim Tippen mit dem Punkt mit)
   useEffect(() => {
     ref.current?.focus();
@@ -105,7 +126,10 @@ function InlineField({ left, top, width, value, align, onChange, onEnter, onDone
       onChange={(e) => {
         setV(e.target.value);
         onChange(e.target.value);
+        track(e.target);
       }}
+      onFocus={(e) => track(e.currentTarget)}
+      onSelect={(e) => track(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
@@ -113,7 +137,10 @@ function InlineField({ left, top, width, value, align, onChange, onEnter, onDone
           else onDone();
         } else if (e.key === 'Escape') onDone();
       }}
-      onBlur={onDone}
+      onBlur={(e) => {
+        if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
+        onDone();
+      }}
       style={{ position: 'absolute', left, top, width, textAlign: align, fontFamily: v.trim().startsWith('=') ? 'var(--mono)' : undefined }}
     />
   );
@@ -401,6 +428,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
 
         {field && edit && (
           <InlineField
+                editor={editor}
             key={edit.li + ':' + edit.i}
             left={field.left}
             top={field.top}
