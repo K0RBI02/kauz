@@ -55,6 +55,12 @@ export const noStrayEq = (body: string) => {
   return out;
 };
 
+/** Manche Tastaturen (z. B. Linux mit deutscher Belegung) machen aus „^“ + „1“ gleich „¹“.
+ *  Für Fußnoten „[^1]“ die hochgestellten Ziffern hinter „[“ wieder in „^1“ zurückverwandeln. */
+const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+export const unSup = (t: string) => [...t].map((ch) => (SUPD.includes(ch) ? String(SUPD.indexOf(ch)) : ch)).join('');
+export const fixFnSup = (v: string) => v.replace(/\[\^?([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_m, d: string) => '[^' + unSup(d));
+
 export const LET = (i: number) => String.fromCharCode(65 + i);
 export const colIdx = (L: string) => L.toUpperCase().charCodeAt(0) - 65;
 

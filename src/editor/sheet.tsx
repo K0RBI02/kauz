@@ -21,8 +21,7 @@ import {
   sortCol,
   type Grid,
   type RefMap,
-  type Scope
-} from './sheetEngine';
+  type Scope, fixFnSup } from './sheetEngine';
 import { footnoteText } from './footnotes';
 import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { toast } from '../ui/hooks';
@@ -224,7 +223,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             onScroll={(e) => followScroll(e.currentTarget)}
             onKeyUp={(e) => followScroll(e.currentTarget)}
             onMouseDown={(e) => refDown(e, row, ci)}
-            onChange={(e) => update(e.target.value, e.target)}
+            onChange={(e) => update(fixFnSup(e.target.value), e.target)}
             onKeyDown={keyNav}
             onContextMenu={(e) => editable && menu.open(e, { r: row, c: ci, scope: 'cell' })}
             aria-label={`${G.cols[ci].name || LET(ci)} ${LET(ci)}${row}`}
@@ -417,7 +416,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
                       onBlur={() => setDraft(null)}
                       onChange={(e) => {
-                        const v = e.target.value;
+                        const v = fixFnSup(e.target.value);
                         setDraft({ id: '1:' + ci, v });
                         edit((g) => (g.cols[ci].name = v));
                       }}

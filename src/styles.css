@@ -6728,3 +6728,19 @@ input.kdiv-name::placeholder {
     display: none !important;
   }
 }
+
+/* Fußnotenzeichen in Überschriften: passend zur größeren Schrift, immer in der Grundschrift */
+.kfn-ref::after,
+.kfn-mark::after {
+  font-family: var(--sans, 'Inter Variable', Inter, sans-serif);
+}
+.kbody h2 .kfn-ref::after {
+  font-size: 14px;
+  top: -0.95em;
+  padding-left: 2px;
+}
+.kbody h3 .kfn-ref::after,
+.kbody h4 .kfn-ref::after {
+  font-size: 11px;
+  top: -0.65em;
+}

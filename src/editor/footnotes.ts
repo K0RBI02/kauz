@@ -2,6 +2,7 @@
 // Die Nummern gelten je Abschnitt (Überschrift bis zur nächsten Überschrift oder zum nächsten Trenner):
 // Erklärungen wandern ans Ende ihres Abschnitts (nach Nummer sortiert), sobald man den Abschnitt verlässt.
 // Im Dokument selbst bleibt der Text so, wie er geschrieben wurde; nur die Darstellung ändert sich.
+import { unSup } from './sheetEngine';
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -117,6 +118,16 @@ export const Footnotes = Extension.create({
         props: {
           decorations(state) {
             return this.getState(state);
+          },
+          // „^“ + Ziffer wird auf manchen Systemen sofort zu „¹“: hinter „[“ als „^1“ einsetzen
+          handleTextInput(view, from, to, text) {
+            if (!/^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(text)) return false;
+            const before = view.state.doc.textBetween(Math.max(0, from - 12), from, '\n', '\n');
+            const m = /\[(\^\d*)?$/.exec(before);
+            if (!m) return false;
+            const digits = unSup(text);
+            view.dispatch(view.state.tr.insertText(m[1] ? digits : '^' + digits, from, to));
+            return true;
           }
         },
         appendTransaction(trs, _old, state) {
