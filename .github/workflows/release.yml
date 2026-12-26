@@ -23,7 +23,31 @@ env:
   VITE_POWERSYNC_URL: ${{ secrets.VITE_POWERSYNC_URL }}
 
 jobs:
+  # Den Release-Entwurf genau einmal vorab anlegen. Vorher legten Linux und Windows ihn jeweils selbst
+  # an und waren oft gleich schnell fertig – dann gab es zwei Entwürfe mit demselben Namen.
+  release:
+    runs-on: ubuntu-22.04
+    outputs:
+      id: ${{ steps.rel.outputs.id }}
+    steps:
+      - id: rel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          NAME: Kauz ${{ github.ref_type == 'tag' && github.ref_name || format('Build {0}', github.run_number) }}
+        run: |
+          find_id() { gh api "repos/$GH_REPO/releases?per_page=50" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then
+            gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "$NAME" \
+              --notes "Testbuild. Linux, Windows und Android unten bei den Dateien."
+            ID=$(find_id)
+          fi
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
   desktop:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -73,11 +97,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
-          releaseName: Kauz ${{ github.ref_type == 'tag' && github.ref_name || format('Build {0}', github.run_number) }}
-          releaseBody: Testbuild. Linux, Windows und Android unten bei den Dateien.
-          releaseDraft: true
-          prerelease: true
+          # in den vorab angelegten Entwurf hochladen, statt selbst einen anzulegen
+          releaseId: ${{ needs.release.outputs.id }}
 
       # Zusätzlich als Download am Lauf, falls das Release nicht angelegt werden darf
       - uses: actions/upload-artifact@v4
@@ -94,6 +115,7 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
 
   android:
+    needs: release
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -175,6 +197,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
         run: |
-          # Der Desktop-Job legt den Release-Entwurf an; kurz warten, bis es ihn gibt
-          for i in $(seq 1 60); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 20; done
+          # Den Entwurf hat der Job „release“ schon angelegt
           gh release upload "$TAG" out/*.apk --clobber || echo "Kein Release: APK liegt unten bei den Artifacts" 
