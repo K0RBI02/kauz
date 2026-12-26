@@ -6814,3 +6814,20 @@ input.kdiv-name::placeholder {
 .mpage [data-chart] {
   max-width: 100%;
 }
+
+/* Leseansicht am Handy: Tabellen wie im Druck leicht verkleinern, damit breite Tabellen auf
+   das Blatt passen statt rechts hinauszuragen */
+.mpage .kgrid table {
+  max-width: 100%;
+  font-size: 12.5px !important;
+}
+.mpage .kgrid .kcell {
+  font-size: 12.5px !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+.mpage .kgrid td,
+.mpage .kgrid th {
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
