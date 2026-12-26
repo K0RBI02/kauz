@@ -411,7 +411,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       className="kcell khead"
                       type="text"
                       data-cell={'1:' + ci}
-                      value={draft?.id === '1:' + ci ? draft.v : col.name}
+                      value={draft?.id === '1:' + ci ? draft.v : footnoteText(col.name)}
                       readOnly={!editable}
                       onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
                       onBlur={() => setDraft(null)}
