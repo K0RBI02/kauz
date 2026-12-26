@@ -6775,3 +6775,41 @@ input.kdiv-name::placeholder {
     margin-bottom: -244pt !important;
   }
 }
+
+/* Dokument am Handy als PDF: Seiten untereinander, wie im PDF-Programm */
+.m-pdfv {
+  z-index: 2;
+  touch-action: pan-x pan-y;
+}
+.m-pdfin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 96px) !important;
+  will-change: transform;
+}
+.m-pdfpage {
+  display: block;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(31, 30, 29, 0.12), 0 8px 24px rgba(31, 30, 29, 0.06);
+}
+/* die Vorlage darunter: unsichtbar, aber gesetzt, damit das PDF aus ihr entstehen kann */
+.m-view.m-src {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.m-pdfbar {
+  z-index: 3;
+}
+@media print {
+  .m-pdfv,
+  .m-pdfbar {
+    display: none !important;
+  }
+  .m-view.m-src {
+    visibility: visible !important;
+  }
+}
