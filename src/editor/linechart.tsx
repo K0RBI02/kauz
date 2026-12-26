@@ -17,7 +17,8 @@ declare module '@tiptap/core' {
 type Line = { id: string; name: string; color: number; values: string[] };
 /** source: leer = eigene Werte, sonst Name der Tabelle, aus der der Graph liest */
 /** byRow: bei Tabellen ist jede Zeile eine Linie (Legende aus Spalte A, Punkte aus der Kopfzeile) */
-type LSpec = { points: string[]; lines: Line[]; legend: boolean; zero: boolean; note: string; source: string; tcol?: Record<string, number>; byRow?: boolean };
+/** hidden: über die Legende ausgeblendete Linien (ids), gilt auch im Export */
+type LSpec = { points: string[]; lines: Line[]; legend: boolean; zero: boolean; note: string; source: string; tcol?: Record<string, number>; byRow?: boolean; hidden?: string[] };
 
 const COLORS = ['#2E62B8', '#3E9B62', '#C98A1E', '#8A5CC2', '#C0504D', '#55524E'];
 const COLNAMES = ['Blau', 'Grün', 'Amber', 'Lila', 'Rot', 'Grau'];
@@ -37,7 +38,7 @@ function parse(s: unknown): LSpec {
     const o = JSON.parse(s);
     const points: string[] = Array.isArray(o.points) ? o.points.map(String) : [];
     const lines: Line[] = Array.isArray(o.lines) ? o.lines : [];
-    return { points, lines: lines.map((l) => ({ ...l, values: points.map((_p, i) => String(l.values?.[i] ?? '')) })), legend: o.legend !== false, zero: o.zero !== false, note: o.note ?? '', source: o.source ?? '', tcol: o.tcol ?? {}, byRow: !!o.byRow };
+    return { points, lines: lines.map((l) => ({ ...l, values: points.map((_p, i) => String(l.values?.[i] ?? '')) })), legend: o.legend !== false, zero: o.zero !== false, note: o.note ?? '', source: o.source ?? '', tcol: o.tcol ?? {}, byRow: !!o.byRow, hidden: Array.isArray(o.hidden) ? o.hidden : [] };
   } catch {
     return blank();
   }
@@ -169,7 +170,16 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
     : spec.lines.map((l) => ({ ...l, name: l.name.trim().startsWith('=') ? fxText(l.name, reg) : l.name }));
   const own = !tab;
 
-  const vals = lines.map((l) => l.values.map((v) => fxNum(v, reg)));
+  // Ausblenden über die Legende: beim Bearbeiten im Dokument gespeichert, beim Lesen nur für diese Ansicht
+  const [localHidden, setLocalHidden] = useState<string[] | null>(null);
+  const hiddenIds = editable ? (spec.hidden ?? []) : (localHidden ?? spec.hidden ?? []);
+  const isHidden = (id: string) => hiddenIds.includes(id);
+  const toggleLine = (id: string) => {
+    const next = isHidden(id) ? hiddenIds.filter((x) => x !== id) : [...hiddenIds, id];
+    if (editable) now({ ...spec, hidden: next });
+    else setLocalHidden(next);
+  };
+  const vals = lines.map((l) => (isHidden(l.id) ? l.values.map(() => null) : l.values.map((v) => fxNum(v, reg))));
   const flat = vals.flat().filter((v): v is number => v != null && !isNaN(v));
   const has = flat.length > 0;
   let lo = has ? Math.min(...flat) : 0;
@@ -334,6 +344,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
             ) : null
           )}
           {lines.map((l, li) => {
+            if (isHidden(l.id)) return null;
             const c = COLORS[l.color] ?? COLORS[0];
             const segs: string[] = [];
             let cur = '';
@@ -423,8 +434,22 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
           {spec.legend && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 12, color: '#55524E' }}>
               {lines.map((l, li) => (
-                <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onContextMenu={(e) => editable && (e.stopPropagation(), menu.open(e, { li, i: -2 }, 260, 520))}>
-                  <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
+                <span
+                  key={l.id}
+                  className={isHidden(l.id) ? 'klc-leg klc-off' : 'klc-leg'}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  onContextMenu={(e) => editable && (e.stopPropagation(), menu.open(e, { li, i: -2 }, 260, 520))}
+                >
+                  <button
+                    type="button"
+                    className="kb klc-legbtn"
+                    aria-pressed={!isHidden(l.id)}
+                    aria-label={(isHidden(l.id) ? 'Einblenden: ' : 'Ausblenden: ') + l.name}
+                    title={isHidden(l.id) ? 'Linie einblenden' : 'Linie ausblenden'}
+                    onClick={() => toggleLine(l.id)}
+                  >
+                    <span aria-hidden="true" className="klegdot" style={{ background: COLORS[l.color] }} />
+                  </button>
                   {editable && own && edit?.li === li && edit.i === -1 ? (
                     <input
                       className="klegin"
@@ -436,7 +461,10 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
                       aria-label="Name der Linie"
                     />
                   ) : (
-                    <span onClick={() => editable && own && setEdit({ li, i: -1 })} style={{ cursor: editable && own ? 'text' : undefined }}>
+                    <span
+                      onClick={() => (editable && own ? setEdit({ li, i: -1 }) : toggleLine(l.id))}
+                      style={{ cursor: editable && own ? 'text' : 'pointer' }}
+                    >
                       {l.name}
                     </span>
                   )}

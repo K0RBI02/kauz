@@ -6692,3 +6692,34 @@ input.kdiv-name::placeholder {
     animation: none;
   }
 }
+
+/* Graph-Legende: Punkt blendet die Linie aus/ein */
+.klc-legbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -4px -4px -4px -6px;
+  padding: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.klc-legbtn:hover {
+  background: #e7e7e3;
+}
+.klc-off {
+  color: #a8a5a0;
+}
+.klc-off .klegdot {
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1.5px #a8a5a0;
+}
+.klc-off > span:last-child {
+  text-decoration: line-through;
+}
+@media print {
+  .klc-off {
+    display: none !important;
+  }
+}
