@@ -109,10 +109,46 @@ pub async fn print_doc<R: Runtime>(window: WebviewWindow<R>, title: String) -> R
     Ok(())
 }
 
-#[cfg(not(windows))]
+/// Linux: WebKitGTK übernimmt die Ränder aus @page nicht (window.print() druckte bis an den
+/// Papierrand). Darum den Druckdialog von GTK selbst öffnen, mit A4 und denselben Rändern wie
+/// beim PDF. Wartet, bis gedruckt oder abgebrochen wurde, damit die Abschnittsauswahl so lange gilt.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub async fn print_doc<R: Runtime>(window: WebviewWindow<R>, _title: String) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    window
+        .with_webview(move |pv| {
+            use webkit2gtk::PrintOperationExt;
+            let op = webkit2gtk::PrintOperation::new(&pv.inner());
+            let page = gtk::PageSetup::new();
+            page.set_paper_size(&gtk::PaperSize::new(Some(&gtk::PAPER_NAME_A4)));
+            page.set_top_margin(18.0, gtk::Unit::Mm);
+            page.set_bottom_margin(20.0, gtk::Unit::Mm);
+            page.set_left_margin(20.0, gtk::Unit::Mm);
+            page.set_right_margin(20.0, gtk::Unit::Mm);
+            op.set_page_setup(&page);
+            let t1 = tx.clone();
+            op.connect_finished(move |_| {
+                let _ = t1.send(Ok(()));
+            });
+            let t2 = tx.clone();
+            op.connect_failed(move |_, e| {
+                let _ = t2.send(Err(e.to_string()));
+            });
+            if op.run_dialog(None::<&gtk::Window>) == webkit2gtk::PrintOperationResponse::Cancel {
+                let _ = tx.send(Ok(()));
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(600)).unwrap_or(Ok(())))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 #[tauri::command]
 pub async fn print_doc<R: Runtime>(_window: WebviewWindow<R>, _title: String) -> Result<(), String> {
-    Err("Nur unter Windows".into())
+    Err("Nur unter Windows und Linux".into())
 }
 
 #[cfg(target_os = "linux")]

@@ -138,9 +138,15 @@ export async function printPage(title: string) {
     return;
   }
   try {
-    // Windows: der Druckdialog der Webansicht lässt die Fußzeile weg, darum über ein PDF drucken
-    if (isApp() && /Windows/i.test(navigator.userAgent)) await invoke('print_doc', { title: title || 'Kauz' });
-    else window.print();
+    // Windows: der Druckdialog der Webansicht lässt die Fußzeile weg, darum über ein PDF drucken.
+    // Linux: eigener GTK-Druckdialog, weil die Webansicht die Seitenränder aus @page ignoriert.
+    if (isApp() && /Windows|Linux/i.test(navigator.userAgent)) {
+      try {
+        await invoke('print_doc', { title: title || 'Kauz' });
+      } catch {
+        window.print();
+      }
+    } else window.print();
   } finally {
     done();
   }
