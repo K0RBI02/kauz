@@ -37,13 +37,14 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
           NAME: Kauz ${{ github.ref_type == 'tag' && github.ref_name || format('Build {0}', github.run_number) }}
         run: |
-          find_id() { gh api "repos/$GH_REPO/releases?per_page=50" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1; }
-          ID=$(find_id)
+          # vorhandenen Entwurf nehmen (erneutes Ausführen), sonst neu anlegen; die ID direkt aus der Antwort
+          ID=$(gh api "repos/$GH_REPO/releases?per_page=50" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
           if [ -z "$ID" ]; then
-            gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "$NAME" \
-              --notes "Testbuild. Linux, Windows und Android unten bei den Dateien."
-            ID=$(find_id)
+            ID=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+              -f name="$NAME" -f body="Testbuild. Linux, Windows und Android unten bei den Dateien." \
+              -F draft=true -F prerelease=true --jq .id)
           fi
+          test -n "$ID"
           echo "id=$ID" >> "$GITHUB_OUTPUT"
 
   desktop:
