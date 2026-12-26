@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AuthorsChip, CreatedChip, DeadlineChip } from '../ui/DocChrome';
 import { PeoplePicker, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
@@ -8,9 +8,7 @@ import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
-import { isAndroid, isApp, printPage, savePdf } from '../lib/system';
-import { invoke } from '@tauri-apps/api/core';
-import { PdfView, type PdfViewApi } from './PdfView';
+import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
@@ -762,53 +760,6 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
   const [sheet, setSheet] = useState<null | 'share' | 'outline'>(null);
   const [heads, setHeads] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
-  // In der App: das Dokument als echtes PDF zeigen (wie Export/Druck). Die Seite darunter bleibt
-  // unsichtbar als Vorlage stehen; bei Änderungen wird das PDF kurz danach neu erzeugt.
-  const [pdf, setPdf] = useState<Uint8Array | null>(null);
-  const pdfApi = useRef<PdfViewApi>(null);
-  useEffect(() => {
-    if (!(isApp() && isAndroid())) return;
-    let busy = false;
-    let again = false;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    let live = true;
-    const run = async () => {
-      if (busy) return void (again = true);
-      busy = true;
-      try {
-        const r = await invoke<{ data: string }>('plugin:dictate|preview_pdf');
-        const bin = atob(r.data);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        if (live) setPdf(bytes);
-      } catch {
-        // bleibt bei der bisherigen Ansicht
-      }
-      busy = false;
-      if (again && live) {
-        again = false;
-        schedule(1500);
-      }
-    };
-    const schedule = (ms: number) => {
-      clearTimeout(t);
-      t = setTimeout(run, ms);
-    };
-    const mo = new MutationObserver(() => schedule(2000));
-    const wait = setInterval(() => {
-      const el = page.current;
-      if (!el?.querySelector('.kbody > *')) return;
-      clearInterval(wait);
-      schedule(900);
-      mo.observe(el, { subtree: true, childList: true, characterData: true });
-    }, 300);
-    return () => {
-      live = false;
-      clearInterval(wait);
-      clearTimeout(t);
-      mo.disconnect();
-    };
-  }, []);
   useEffect(() => {
     setZ(fit());
     const t = setInterval(() => {
@@ -825,6 +776,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
   }, []);
   const zRef = useRef(z);
   zRef.current = z;
+  const keep = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const zoomAt = (nz: number, cx?: number, cy?: number) => {
     const v = view.current;
     if (!v) return setZ(nz);
@@ -833,21 +785,27 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     const y = cy ?? r.top + r.height / 2;
     const z0 = zRef.current;
     nz = Math.max(fit(), Math.min(2.5, nz));
-    const px = (v.scrollLeft + (x - r.left) - 12) / z0;
-    const py = (v.scrollTop + (y - r.top) - 12) / z0;
+    // Stelle unter dem Finger merken; gescrollt wird gleich nach dem Neusetzen (ohne Ruckeln)
+    keep.current = { px: (v.scrollLeft + (x - r.left) - 12) / z0, py: (v.scrollTop + (y - r.top) - 12) / z0, x: x - r.left, y: y - r.top };
     setZ(nz);
-    setTimeout(() => {
-      v.scrollLeft = px * nz + 12 - (x - r.left);
-      v.scrollTop = py * nz + 12 - (y - r.top);
-    }, 0);
   };
+  useLayoutEffect(() => {
+    const v = view.current;
+    const k = keep.current;
+    if (!v || !k) return;
+    keep.current = null;
+    v.scrollLeft = k.px * z + 12 - k.x;
+    v.scrollTop = k.py * z + 12 - k.y;
+  }, [z]);
   // Zwei Finger, Doppeltippen, Strg+Mausrad
   useEffect(() => {
     const v = view.current;
     if (!v) return;
     let tapAt = 0;
-    let pinch: { d: number; z: number; cx: number; cy: number } | null = null;
+    let pinch: { d: number; z: number; cx: number; cy: number; k: number } | null = null;
+    const box = v.firstElementChild as HTMLElement | null;
     const down = (e: PointerEvent) => {
+      if (!e.isPrimary || pinch) return;
       const now = Date.now();
       if (now - tapAt < 300) {
         zoomAt(zRef.current > fit() + 0.05 ? fit() : 1, e.clientX, e.clientY);
@@ -857,21 +815,34 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     const ts = (e: TouchEvent) => {
       if (e.touches.length !== 2) return;
       const [a, b] = [e.touches[0], e.touches[1]];
+      const r = v.getBoundingClientRect();
       pinch = {
         d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
         z: zRef.current,
         cx: (a.clientX + b.clientX) / 2,
-        cy: (a.clientY + b.clientY) / 2
+        cy: (a.clientY + b.clientY) / 2,
+        k: 1
       };
+      if (box) box.style.transformOrigin = `${v.scrollLeft + pinch.cx - r.left}px ${v.scrollTop + pinch.cy - r.top}px`;
     };
+    // beim Ziehen nur per CSS skalieren (flüssig), beim Loslassen wirklich neu setzen
     const tm = (e: TouchEvent) => {
       if (!pinch || e.touches.length !== 2) return;
       e.preventDefault();
       const [a, b] = [e.touches[0], e.touches[1]];
       const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      zoomAt((pinch.z * d) / pinch.d, pinch.cx, pinch.cy);
+      const lo = fit() / pinch.z;
+      const hi = 2.5 / pinch.z;
+      pinch.k = Math.max(lo, Math.min(hi, d / pinch.d));
+      if (box) box.style.transform = `scale(${pinch.k})`;
     };
-    const te = () => (pinch = null);
+    const te = (e: TouchEvent) => {
+      if (!pinch || e.touches.length >= 2) return;
+      const p = pinch;
+      pinch = null;
+      if (box) box.style.transform = '';
+      if (Math.abs(p.k - 1) > 0.01) zoomAt(p.z * p.k, p.cx, p.cy);
+    };
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
@@ -882,6 +853,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     v.addEventListener('touchstart', ts, { passive: true });
     v.addEventListener('touchmove', tm, { passive: false });
     v.addEventListener('touchend', te);
+    v.addEventListener('touchcancel', te);
     v.addEventListener('wheel', wheel, { passive: false });
     window.addEventListener('resize', rs);
     return () => {
@@ -889,6 +861,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
       v.removeEventListener('touchstart', ts);
       v.removeEventListener('touchmove', tm);
       v.removeEventListener('touchend', te);
+      v.removeEventListener('touchcancel', te);
       v.removeEventListener('wheel', wheel);
       window.removeEventListener('resize', rs);
     };
@@ -916,8 +889,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
           Teilen
         </button>
       </header>
-      {pdf && <PdfView ref={pdfApi} data={pdf} outline={heads.length > 1} onOutline={() => setSheet('outline')} />}
-      <div ref={view} className={pdf ? 'm-view m-src' : 'm-view'} aria-hidden={pdf ? true : undefined}>
+      <div ref={view} className="m-view">
         <div
           data-m-view
           style={{
@@ -976,7 +948,6 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
           </div>
         </div>
       </div>
-      {!pdf && (
       <div className="m-zoomwrap">
         {heads.length > 1 && (
           <button className="m-tap m-olbtn" onClick={() => setSheet('outline')} aria-label="Gliederung">
@@ -997,7 +968,6 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
           </button>
         </div>
       </div>
-      )}
       {sheet && (
         <div
           onClick={() => setSheet(null)}
@@ -1026,12 +996,6 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                   className="m-tap m-olrow"
                   onClick={() => {
                     setSheet(null);
-                    if (pdf) {
-                      // gleiche Überschriften: die wievielte mit diesem Text
-                      const nth = heads.slice(0, i).filter((x) => x === t).length;
-                      pdfApi.current?.jump(t, nth);
-                      return;
-                    }
                     const el = page.current?.querySelectorAll('.kbody > h2')[i] as HTMLElement | undefined;
                     if (el && view.current)
                       view.current.scrollTo({

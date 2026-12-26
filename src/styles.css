@@ -6776,40 +6776,41 @@ input.kdiv-name::placeholder {
   }
 }
 
-/* Dokument am Handy als PDF: Seiten untereinander, wie im PDF-Programm */
-.m-pdfv {
-  z-index: 2;
-  touch-action: pan-x pan-y;
-}
-.m-pdfin {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-sizing: border-box;
-  padding-bottom: calc(env(safe-area-inset-bottom) + 96px) !important;
+/* Leseansicht am Handy (endloses Blatt) mit den Inhalts-Regeln des Drucks: Tabellen auf
+   Blattbreite ohne Bearbeitungs-Spalten, Zellen nach Inhalt, Module ohne Bedienleisten */
+[data-m-view] {
   will-change: transform;
 }
-.m-pdfpage {
-  display: block;
-  flex: none;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(31, 30, 29, 0.12), 0 8px 24px rgba(31, 30, 29, 0.06);
+.mpage .kletters,
+.mpage .kgut,
+.mpage .kresize,
+.mpage .kmodbar,
+.mpage .kmodfoot .knp,
+.mpage .kgrid th[aria-hidden='true'],
+.mpage .kgrid td:has(> .kdel),
+.mpage .kgrid td:has(> :only-child.kdel),
+.mpage .kgrid tr > :last-child:empty,
+.mpage .klc-empty {
+  display: none !important;
 }
-/* die Vorlage darunter: unsichtbar, aber gesetzt, damit das PDF aus ihr entstehen kann */
-.m-view.m-src {
-  visibility: hidden;
-  pointer-events: none;
-  z-index: 0;
+.mpage .kgrid {
+  overflow: visible !important;
 }
-.m-pdfbar {
-  z-index: 3;
+.mpage .kgrid table {
+  width: 100% !important;
+  table-layout: auto !important;
 }
-@media print {
-  .m-pdfv,
-  .m-pdfbar {
-    display: none !important;
-  }
-  .m-view.m-src {
-    visibility: visible !important;
-  }
+.mpage .kgrid th,
+.mpage .kgrid td {
+  width: auto !important;
+}
+.mpage .kgrid .kcell {
+  overflow: visible !important;
+  text-overflow: clip !important;
+  field-sizing: content;
+  min-width: 100% !important;
+}
+.mpage .react-renderer,
+.mpage [data-chart] {
+  max-width: 100%;
 }

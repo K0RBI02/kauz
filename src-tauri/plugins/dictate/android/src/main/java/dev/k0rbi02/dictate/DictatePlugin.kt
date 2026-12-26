@@ -144,42 +144,6 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * PDF der Seite nur für die Vorschau in der App: wird im Cache geschrieben und als Base64
-     * zurückgegeben (nicht in „Downloads“, kein PDF-Programm). Inhalt wie beim Drucken.
-     */
-    @Command
-    fun previewPdf(invoke: Invoke) {
-        activity.runOnUiThread {
-            try {
-                val w = web ?: throw IllegalStateException("Ansicht nicht bereit")
-                val tmp = File(activity.cacheDir, "pdf").apply { mkdirs() }.let { File(it, "vorschau.pdf") }
-                val attrs = PrintAttributes.Builder()
-                    .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                    .setResolution(PrintAttributes.Resolution("pdf", "pdf", 600, 600))
-                    .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                    .build()
-                KauzPdfWriter(attrs).write(whitePaper(w, w.createPrintDocumentAdapter("vorschau")), tmp) { err ->
-                    if (err != null) {
-                        invoke.reject(err)
-                        return@write
-                    }
-                    Thread {
-                        try {
-                            val r = JSObject()
-                            r.put("data", android.util.Base64.encodeToString(tmp.readBytes(), android.util.Base64.NO_WRAP))
-                            invoke.resolve(r)
-                        } catch (e: Exception) {
-                            invoke.reject(e.message ?: "Vorschau geht gerade nicht")
-                        }
-                    }.start()
-                }
-            } catch (e: Exception) {
-                invoke.reject(e.message ?: "Vorschau geht gerade nicht")
-            }
-        }
-    }
-
-    /**
      * Android füllt die Seitenränder beim Drucken mit der Hintergrundfarbe der Webansicht
      * (Papierton der App). Für Druck und PDF solange auf Weiß stellen, danach zurück.
      */
