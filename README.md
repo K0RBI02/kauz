@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h1 align="center">⚠️ ACHTUNG: BETA ⚠️</h1>
+<h1 align="center">⚠️ ATTENTION: BETA ⚠️</h1>
 
 <p align="center"><strong>Kauz is under construction. Please don't use it for anything real yet.</strong></p>
 
