@@ -4,6 +4,7 @@ import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwareness
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { fromBase64, toBase64 } from '../lib/pages';
 import { supabase } from '../lib/sync';
+import { tone } from '../ui/people';
 
 /**
  * Live-Zusammenarbeit über Supabase Realtime (Broadcast, privater Kanal pro Seite).
@@ -13,8 +14,9 @@ import { supabase } from '../lib/sync';
  */
 export const LIVE = Symbol('live');
 
-const COLORS = ['#2e62b8', '#b3261e', '#2f7d4f', '#8a4fb3', '#b36b1e', '#1e8a8a'];
-export const colorFor = (id: string) => COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+const COLORS = ['#1F3B5C'];
+/** Cursorfarbe = Schriftfarbe des Avatars dieser Person (gleiche Farbe wie überall sonst). */
+export const colorFor = (id: string) => tone(id).fg;
 
 // Wer ist gerade im selben Dokument (aus den Cursor-Daten), je Seite
 export type Peer = { id: string; name: string; page: string | null };

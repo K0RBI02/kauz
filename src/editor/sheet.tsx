@@ -20,7 +20,9 @@ import {
   shiftNamedRefs,
   sortCol,
   type Grid,
-  type RefMap,
+  type Shift,
+  colIdx,
+  BAD_REF,
   type Scope, fixFnSup } from './sheetEngine';
 import { footnoteText } from './footnotes';
 import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
@@ -46,29 +48,71 @@ export function sheetNames(doc: Editor['state']['doc']) {
 }
 
 /**
- * Tabelle speichern und Bezüge in Diagrammen nachziehen (Zeilen/Spalten verschoben, Name geändert).
+ * Tabelle speichern und Bezüge auf sie überall im Dokument nachziehen: in anderen Tabellen, in
+ * Balkendiagrammen und Graphen (Formeln, Quelle „Aus Tabelle“, gewählte Spalten). Gilt für
+ * Umbenennen, Zeilen/Spalten einfügen oder löschen und Sortieren.
  */
-export function commitSheet(editor: Editor, pos: number, G: Grid, opt?: { shift?: RefMap; rename?: [string, string] }) {
+export function commitSheet(editor: Editor, pos: number, G: Grid, opt?: { shift?: Shift; rename?: [string, string] }) {
   const { state } = editor;
   const tr = state.tr.setNodeAttribute(pos, 'grid', JSON.stringify(G));
   if (opt?.shift || opt?.rename) {
+    // Name, unter dem die anderen Module diese Tabelle bisher kennen
+    const was = opt.rename ? opt.rename[0] : G.name;
+    const isFirst = firstSheet(editor) === was;
+    const f = (v: unknown) => {
+      if (typeof v !== 'string') return v;
+      let s = v;
+      if (opt.shift) s = shiftNamedRefs(s, was, opt.shift, isFirst);
+      if (opt.rename) s = renameRefs(s, opt.rename[0], opt.rename[1]);
+      return s;
+    };
+    const sameName = (n: unknown) => typeof n === 'string' && n.toLowerCase() === was.toLowerCase();
+    // gewählte Spalte („Wert aus Spalte B“) mitverschieben
+    const col = (ci: unknown): number | null => {
+      if (typeof ci !== 'number' || !opt.shift) return typeof ci === 'number' ? ci : null;
+      const r = opt.shift.cell(LET(ci), 2);
+      return r === BAD_REF ? null : colIdx(r);
+    };
     state.doc.descendants((n, p) => {
-      if (n.type.name !== 'chart' || !n.attrs.spec) return n.type.name !== 'sheet';
+      if (p === pos) return false;
+      const t = n.type.name;
       try {
-        const spec = JSON.parse(n.attrs.spec as string);
-        const f = (v: unknown) => {
-          if (typeof v !== 'string') return v;
-          let s = v;
-          if (opt.rename) s = renameRefs(s, opt.rename[0], opt.rename[1]);
-          if (opt.shift) s = shiftNamedRefs(s, G.name, opt.shift);
-          return s;
-        };
-        spec.bars = (spec.bars ?? []).map((b: Record<string, unknown>) => ({ ...b, title: f(b.title), sub: f(b.sub), v1: f(b.v1), v2: f(b.v2) }));
-        tr.setNodeAttribute(p, 'spec', JSON.stringify(spec));
+        if (t === 'sheet') {
+          const g = parseGrid(n.attrs.grid as string);
+          if (!g) return false;
+          const before = JSON.stringify(g);
+          g.rows.forEach((r) => (r.cells = r.cells.map((c) => f(c) as string | null)));
+          g.foot = g.foot.map((c) => f(c) as string | null);
+          const after = JSON.stringify(g);
+          if (after !== before) tr.setNodeAttribute(p, 'grid', after);
+          return false;
+        }
+        if (t === 'chart' && n.attrs.spec) {
+          const spec = JSON.parse(n.attrs.spec as string);
+          spec.bars = (spec.bars ?? []).map((b: Record<string, unknown>) => ({ ...b, title: f(b.title), sub: f(b.sub), v1: f(b.v1), v2: f(b.v2) }));
+          if (sameName(spec.source)) {
+            if (opt.rename) spec.source = opt.rename[1];
+            if (opt.shift) {
+              spec.dark = col(spec.dark) ?? 1;
+              if (spec.light != null) spec.light = col(spec.light);
+            }
+          }
+          tr.setNodeAttribute(p, 'spec', JSON.stringify(spec));
+          return false;
+        }
+        if (t === 'linechart' && n.attrs.spec) {
+          const spec = JSON.parse(n.attrs.spec as string);
+          spec.points = (spec.points ?? []).map(f);
+          spec.lines = (spec.lines ?? []).map((l: Record<string, unknown>) => ({ ...l, name: f(l.name), values: ((l.values as unknown[]) ?? []).map(f) }));
+          if (sameName(spec.source) && opt.rename) spec.source = opt.rename[1];
+          tr.setNodeAttribute(p, 'spec', JSON.stringify(spec));
+          return false;
+        }
       } catch {
         /* kaputte Einstellungen lassen */
+        return false;
       }
-      return false;
+      return true;
     });
   }
   editor.view.dispatch(tr);
@@ -102,7 +146,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const flash = useFlash(G.name);
   const box = useRef<HTMLDivElement>(null);
 
-  const save = (g: Grid, opt?: { shift?: RefMap; rename?: [string, string] }) => {
+  const save = (g: Grid, opt?: { shift?: Shift; rename?: [string, string] }) => {
     const p = getPos();
     if (p != null && editor.isEditable) commitSheet(editor, p, g, opt);
   };
@@ -111,7 +155,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     fn(g);
     save(g);
   };
-  const withShift = (res: [Grid, RefMap] | null) => res && save(res[0], { shift: res[1] });
+  const withShift = (res: [Grid, Shift] | null) => res && save(res[0], { shift: res[1] });
 
   const wOf = (ci: number) => widths[ci] ?? G.cols[ci].w ?? defW(ci);
   const tableW = G.cols.reduce((s, _c, ci) => s + wOf(ci), 0) + 36 + (editable ? 28 : 0);
@@ -142,8 +186,8 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     const id = e.currentTarget.getAttribute('data-cell');
     if (!id) return;
     const [r, c] = id.split(':').map(Number);
-    const move = (dr: number) => {
-      const nx = box.current?.querySelector<HTMLInputElement>(`[data-cell="${r + dr}:${c}"]`);
+    const move = (dr: number, dc = 0) => {
+      const nx = box.current?.querySelector<HTMLInputElement>(`[data-cell="${r + dr}:${c + dc}"]`);
       if (nx) {
         nx.focus();
         nx.select();
@@ -151,6 +195,11 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       }
       return false;
     };
+    const el = e.currentTarget;
+    // Pfeil links/rechts: am Anfang bzw. Ende des Textes in die Nachbarzelle (wie in einer Tabellenkalkulation)
+    const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+    const atEnd = el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
+    const inFormula = el.value.trim().startsWith('=') && getActiveFx(editor)?.el === el;
     if (e.key === 'Enter') {
       e.preventDefault();
       if (!move(e.shiftKey ? -1 : 1)) e.currentTarget.blur();
@@ -158,6 +207,10 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       if (move(1)) e.preventDefault();
     } else if (e.key === 'ArrowUp') {
       if (move(-1)) e.preventDefault();
+    } else if (e.key === 'ArrowLeft' && atStart && !inFormula && !e.shiftKey) {
+      if (move(0, -1)) e.preventDefault();
+    } else if (e.key === 'ArrowRight' && atEnd && !inFormula && !e.shiftKey) {
+      if (move(0, 1)) e.preventDefault();
     } else if (e.key === 'Escape') e.currentTarget.blur();
   };
 
@@ -316,7 +369,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     if (cx.scope !== 'row')
       ins.push({ label: 'Spalte links einfügen', d: IC.colLeft, run: () => withShift(insertCol(G, cx.c)) }, { label: 'Spalte rechts einfügen', d: IC.colRight, run: () => withShift(insertCol(G, cx.c + 1)) });
     if (cx.scope === 'col')
-      ins.push({ label: 'Aufsteigend sortieren', text: 'A→Z', run: () => save(sortCol(G, cx.c, 1)) }, { label: 'Absteigend sortieren', text: 'Z→A', run: () => save(sortCol(G, cx.c, -1)) });
+      ins.push({ label: 'Aufsteigend sortieren', text: 'A→Z', run: () => withShift(sortCol(G, cx.c, 1, reg)) }, { label: 'Absteigend sortieren', text: 'Z→A', run: () => withShift(sortCol(G, cx.c, -1, reg)) });
     if (ins.length) items.push({ icons: ins });
     const al = cur('al');
     const f = cur('fmt');

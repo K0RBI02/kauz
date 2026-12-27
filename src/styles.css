@@ -5,7 +5,7 @@
   --ink-2: #2c2a28;
   --mute: #55524e;
   --mute-2: #6b6863;
-  --faint: #8a867f;
+  --faint: #716d67;
   --line: #DBDAD5;
   --line-2: #E1E0DB;
   --line-3: #E4E4E0;
@@ -639,7 +639,7 @@ nav.areas {
 }
 .area.trash .n {
   font-weight: 400;
-  color: #8a867f;
+  color: #716d67;
 }
 .area.trash[aria-current='true'] {
   color: #b3261e;
@@ -1124,7 +1124,7 @@ nav.areas {
   inset: 0 auto auto 0;
   line-height: 26px;
   font-size: 16px;
-  color: #b5b1ab;
+  color: var(--faint);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -1262,7 +1262,7 @@ nav.areas {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F2F3F1' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E");
 }
 .kbody input[type='checkbox']:focus-visible {
-  outline: 2px solid #8a867f;
+  outline: 2px solid #716d67;
   outline-offset: 2px;
 }
 
@@ -1865,7 +1865,7 @@ nav.areas {
   border-radius: 12px;
   background: #EDEEEB;
   font-size: 15px;
-  color: #8a867f;
+  color: #716d67;
   text-align: left;
   box-sizing: border-box;
 }
@@ -1947,7 +1947,7 @@ nav.areas {
   border: 1px solid #cfcbc5;
   border-radius: 12px;
   box-shadow: 0 0 0 4px #E4E4E0;
-  color: #8a867f;
+  color: #716d67;
   box-sizing: border-box;
 }
 .m-in {
@@ -1961,7 +1961,7 @@ nav.areas {
   color: #1f1e1d;
 }
 .m-in::placeholder {
-  color: #8a867f;
+  color: #716d67;
 }
 .m-reshead {
   margin: 20px 0 4px;
@@ -2023,7 +2023,7 @@ nav.areas {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8a867f;
+  color: #716d67;
 }
 .m-restore {
   flex: none;
@@ -2067,7 +2067,7 @@ nav.areas {
   border-radius: 14px;
   font-size: 11px;
   font-weight: 500;
-  color: #8a867f;
+  color: #716d67;
 }
 .m-tab {
   position: relative;
@@ -2410,7 +2410,7 @@ nav.areas {
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 600;
-  color: #8a867f;
+  color: #716d67;
 }
 .m-lines {
   border-top: 1px solid #E3E2DD;
@@ -2934,7 +2934,7 @@ nav.areas {
 }
 .kcal-wd {
   font-size: 11px;
-  color: #8a867f;
+  color: #716d67;
   padding: 2px 0;
 }
 .kcd {
@@ -3032,7 +3032,7 @@ nav.areas {
   border-radius: 999px;
   padding: 2px 10px 2px 7px;
   font-size: 13px;
-  color: #8a867f;
+  color: #716d67;
 }
 .kauth {
   display: inline-flex;
@@ -3494,7 +3494,7 @@ nav.areas {
   background: transparent;
 }
 .sk-in::placeholder {
-  color: #8a867f;
+  color: #716d67;
 }
 .sk-x {
   width: 24px;
@@ -3503,7 +3503,7 @@ nav.areas {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8a867f;
+  color: #716d67;
 }
 .mk {
   font-family: var(--mono);
@@ -3538,7 +3538,7 @@ nav.areas {
 .sk-pill span {
   margin-left: 6px;
   font-size: 12px;
-  color: #8a867f;
+  color: #716d67;
 }
 .sk-pill:hover {
   border-color: #cfcbc5;
@@ -3812,7 +3812,7 @@ nav.areas {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8a867f;
+  color: #716d67;
 }
 .pr-pp-add {
   width: 24px;
@@ -3822,7 +3822,7 @@ nav.areas {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8a867f;
+  color: #716d67;
 }
 .kmchip {
   display: inline-flex;
@@ -4146,7 +4146,7 @@ thead .kresize:hover::after {
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  color: #8a867f;
+  color: #716d67;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4172,7 +4172,7 @@ thead .kresize:hover::after {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #8a867f;
+  color: #716d67;
 }
 .kctx-sep {
   height: 1px;
@@ -4193,7 +4193,7 @@ thead .kresize:hover::after {
 }
 .ki-h {
   margin-left: auto;
-  color: #8a867f;
+  color: #716d67;
   font-size: 12px;
 }
 .kswatch {
@@ -4384,7 +4384,7 @@ thead .kresize:hover::after {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #8a867f;
+  color: #716d67;
   padding: 4px 8px 2px;
 }
 .kside-sep {
@@ -4561,7 +4561,7 @@ body.scrolled .pg-hdr {
   white-space: nowrap;
 }
 .st-chev {
-  color: #8a867f;
+  color: #716d67;
   transition: transform 0.22s ease 0.18s, color 0.15s ease;
 }
 /* Leiste: zu Beginn ohne Breite, fährt beim Drüberfahren rechts neben dem Profil aus.
@@ -4982,7 +4982,7 @@ body.scrolled .pg-hdr {
   padding: 2px 6px;
   font: inherit;
   font-size: 12px;
-  color: #8a867f;
+  color: #716d67;
   white-space: nowrap;
 }
 .kchkov .kb:hover {
@@ -5151,7 +5151,7 @@ body.scrolled .pg-hdr {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #8a867f;
+  color: #716d67;
 }
 .kicon28 {
   flex: none;
@@ -5161,7 +5161,7 @@ body.scrolled .pg-hdr {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #8a867f;
+  color: #716d67;
 }
 .kicon28:hover {
   background: #E7E7E3;
@@ -5217,7 +5217,7 @@ body.scrolled .pg-hdr {
   padding: 0;
 }
 .krole svg {
-  color: #8a867f;
+  color: #716d67;
 }
 .krole.bordered {
   margin-left: 0;
@@ -5735,7 +5735,7 @@ input.set-team-name {
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #8a867f;
+  color: #716d67;
   cursor: pointer;
   transition:
     background-color 0.15s ease,
@@ -5967,7 +5967,7 @@ body.chrome .st-hdr {
   border: 0;
   border-radius: 999px;
   background: none;
-  color: #8a867f;
+  color: #716d67;
 }
 .m-pp-add {
   width: 26px;
@@ -5998,7 +5998,7 @@ body.chrome .st-hdr {
     @bottom-right {
       content: 'Seite ' counter(page) ' von ' counter(pages);
       font: 7.5pt 'Inter Variable', Inter, sans-serif;
-      color: #8a867f;
+      color: #716d67;
     }
   }
   :root,
@@ -6115,7 +6115,7 @@ body.chrome .st-hdr {
     color: inherit;
   }
   .kbody li[data-checked='true'] > div {
-    color: #8a867f;
+    color: #716d67;
   }
   /* Tabellen: ohne Bearbeitungs-Spalten (Zeilennummern, Buchstaben, Löschen, + Zeile/Spalte),
      Breite passt sich dem Blatt an */
@@ -6400,7 +6400,7 @@ html:has(.sk-back) {
   font: 600 11px/1 'Inter Variable', Inter, sans-serif;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #8a867f;
+  color: #716d67;
   background: transparent;
   border: 0;
   border-radius: 6px;
@@ -6411,7 +6411,7 @@ html:has(.sk-back) {
   min-width: 4ch;
 }
 input.kdiv-name:focus {
-  box-shadow: 0 0 0 2px #8a867f inset;
+  box-shadow: 0 0 0 2px #716d67 inset;
   color: #1f1e1d;
 }
 input.kdiv-name::placeholder {

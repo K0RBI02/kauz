@@ -15,7 +15,7 @@ import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWat
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
-import { ProtoSummary, assigneeName, protoDateLine, protoElapsed, useProtoPause } from '../ui/ProtoChrome';
+import { LONG_OPEN, openSince, ProtoSummary, assigneeName, protoDateLine, protoElapsed, useProtoPause } from '../ui/ProtoChrome';
 import type { Ctx } from '../ui/platform';
 
 /*
@@ -380,7 +380,7 @@ function MFolders({ ctx }: { ctx: Ctx }) {
         <svg {...sv(1.7, 20)}>{ic}</svg>
       </span>
       <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500 }}>{name}</span>
-      <span style={{ fontSize: 13, color: '#8A867F' }}>{n}</span>
+      <span style={{ fontSize: 13, color: '#716D67' }}>{n}</span>
     </button>
   );
   return (
@@ -762,14 +762,16 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     setZ(fit());
+    // Höhe und Überschriften nachführen – nur neu zeichnen, wenn sich etwas geändert hat
     const t = setInterval(() => {
-      if (page.current) setH(Math.max(400, page.current.offsetHeight));
-      if (page.current)
-        setHeads(
-          Array.from(page.current.querySelectorAll('.kbody > h2'))
-            .map((e) => e.textContent?.trim() || '')
-            .filter(Boolean)
-        );
+      const el = page.current;
+      if (!el) return;
+      const nh = Math.max(400, el.offsetHeight);
+      setH((old) => (old === nh ? old : nh));
+      const nx = Array.from(el.querySelectorAll('.kbody > h2'))
+        .map((e) => (e.textContent ?? '').replace(/\s*\[\^\d{1,3}\]/g, '').trim())
+        .filter(Boolean);
+      setHeads((old) => (old.length === nx.length && old.every((x, i) => x === nx[i]) ? old : nx));
     }, 600);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -996,7 +998,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                   className="m-tap m-olrow"
                   onClick={() => {
                     setSheet(null);
-                    const el = page.current?.querySelectorAll('.kbody > h2')[i] as HTMLElement | undefined;
+                    const el = Array.from(page.current?.querySelectorAll<HTMLElement>('.kbody > h2') ?? []).filter((h) => h.textContent?.trim())[i];
                     if (el && view.current)
                       view.current.scrollTo({
                         top: el.offsetTop * z - 12,
@@ -1175,12 +1177,15 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const paused = !row.ended_at && !!pause.pausedAt;
   const s = protoElapsed(row.created_at, row.ended_at, paused ? pause.pausedAt! : now, pause);
   const p2 = (n: number) => String(n).padStart(2, '0');
-  const clock = s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
+  const clock =
+    !row.ended_at && s >= LONG_OPEN
+      ? openSince(row.created_at)
+      : s >= 3600
+        ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`
+        : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
   const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const nameOf = (uid: string) => assigneeName(uid, everyone, ctx.userId);
   const savePeople = (next: string[]) => doc?.getMap<string[]>('meta').set('people', next);
-  const tasks = lines.filter((l) => l.kind === 'task' && l.text.trim());
-  const decisions = lines.filter((l) => l.kind === 'decision' && l.text.trim());
 
   return (
     <div className="m-pr">
@@ -1191,7 +1196,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
           </svg>
         </a>
         <span className="m-crumb">{row.folder ?? 'Privat'}</span>
-        <span className="m-clock" style={{ color: row.ended_at || paused ? '#8A867F' : '#1F1E1D' }}>
+        <span className="m-clock" style={{ color: row.ended_at || paused ? '#716D67' : '#1F1E1D' }}>
           {!row.ended_at && !paused && <span className="m-dot" aria-hidden="true" />}
           {paused && (
             <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-label="Pause">

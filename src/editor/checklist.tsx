@@ -79,7 +79,13 @@ function chipsDom(editor: Editor, node: PMNode, pos: number) {
     s.className = 'kchip-who';
     s.dataset.k = 'who';
     s.dataset.pos = String(pos);
-    s.innerHTML = `<span class="kav" style="background:${t.bg};color:${t.fg}">${initial(p?.name || p?.email || '?')}</span>`;
+    // ohne innerHTML: der Name kommt von anderen Personen
+    const av = document.createElement('span');
+    av.className = 'kav';
+    av.style.background = t.bg;
+    av.style.color = t.fg;
+    av.textContent = initial(p?.name || p?.email || '?');
+    s.append(av);
     s.append(nm);
     el.append(s);
   }

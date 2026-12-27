@@ -231,7 +231,7 @@ export function FolderCrumb({
               <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
             </svg>
             <span style={{ flex: 1, minWidth: 0 }}>{f.name || 'Ohne Namen'}</span>
-            {f.team && <span style={{ fontSize: 12, color: '#8A867F' }}>{f.team}</span>}
+            {f.team && <span style={{ fontSize: 12, color: '#716D67' }}>{f.team}</span>}
             {page.folder_id === f.id && (
               <svg {...svg(2.2)}>
                 <path d="M5 12l5 5 9-10" />
@@ -768,7 +768,7 @@ export function ShareMenu({
                   <div className="klinkbox">
                     <span className="klink" title="Öffentlicher Link zu diesem Dokument">
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        <span style={{ color: '#8A867F' }}>{SHARE_BASE.replace(/^https?:\/\//, '')}</span>
+                        <span style={{ color: '#716D67' }}>{SHARE_BASE.replace(/^https?:\/\//, '')}</span>
                         {share.id}
                       </span>
                     </span>
@@ -876,7 +876,7 @@ export function CreatedChip({ id, created, isOwner }: { id: string; created: str
         aria-haspopup="dialog"
         aria-expanded={pop.open}
       >
-        <span style={{ color: '#8A867F' }}>Erstellt</span> {label}
+        <span style={{ color: '#5F5B56' }}>Erstellt</span> {label}
       </button>
       <KPop state={pop} label="Erstelldatum ändern" style={{ left: 0, top: 'calc(100% + 6px)', width: 284, padding: 12, gap: 10, zIndex: 30 }}>
         <span className="kpop-t">Erstelldatum · nur Inhaber*in</span>
@@ -949,7 +949,7 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
     today.setHours(0, 0, 0, 0);
     const days = Math.round((d.getTime() - today.getTime()) / 864e5);
     const lab = 'Frist ' + d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-    if (done) chip = { label: lab, rest: 'erledigt', bg: '#E7E7E3', ink: '#8A867F', clock: false };
+    if (done) chip = { label: lab, rest: 'erledigt', bg: '#E7E7E3', ink: '#716D67', clock: false };
     else if (days < 0) {
       const n = -days;
       chip = {
@@ -1034,7 +1034,9 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
   const lock = useRef(0);
   // Überschriften immer frisch aus dem Editor holen: Yjs kann die DOM-Knoten jederzeit ersetzen
   // Überschriften und Trenner (Abschnitte) in Reihenfolge
-  const nameOf = (el: HTMLElement) => (el.matches('h2') ? el.textContent!.trim() : (el.querySelector('[data-divider]')?.getAttribute('data-name') || 'Abschnitt'));
+  // Fußnoten-Zeichen („[^1]“) in der Gliederung weglassen
+  const nameOf = (el: HTMLElement) =>
+    el.matches('h2') ? el.textContent!.replace(/\s*\[\^\d{1,3}\]/g, '').trim() : el.querySelector('[data-divider]')?.getAttribute('data-name') || 'Abschnitt';
   const els = () =>
     editor
       ? (Array.from(editor.view.dom.querySelectorAll(':scope > h2, :scope > .node-divider')) as HTMLElement[]).filter((el) => !el.matches('h2') || el.textContent?.trim())
@@ -1107,7 +1109,7 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
                 aria-current={on}
                 title={h.text}
                 // Trenner über die ganze Breite der Gliederung
-                style={{ color: on ? '#1F1E1D' : '#8A867F', width: h.div ? '100%' : undefined }}
+                style={{ color: on ? '#1F1E1D' : '#716D67', width: h.div ? '100%' : undefined }}
                 onClick={(e) => {
                   e.preventDefault();
                   const el = els()[i];
@@ -1497,7 +1499,7 @@ export function Dock({
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                       <strong style={{ fontWeight: 600, color: '#1F1E1D' }}>{c.author_name || 'Jemand'}</strong>
-                      <span style={{ color: '#8A867F' }}>· {when(c.created_at)}</span>
+                      <span style={{ color: '#716D67' }}>· {when(c.created_at)}</span>
                       {isMe && <span className="kat-me">@ dich</span>}
                     </span>
                     <span className="kclamp">{c.body}</span>

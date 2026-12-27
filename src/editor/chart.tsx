@@ -4,6 +4,8 @@
 import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
+import { barsFromGrid } from './moduleData';
+import { footnoteText } from './footnotes';
 import { colIdx, de, isTextCol, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
@@ -73,7 +75,6 @@ export function defaultSpec(editor: Editor): Spec {
   const g = grid as ReturnType<typeof parseGrid>;
   if (!g || g.cols.length < 2) return { bars: [blankBar()], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
   const vc = Math.max(1, g.cols.findIndex((_c, i) => i > 0 && !isTextCol(g, i)));
-  const T = g.name + '!';
   return {
     bars: [],
     source: g.name,
@@ -103,21 +104,7 @@ function tableBars(editor: Editor, s: Spec): { bars: Bar[]; cols: { ci: number; 
     }
   });
   const G = g as ReturnType<typeof parseGrid>;
-  if (!G) return null;
-  const T = G.name + '!';
-  const cols = G.cols.map((c, ci) => ({ ci, name: c.name || 'Spalte ' + LET(ci), fmt: c.fmt })).filter((c) => c.ci > 0 && !isTextCol(G, c.ci));
-  const dark = Math.min(Math.max(1, s.dark ?? 1), G.cols.length - 1);
-  return {
-    cols,
-    bars: G.rows.map((r, ri) => ({
-      id: 't' + r.k,
-      title: `=${T}A${ri + 2}`,
-      sub: '',
-      v1: `=${T}${LET(dark)}${ri + 2}`,
-      v2: s.light != null && s.light < G.cols.length ? `=${T}${LET(s.light)}${ri + 2}` : '',
-      color: s.tcol?.[r.k] ?? 0
-    }))
-  };
+  return G ? barsFromGrid(G, s) : null;
 }
 
 function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
@@ -186,8 +173,8 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     const has = okN(v.a);
     const err = v.a != null && isNaN(v.a);
     const inside = bb > 78;
-    const name = fxText(b.title, reg) || 'Ohne Titel';
-    const sub = fxText(b.sub, reg);
+    const name = footnoteText(fxText(b.title, reg)) || 'Ohne Titel';
+    const sub = footnoteText(fxText(b.sub, reg));
     return {
       b,
       fr: firstRef(b),
@@ -291,11 +278,6 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const scales: [Spec['scale'], string][] = [
     ['pct', '0–100 %'],
     ['auto', 'Bis größter Wert']
-  ];
-  const sorts: [Spec['sort'], string][] = [
-    ['table', 'Wie angelegt'],
-    ['desc', 'Höchste zuerst'],
-    ['asc', 'Niedrigste zuerst']
   ];
   const insBar = (at: number) => {
     const b = blankBar();
@@ -467,7 +449,11 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                 </div>
               );
             })}
-            {!rows.length && <p style={{ margin: '12px 0', fontSize: 13, color: '#6B6863' }}>Noch keine Balken.</p>}
+            {!rows.length && (
+              <p style={{ margin: '12px 0', fontSize: 13, color: '#6B6863' }}>
+                {stored.source && !tb ? `Die Tabelle „${stored.source}“ gibt es nicht mehr${editable ? ' – im Daten-Menü eine andere wählen.' : '.'}` : 'Noch keine Balken.'}
+              </p>
+            )}
             <div aria-hidden="true" className="kgridl" style={{ zIndex: 2 }}>
               {[0, 1, 2, 3].map((i) => (
                 <span key={i} style={{ borderLeft: '1px solid rgba(242, 243, 241,0.45)', borderRight: i === 3 ? '1px solid rgba(242, 243, 241,0.45)' : undefined }} />

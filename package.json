@@ -5,7 +5,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "tauri": "tauri",
-    "build:web": "rolldown src/editor/sheetEngine.ts --format esm --file web/sheet.js"
+    "build:web": "rolldown src/editor/webEntry.ts --format esm --file web/sheet.js"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",

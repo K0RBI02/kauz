@@ -64,7 +64,12 @@ function sections(doc: PMNode) {
   return out;
 }
 
-/** Erklärungen ans Ende ihres Abschnitts bringen (nicht im Abschnitt, in dem gerade geschrieben wird). */
+/**
+ * Erklärungen ans Ende ihres Abschnitts bringen (nicht im Abschnitt, in dem gerade geschrieben wird).
+ * Verschoben werden nur die Erklärungs-Zeilen selbst; Tabellen, Diagramme und Text dazwischen bleiben
+ * unangetastet (sonst würden sie neu angelegt und Änderungen anderer daran gingen verloren).
+ * Doppelte Erklärungen (gleicher Text, z. B. nach gleichzeitigem Ordnen auf zwei Geräten) fallen weg.
+ */
 function tidy(state: EditorState): Transaction | null {
   const doc = state.doc;
   const sel = state.selection.$from;
@@ -72,12 +77,14 @@ function tidy(state: EditorState): Transaction | null {
   const starts: number[] = [];
   doc.forEach((_n, o) => starts.push(o));
   let tr: Transaction | null = null;
-  // von hinten nach vorn, damit die Positionen davor gültig bleiben
   for (const [a, b] of sections(doc).reverse()) {
     // solange man im Abschnitt schreibt, bleibt alles, wo es ist; geordnet wird beim Verlassen
     if (cursorIdx >= a && cursorIdx < b) continue;
-    const defs: { i: number; n: number }[] = [];
-    for (let i = a; i < b; i++) if (isDef(doc.child(i))) defs.push({ i, n: +DEF.exec(doc.child(i).textContent)![1] });
+    const defs: { i: number; n: number; t: string }[] = [];
+    for (let i = a; i < b; i++) {
+      const c = doc.child(i);
+      if (isDef(c)) defs.push({ i, n: +DEF.exec(c.textContent)![1], t: c.textContent.trim() });
+    }
     if (!defs.length) continue;
     // Ende des Inhalts: letzter Knoten, der weder Erklärung noch leerer Absatz ist
     let last = a - 1;
@@ -85,21 +92,21 @@ function tidy(state: EditorState): Transaction | null {
       const c = doc.child(i);
       if (!isDef(c) && !(c.type.name === 'paragraph' && !c.textContent.trim() && c.childCount === 0)) last = i;
     }
-    const sorted = [...defs].sort((x, y) => x.n - y.n);
-    const inPlace = defs.every((d, k) => d.i === last + 1 + k && d.i === sorted[k].i);
+    const seen = new Set<string>();
+    const keep = defs.filter((d) => (seen.has(d.t) ? false : (seen.add(d.t), true)));
+    const sorted = [...keep].sort((x, y) => x.n - y.n);
+    const inPlace = keep.length === defs.length && defs.every((d, k) => d.i === last + 1 + k && d.i === sorted[k].i);
     if (inPlace) continue;
-    // nur den betroffenen Teil neu ordnen: ab der ersten Erklärung bzw. dem Inhaltsende bis Abschnittsende
-    const from = Math.min(defs[0].i, last + 1);
-    const keep: PMNode[] = [];
-    const tail: PMNode[] = [];
-    for (let i = from; i < b; i++) {
-      if (isDef(doc.child(i))) continue;
-      (i <= last ? keep : tail).push(doc.child(i));
-    }
-    const next = [...keep, ...sorted.map((d) => doc.child(d.i)), ...tail];
-    const end = starts[b - 1] + doc.child(b - 1).nodeSize;
     tr = tr ?? state.tr;
-    tr.replaceWith(starts[from], end, Fragment.from(next));
+    // Einfügestelle: direkt hinter dem Inhalt (vor leeren Absätzen am Abschnittsende)
+    const at = last >= a ? starts[last] + doc.child(last).nodeSize : starts[a];
+    const nodes = sorted.map((d) => doc.child(d.i));
+    for (const d of [...defs].reverse()) {
+      const from = tr.mapping.map(starts[d.i]);
+      const to = tr.mapping.map(starts[d.i] + doc.child(d.i).nodeSize);
+      tr.delete(from, to);
+    }
+    tr.insert(tr.mapping.map(at, -1), Fragment.from(nodes));
   }
   return tr;
 }

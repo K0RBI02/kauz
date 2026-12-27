@@ -3,7 +3,7 @@ import { previewFromUpdates } from '../lib/indexer';
 import { AUTHOR_NAME } from '../lib/names';
 import { Wordmark } from '../components/Wordmark';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { db, ftsAvailable } from '../lib/db';
+import { db } from '../lib/db';
 import {
   createFolder,
   createPage,

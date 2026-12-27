@@ -268,6 +268,12 @@ Ohne diese Migration funktioniert alles wie bisher. Mit ihr bleibt dauerhaft ges
 2. Danach `backend/sync-config.yaml` in PowerSync neu deployen (erst die Migration, dann die Sync-Regeln).
 3. Kauz neu starten.
 
+## Kommentare schützen (Migration 013)
+
+Bisher konnte jeder, der kommentieren darf, auch Text und Autor fremder Kommentare ändern. Mit der Migration ändern Text und Verankerung nur noch die Verfasser; „Erledigt“ kann weiterhin jeder setzen.
+
+1. `backend/migrations/013_comment_guard.sql` im SQL-Editor ausführen. Ändert keine Daten, die App braucht kein Update dafür.
+
 ## Umstieg von Fude auf Kauz
 
 Die App heißt jetzt Kauz, mit neuer App-Kennung (`dev.k0rbi02.kauz`) und neuem Link-Schema (`kauz://`).

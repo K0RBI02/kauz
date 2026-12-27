@@ -28,12 +28,14 @@ fn target(dir: &Path, title: &str) -> PathBuf {
 }
 
 fn open_file(p: &Path) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(p).spawn();
-    #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open").arg(p).spawn();
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(p).spawn();
+    // Im Standardprogramm öffnen. Unter Windows über ShellExecute (opener) statt „cmd /C start“:
+    // dort würde ein „&“ im Dateinamen (Dokumenttitel) als Befehlstrenner gelesen und ausgeführt.
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if let Err(e) = opener::open(p) {
+        log::warn!("PDF nicht geöffnet: {e}");
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let _ = p;
 }
 
 #[tauri::command]
@@ -58,6 +60,24 @@ pub async fn save_pdf<R: Runtime>(window: WebviewWindow<R>, title: String) -> Re
     Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
+/// Druck-PDFs von früher (älter als ein Tag) wegräumen, damit sich im Temp-Ordner nichts ansammelt.
+#[cfg(windows)]
+fn clean_old(dir: &Path) {
+    let Ok(list) = std::fs::read_dir(dir) else { return };
+    let day = Duration::from_secs(24 * 3600);
+    for e in list.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > day);
+        if old {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 /// Drucken unter Windows: Der Druckdialog der Webansicht lässt die Fußzeile (Kauz-Logo, „Seite x
 /// von y“) weg. Darum wird erst wie beim PDF-Export ein PDF geschrieben (dort stimmt alles), dann in
 /// einem eigenen Fenster gezeigt und dessen Druckdialog geöffnet. Gedruckt wird so genau das PDF.
@@ -68,6 +88,7 @@ pub async fn print_doc<R: Runtime>(window: WebviewWindow<R>, title: String) -> R
     use tauri::{WebviewUrl, WebviewWindowBuilder};
     let dir = std::env::temp_dir().join("Kauz-Druck");
     let _ = std::fs::create_dir_all(&dir);
+    clean_old(&dir);
     let path = target(&dir, &title);
     let (tx, rx) = mpsc::channel::<Result<(), String>>();
     write(&window, path.clone(), tx)?;
@@ -121,7 +142,7 @@ pub async fn print_doc<R: Runtime>(window: WebviewWindow<R>, _title: String) -> 
             use webkit2gtk::PrintOperationExt;
             let op = webkit2gtk::PrintOperation::new(&pv.inner());
             let page = gtk::PageSetup::new();
-            page.set_paper_size(&gtk::PaperSize::new(Some(&gtk::PAPER_NAME_A4)));
+            page.set_paper_size(&gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4)));
             page.set_top_margin(18.0, gtk::Unit::Mm);
             page.set_bottom_margin(20.0, gtk::Unit::Mm);
             page.set_left_margin(20.0, gtk::Unit::Mm);
@@ -162,12 +183,12 @@ fn write<R: Runtime>(window: &WebviewWindow<R>, path: PathBuf, tx: mpsc::Sender<
             let op = webkit2gtk::PrintOperation::new(&pv.inner());
             let s = gtk::PrintSettings::new();
             s.set_printer(&printer);
-            s.set(&gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+            s.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
             let uri = glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default();
-            s.set(&gtk::PRINT_SETTINGS_OUTPUT_URI, Some(uri.as_str()));
+            s.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(uri.as_str()));
             op.set_print_settings(&s);
             let page = gtk::PageSetup::new();
-            page.set_paper_size(&gtk::PaperSize::new(Some(&gtk::PAPER_NAME_A4)));
+            page.set_paper_size(&gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4)));
             // WebKitGTK übernimmt die Seitenränder aus @page nicht, daher hier wie im Druck-CSS
             page.set_top_margin(18.0, gtk::Unit::Mm);
             page.set_bottom_margin(20.0, gtk::Unit::Mm);

@@ -61,7 +61,7 @@ export function MentionList({
               {p.user_id === ALL_ID ? '@' : initial(p.name || p.email)}
             </span>
             {p.user_id === ALL_ID ? 'alle' : mentionName(p)}
-            {isGuest(p.user_id) && <span style={{ marginLeft: 'auto', fontSize: 11, color: '#8A867F' }}>Gast</span>}
+            {isGuest(p.user_id) && <span style={{ marginLeft: 'auto', fontSize: 11, color: '#716D67' }}>Gast</span>}
           </button>
         );
       })}

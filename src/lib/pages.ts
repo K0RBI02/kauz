@@ -67,7 +67,15 @@ export async function ensureWorkspace(userId: string): Promise<string> {
   );
   await db.writeTransaction(async (tx) => {
     await tx.execute("INSERT INTO workspaces (id, name, owner_id, kind, created_at) VALUES (?, ?, ?, 'personal', ?)", [ws, 'Meine Notizen', userId, t]);
-    await tx.execute('INSERT INTO workspace_members (id, workspace_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)', [uuid(), ws, userId, 'owner', t]);
+    await tx.execute('INSERT INTO workspace_members (id, workspace_id, user_id, role, name, email, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [
+      uuid(),
+      ws,
+      userId,
+      'owner',
+      me?.name ?? '',
+      me?.email ?? '',
+      t
+    ]);
     await tx.execute('INSERT INTO folders (id, workspace_id, name, team, pos, owner_id, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)', [
       folder,
       ws,

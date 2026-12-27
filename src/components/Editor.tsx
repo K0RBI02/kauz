@@ -50,7 +50,7 @@ function LoadedEditor({
     {
       editable: !readOnly,
       extensions: [...docExtensions(), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
-      editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de' } },
+      editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de', 'aria-label': 'Dokumentinhalt' } },
       onUpdate: ({ editor: e, transaction }) => {
         // Checklisten-Punkte mit Person/Termin als Aufgaben ablegen (nur eigene Änderungen)
         if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;

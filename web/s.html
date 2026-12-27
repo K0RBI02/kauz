@@ -55,10 +55,20 @@
   .trk em span { opacity: .75; }
   .axis { display: grid; grid-template-columns: 150px 1fr; column-gap: 18px; margin-top: 6px; }
   .axis div { display: flex; justify-content: space-between; font: 11px 'JetBrains Mono', ui-monospace, monospace; color: var(--mute); }
-  .mod .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 12px; color: #55524e; }
+  .mod > .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 12px; color: #55524e; }
   .leg { display: inline-flex; align-items: center; gap: 6px; }
   .leg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; margin-left: 10px; }
   .leg i:first-child { margin-left: 0; }
+  sup.fn { font-size: .68em; line-height: 0; margin-left: 1px; color: var(--mute); }
+  .fndef { font-size: 13px; color: var(--mute); margin: 0 0 4px; }
+  .fndef.first { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); max-width: 160px; overflow: visible; white-space: nowrap; }
+  .fndef.first span { display: inline-block; white-space: normal; width: 600px; max-width: calc(100vw - 48px); }
+  .divider { display: flex; align-items: center; gap: 14px; margin: 40px 0 18px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 3px; border-radius: 2px; background: #D7D6D1; }
+  .divider.blank::before { flex: 1; } .divider.blank::after { display: none; }
+  .lc svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .lc .ax { font: 11px 'JetBrains Mono', ui-monospace, monospace; fill: var(--mute); }
+  .lc .lb { font-size: 12px; fill: #55524e; }
   @media print { header { display: none; } main { padding: 0; } }
 </style>
 <script src="/config.js"></script>
@@ -75,11 +85,19 @@
 <main id="main"><p class="msg">Lade …</p></main>
 <script type="module">
   import * as Y from 'https://esm.sh/yjs@13.6.27';
-  import { calc, parseGrid, fxNum, fxText, de, pct, LET } from '/sheet.js';
+  import { calc, parseGrid, fxNum, fxText, de, pct, barsFromGrid, linesFromGrid, niceStep } from '/sheet.js';
   let REG = { byName: () => null };
 
   const main = document.getElementById('main');
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  // Werte, die in style="" landen, nur aus erlaubten Formen übernehmen (Inhalt kommt aus dem Dokument)
+  const align = (a) => (a === 'left' || a === 'center' || a === 'right' ? a : 'left');
+  const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? c : '');
+  const px = (n, d) => (Number.isFinite(+n) && +n > 0 && +n < 2000 ? Math.round(+n) : d);
+  // Fußnoten „[^1]“ hochgestellt (nach dem Escapen, damit kein HTML durchrutscht)
+  const fn = (html) => html.replace(/\[\^(\d{1,3})\](?!:)/g, '<sup class="fn">$1</sup>');
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const fnPlain = (t) => String(t).replace(/\[\^(\d{1,3})\](?!:)/g, (_m, n) => n.replace(/\d/g, (d) => SUP[+d]));
   const fail = (t) => (main.innerHTML = `<p class="msg">${esc(t)}</p>`);
 
   // Teil-ID aus /s/<id> oder ?sid=<id>
@@ -90,7 +108,7 @@
   function text(t) {
     return t.toDelta().map((d) => {
       if (typeof d.insert !== 'string') return '';
-      let s = esc(d.insert);
+      let s = fn(esc(d.insert));
       const a = d.attributes || {};
       if (a.code) s = `<code>${s}</code>`;
       if (a.bold) s = `<strong>${s}</strong>`;
@@ -102,11 +120,26 @@
   const kids = (n) => n.toArray().map(node).join('');
   const hm = (iso) => { if (!iso) return ''; const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
+  let prevDef = false;
   function node(n) {
     if (n instanceof Y.XmlText) return text(n);
     const a = n.getAttributes();
+    if (n.nodeName !== 'paragraph') prevDef = false;
     switch (n.nodeName) {
-      case 'paragraph': return `<p>${kids(n) || '<br>'}</p>`;
+      case 'paragraph': {
+        // Erklärung einer Fußnote: „[^1]: …“ → kleine Zeile mit hochgestellter Nummer
+        const raw = n.toArray().map((k) => (k instanceof Y.XmlText ? k.toString() : '')).join('');
+        const m = /^\[\^(\d{1,3})\]:\s?/.exec(raw);
+        if (m) {
+          const first = !prevDef;
+          prevDef = true;
+          return `<p class="fndef${first ? ' first' : ''}"><span><sup class="fn">${m[1]}</sup> ${fn(esc(raw.slice(m[0].length)))}</span></p>`;
+        }
+        prevDef = false;
+        return `<p>${kids(n) || '<br>'}</p>`;
+      }
+      case 'divider': return `<div class="divider${a.name ? '' : ' blank'}">${a.name ? `<span>${esc(a.name)}</span>` : ''}</div>`;
+      case 'linechart': return linechart(a.spec);
       case 'heading': return a.level >= 3 ? `<h3>${kids(n)}</h3>` : `<h2>${kids(n)}</h2>`;
       case 'bulletList': return `<ul>${kids(n)}</ul>`;
       case 'orderedList': return `<ol>${kids(n)}</ol>`;
@@ -135,14 +168,15 @@
   // Tabelle mit berechneten Werten (wie in der App, nur lesen)
   function sheet(g) {
     if (!g) return '';
-    const C = calc(g);
-    const head = g.cols.map((c, ci) => `<th style="text-align:${c.align};width:${c.w || (ci ? 100 : 156)}px">${esc(c.name)}</th>`).join('');
+    const C = REG.byName(g.name) || calc(g, REG);
+    const head = g.cols.map((c, ci) => `<th style="text-align:${align(c.align)};width:${px(c.w, ci ? 100 : 156)}px">${esc(fnPlain(c.name))}</th>`).join('');
     const rows = [];
     for (let r = 2; r <= C.footRow; r++) {
       const foot = r === C.footRow;
       rows.push(`<tr class="${foot ? 'foot' : ''}">` + g.cols.map((c, ci) => {
         const st = C.stOf(r - 2, ci, foot);
-        return `<td style="text-align:${C.alOf(r - 2, ci, foot)}${st.bg ? ';background:' + st.bg : ''}">${esc(C.display(ci, r))}</td>`;
+        const bg = color(st.bg);
+        return `<td style="text-align:${align(C.alOf(r - 2, ci, foot))}${bg ? ';background:' + bg : ''}">${esc(fnPlain(C.display(ci, r)))}</td>`;
       }).join('') + '</tr>');
     }
     return `<div class="mod"><div class="grid"><table class="sheet"><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}</div>`;
@@ -151,6 +185,8 @@
   const BARCOL = [['#2E62B8', '#DDE8F4'], ['#3E9B62', '#D5EBDD'], ['#C98A1E', '#F3E3C3'], ['#8A5CC2', '#E6DCF3'], ['#C0504D', '#F3D9D8'], ['#55524E', '#D7D6D1']];
   function chart(raw) {
     let s; try { s = JSON.parse(raw || '{}'); } catch { return ''; }
+    // Werte direkt aus einer Tabelle („Aus Tabelle“ im Daten-Menü)
+    if (s.source) { const g = GRIDS.get(String(s.source).toLowerCase()); s.bars = g ? barsFromGrid(g, s).bars : []; }
     const bars = s.bars || []; const auto = s.scale === 'auto';
     const ok = (v) => v != null && !isNaN(v);
     const vals = bars.map((b) => ({ a: fxNum(b.v1, REG), b: fxNum(b.v2, REG) }));
@@ -161,23 +197,69 @@
     if (s.sort === 'desc') rows.sort((x, y) => (y.v.a ?? -1e9) - (x.v.a ?? -1e9));
     if (s.sort === 'asc') rows.sort((x, y) => (x.v.a ?? -1e9) - (y.v.a ?? -1e9));
     const out = rows.map(({ b, v }) => {
-      const [c1, c2] = BARCOL[b.color || 0] || BARCOL[0];
+      const [c1, c2] = BARCOL[+b.color || 0] || BARCOL[0];
       const a = toP(v.a), bb = ok(v.b) ? Math.max(a, toP(v.b)) : a;
       const lab = ok(v.a) ? `<b>${fmt(v.a)}</b>${ok(v.b) && bb > a ? ' <span>bis ' + fmt(v.b) + '</span>' : ''}` : '–';
-      return `<div class="crow"><div><b>${esc(fxText(b.title, REG) || 'Ohne Titel')}</b><small>${esc(fxText(b.sub, REG))}</small></div><span class="trk"><i style="width:${a}%;background:${c1}"></i><i style="width:${bb - a}%;background:${c2}"></i><em style="left:calc(${bb}% + 8px)">${lab}</em></span></div>`;
+      return `<div class="crow"><div><b>${esc(fnPlain(fxText(b.title, REG)) || 'Ohne Titel')}</b><small>${esc(fnPlain(fxText(b.sub, REG)))}</small></div><span class="trk"><i style="width:${a}%;background:${c1}"></i><i style="width:${bb - a}%;background:${c2}"></i><em style="left:calc(${bb}% + 8px)">${lab}</em></span></div>`;
     }).join('');
     const axis = (auto ? [0, .25, .5, .75, 1].map((f) => de(maxV * f, maxV * f < 10 ? 1 : 0)) : ['0 %', '25 %', '50 %', '75 %', '100 %']).map((t) => `<span>${t}</span>`).join('');
-    const c = BARCOL[(bars[0] && bars[0].color) || 0] || BARCOL[0];
+    const c = BARCOL[(bars[0] && +bars[0].color) || 0] || BARCOL[0];
     const leg = s.legend !== false ? `<span class="leg"><i style="background:${c[0]}"></i>${esc(s.lg1 ?? 'Wert')}${vals.some((v) => ok(v.b)) ? `<i style="background:${c[1]}"></i>${esc(s.lg2 ?? 'Zusatz')}` : ''}</span>` : '<span></span>';
     return `<div class="mod">${out}<div class="axis"><span></span><div>${axis}</div></div><div class="foot">${leg}${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}</div></div>`;
   }
 
+  // Graph (Liniendiagramm), gleiche Daten wie in der App, als einfache SVG-Zeichnung
+  const LCOL = ['#2E62B8', '#3E9B62', '#C98A1E', '#8A5CC2', '#C0504D', '#55524E'];
+  function linechart(raw) {
+    let s; try { s = JSON.parse(raw || '{}'); } catch { return ''; }
+    let points = Array.isArray(s.points) ? s.points : [];
+    let lines = Array.isArray(s.lines) ? s.lines : [];
+    if (s.source) {
+      const g = GRIDS.get(String(s.source).toLowerCase());
+      if (!g) return '';
+      const t = linesFromGrid(g, !!s.byRow, LCOL.length);
+      points = t.points;
+      lines = t.lines.map((l, j) => ({ ...l, color: (s.tcol && s.tcol[l.id]) ?? j % LCOL.length }));
+    }
+    const hidden = Array.isArray(s.hidden) ? s.hidden : [];
+    lines = lines.filter((l) => !hidden.includes(l.id));
+    const vals = lines.map((l) => points.map((_p, i) => fxNum((l.values || [])[i], REG)));
+    const flat = vals.flat().filter((v) => v != null && !isNaN(v));
+    if (!points.length) return '';
+    const W = 720, H = 300, L = 48, R = 16, T = 12, B = 30;
+    let lo = flat.length ? Math.min(...flat) : 0, hi = flat.length ? Math.max(...flat) : 1;
+    if (s.zero !== false) lo = Math.min(0, lo);
+    if (hi === lo) hi = lo + 1;
+    const step = niceStep(hi - lo);
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const x = (i) => L + (points.length < 2 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    let svg = '';
+    for (let v = lo; v <= hi + step / 2; v += step) svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#DFDED9"/><text class="ax" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${esc(de(v, 2))}</text>`;
+    points.forEach((p, i) => (svg += `<text class="lb" x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(fnPlain(fxText(p, REG)))}</text>`));
+    lines.forEach((l, li) => {
+      const col = LCOL[+l.color || 0] || LCOL[0];
+      const pts = vals[li].map((v, i) => (v == null || isNaN(v) ? null : [x(i), y(v)]));
+      let d = '', pen = false;
+      pts.forEach((pt) => { if (!pt) { pen = false; return; } d += (pen ? 'L' : 'M') + pt[0].toFixed(1) + ' ' + pt[1].toFixed(1); pen = true; });
+      svg += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2"/>`;
+      pts.forEach((pt) => pt && (svg += `<circle cx="${pt[0]}" cy="${pt[1]}" r="3.5" fill="#fff" stroke="${col}" stroke-width="2"/>`));
+    });
+    const leg = s.legend !== false ? `<span class="leg">${lines.map((l) => `<i style="background:${LCOL[+l.color || 0] || LCOL[0]}"></i>${esc(fnPlain(String(l.name || '').trim().startsWith('=') ? fxText(l.name, REG) : l.name))}`).join('')}</span>` : '<span></span>';
+    return `<div class="mod lc"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Graph">${svg}</svg><div class="foot">${leg}${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}</div></div>`;
+  }
+
+  // alle Tabellen des Dokuments; jede rechnet mit dem Register, damit Bezüge zwischen Tabellen gehen
+  let GRIDS = new Map();
   function registry(frag) {
-    const calcs = [];
-    const walk = (n) => { if (n instanceof Y.XmlText) return; if (n.nodeName === 'sheet') { const g = parseGrid(n.getAttribute('grid')); if (g) calcs.push(calc(g)); return; } n.toArray().forEach(walk); };
+    const grids = [];
+    const walk = (n) => { if (n instanceof Y.XmlText) return; if (n.nodeName === 'sheet') { const g = parseGrid(n.getAttribute('grid')); if (g) grids.push(g); return; } n.toArray().forEach(walk); };
     frag.toArray().forEach(walk);
-    const by = new Map(calcs.map((c) => [c.name.toLowerCase(), c]));
-    return { byName: (nm) => (nm ? by.get(nm.toLowerCase()) : calcs[0]) || null };
+    GRIDS = new Map(grids.map((g) => [g.name.toLowerCase(), g]));
+    const by = new Map();
+    const reg = { byName: (nm) => (nm ? by.get(String(nm).toLowerCase()) : by.values().next().value) || null };
+    for (const g of grids) by.set(g.name.toLowerCase(), calc(g, reg));
+    return reg;
   }
 
   async function load() {

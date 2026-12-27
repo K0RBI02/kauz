@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { de, isTextCol, fxNum, fxText, parseGrid, rid } from './sheetEngine';
+import { linesFromGrid, niceStep } from './moduleData';
+import { footnoteText } from './footnotes';
+import { de, fxNum, fxText, parseGrid, rid } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
 import { flashRow, Note } from './sheet';
 
@@ -44,7 +46,7 @@ function parse(s: unknown): LSpec {
   }
 }
 
-/** Graph-Daten aus einer Tabelle: Spalte A = Punkte, jede Zahlenspalte = eine Linie (ohne Gesamt-Zeile). */
+/** Graph-Daten aus einer Tabelle (siehe linesFromGrid). */
 function fromTable(editor: Editor, name: string, byRow = false): { points: string[]; lines: Line[]; rowsK: string[] } | null {
   let g: ReturnType<typeof parseGrid> = null;
   editor.state.doc.forEach((n) => {
@@ -54,33 +56,7 @@ function fromTable(editor: Editor, name: string, byRow = false): { points: strin
     }
   });
   const G = g as ReturnType<typeof parseGrid>;
-  if (!G) return null;
-  const N = G.name + '!';
-  const rows = G.rows.map((_r, ri) => ri + 2);
-  const L = (ci: number) => String.fromCharCode(65 + ci);
-  if (byRow) {
-    // jede Zeile eine Linie, die Zahlenspalten sind die Punkte (Beschriftung aus der Kopfzeile)
-    const cols = G.cols.map((c, ci) => ({ c, ci })).filter(({ ci }) => ci > 0 && !isTextCol(G, ci));
-    return {
-      points: cols.map(({ ci }) => `=${N}${L(ci)}1`),
-      lines: rows.map((r, k) => ({ id: 'r' + G.rows[k].k, name: `=${N}A${r}`, color: k % COLORS.length, values: cols.map(({ ci }) => `=${N}${L(ci)}${r}`) })),
-      rowsK: G.rows.map((r) => r.k)
-    };
-  }
-  const lines: Line[] = [];
-  G.cols.forEach((c, ci) => {
-    if (ci === 0 || isTextCol(G, ci)) return;
-    lines.push({ id: 't' + ci, name: c.name || 'Spalte ' + (ci + 1), color: (lines.length) % COLORS.length, values: rows.map((r) => `=${N}${String.fromCharCode(65 + ci)}${r}`) });
-  });
-  return { points: rows.map((r) => `=${N}A${r}`), lines, rowsK: G.rows.map((r) => r.k) };
-}
-
-/** Runde Achsenschritte (1, 2, 2,5, 5 × 10ⁿ). */
-function niceStep(range: number, n = 4) {
-  const raw = range / n || 1;
-  const p = Math.pow(10, Math.floor(Math.log10(raw)));
-  const f = raw / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  return G ? linesFromGrid(G, byRow, COLORS.length) : null;
 }
 
 /** Kleines Eingabefeld direkt an einer Stelle im Graph (wie eine Tabellenzelle). */
@@ -193,9 +169,11 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const points = tab ? tab.points : spec.points;
   // Namen dürfen Formeln sein („=Tabelle1!A2“), angezeigt wird der Text
   const lines = tab
-    ? tab.lines.map((l, j) => ({ ...l, name: fxText(l.name, reg) || l.name, color: spec.tcol?.[l.id] ?? j % COLORS.length }))
-    : spec.lines.map((l) => ({ ...l, name: l.name.trim().startsWith('=') ? fxText(l.name, reg) : l.name }));
+    ? tab.lines.map((l, j) => ({ ...l, name: footnoteText(fxText(l.name, reg) || l.name), color: spec.tcol?.[l.id] ?? j % COLORS.length }))
+    : spec.lines.map((l) => ({ ...l, name: footnoteText(l.name.trim().startsWith('=') ? fxText(l.name, reg) : l.name) }));
   const own = !tab;
+  // Quelle gelöscht oder nicht mehr zu finden: sagen, statt still leer zu bleiben
+  const lost = !!spec.source && !tab;
 
   // Ausblenden über die Legende: beim Bearbeiten im Dokument gespeichert, beim Lesen nur für diese Ansicht
   const [localHidden, setLocalHidden] = useState<string[] | null>(null);
@@ -232,7 +210,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const x = (i: number) => (n <= 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (n - 1));
   const y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const fmt = (v: number) => de(v, Math.abs(step) < 1 ? 2 : Math.abs(v) >= 1000 ? 0 : 1);
-  const labels = points.map((p) => fxText(p, reg));
+  const labels = points.map((p) => footnoteText(fxText(p, reg)));
   const every = Math.max(1, Math.ceil(n / 12));
 
   // Ändern (nur eigene Werte; bei Tabellen nur Farben)
@@ -420,8 +398,14 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
             );
           })}
           {!has && (
-            <text x={(L + W - R) / 2} y={(T + H - B) / 2 - 24} textAnchor="middle" fontSize="13" fill="#8A867F">
-              {editable ? (own ? 'Punkt anklicken und Wert tippen · Rechtsklick für mehr' : 'Die Tabelle hat noch keine Zahlen') : 'Noch keine Werte'}
+            <text x={(L + W - R) / 2} y={(T + H - B) / 2 - 24} textAnchor="middle" fontSize="13" fill="#716D67">
+              {lost
+                ? `Die Tabelle „${spec.source}“ gibt es nicht mehr${editable ? ' – im Daten-Menü eine andere wählen' : ''}`
+                : editable
+                  ? own
+                    ? 'Punkt anklicken und Wert tippen · Rechtsklick für mehr'
+                    : 'Die Tabelle hat noch keine Zahlen'
+                  : 'Noch keine Werte'}
             </text>
           )}
         </svg>

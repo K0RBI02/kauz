@@ -408,14 +408,14 @@ function ProtoSide({ lines, members, meId }: { lines: LineInfo[]; members: Membe
           const a = l.assignee || '';
           const m = a ? members.find((x) => x.user_id === a) ?? { user_id: a, name: assigneeName(a, members, meId), email: '' } : undefined;
           const nm = m ? (m.user_id === meId ? 'Du' : assigneeName(a, members, meId)) : 'Ohne Person';
-          const t = m ? (a === 'alle' ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(m.user_id, meId)) : { bg: '#E2E1DC', fg: '#8A867F' };
+          const t = m ? (a === 'alle' ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(m.user_id, meId)) : { bg: '#E2E1DC', fg: '#716D67' };
           return (
             <button key={l.id} className="pr-item" onClick={() => jump(l.id)}>
               <span className="pr-item-av" style={{ background: t.bg, color: t.fg }}>
                 {m ? (a === 'alle' ? '@' : initial(m.name || m.email)) : '?'}
               </span>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ fontSize: 14, lineHeight: 1.4, textDecoration: l.done ? 'line-through' : undefined, color: l.done ? '#8A867F' : undefined }}>
+                <span style={{ fontSize: 14, lineHeight: 1.4, textDecoration: l.done ? 'line-through' : undefined, color: l.done ? '#716D67' : undefined }}>
                   {l.text}
                 </span>
                 <span style={{ fontSize: 12, color: '#6B6863' }}>{nm}</span>

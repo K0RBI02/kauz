@@ -61,6 +61,76 @@ const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 export const unSup = (t: string) => [...t].map((ch) => (SUPD.includes(ch) ? String(SUPD.indexOf(ch)) : ch)).join('');
 export const fixFnSup = (v: string) => v.replace(/\[\^?([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_m, d: string) => '[^' + unSup(d));
 
+/**
+ * Kleiner Rechner für die fertig eingesetzte Formel (nur Zahlen, + - * / ^, Klammern).
+ * Ersetzt das frühere Function(): kein Ausführen von Code, und „^“ geht wie in Excel (links gebunden,
+ * Vorzeichen zuerst: -2^2 = 4). Fehler oder Unendlich → NaN.
+ */
+export function arith(src: string): number {
+  const t = src.replace(/\s+/g, '');
+  let i = 0;
+  const num1 = (): number => {
+    const m = /^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?/i.exec(t.slice(i));
+    if (!m) throw 0;
+    i += m[0].length;
+    return parseFloat(m[0]);
+  };
+  const primary = (): number => {
+    if (t[i] === '(') {
+      i++;
+      const v = expr();
+      if (t[i] !== ')') throw 0;
+      i++;
+      return v;
+    }
+    return num1();
+  };
+  const unary = (): number => {
+    if (t[i] === '-') return i++, -unary();
+    if (t[i] === '+') return i++, unary();
+    return primary();
+  };
+  const power = (): number => {
+    let v = unary();
+    while (t[i] === '^') {
+      i++;
+      v = Math.pow(v, unary());
+    }
+    return v;
+  };
+  const term = (): number => {
+    let v = power();
+    while (t[i] === '*' || t[i] === '/') {
+      const op = t[i++];
+      const r = power();
+      v = op === '*' ? v * r : v / r;
+    }
+    return v;
+  };
+  const expr = (): number => {
+    let v = term();
+    while (t[i] === '+' || t[i] === '-') {
+      const op = t[i++];
+      const r = term();
+      v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  };
+  try {
+    if (!t) return NaN;
+    const v = expr();
+    return i === t.length && isFinite(v) ? v : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
+/** Zahl als Text für den Rechner, ohne Exponent („1e-7“ würde sonst wie ein Zellbezug „E7“ aussehen). */
+const js = (n: number) => (String(n).includes('e') ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : String(n));
+
+/** Platzhalter für einen Bezug, dessen Zeile oder Spalte gelöscht wurde (Anzeige „#BEZUG“). */
+export const BAD_REF = '§BEZUG';
+
 export const LET = (i: number) => String.fromCharCode(65 + i);
 export const colIdx = (L: string) => L.toUpperCase().charCodeAt(0) - 65;
 
@@ -209,7 +279,13 @@ export function calc(g: Grid, ext?: Registry): Calc {
       }
       return v || 0;
     };
-    ex = ex.replace(/(SUMME|MIN|MAX|MITTELWERT|ANZAHL)\(([^()]*)\)/g, (_m, fn: string, args: string) => {
+    if (ex.includes(BAD_REF.toUpperCase())) return NaN;
+    // innerste Funktion zuerst, so lange, bis keine mehr übrig ist (auch verschachtelt: SUMME(B2;MAX(C2:C4)))
+    // Inhalt ohne Klammern – außer schon ausgerechneten Ergebnissen innerer Funktionen wie „(9)“
+    const FNRE = /(SUMME|MIN|MAX|MITTELWERT|ANZAHL)\(((?:[^()]|\([-0-9.E]+\))*)\)/g;
+    for (let guard = 0; guard < 50 && FNRE.test(ex); guard++) {
+      FNRE.lastIndex = 0;
+      ex = ex.replace(FNRE, (_m, fn: string, args: string) => {
       const all = fn === 'SUMME';
       const vals: number[] = [];
       for (const part of args.split(';')) {
@@ -229,10 +305,13 @@ export function calc(g: Grid, ext?: Registry): Calc {
         } else if (one) {
           const v = cellVal(one[1], colIdx(one[2]), +one[3], all);
           if (v != null) vals.push(v);
+        } else if (/^[-+]?[0-9.,]+%?$/.test(t)) {
+          vals.push(num(t));
         } else {
-          const v = num(t);
-          if (/^[-+]?[0-9.,]+$/.test(t)) vals.push(v);
-          else bad = true;
+          // Rechnung oder Ergebnis einer inneren Funktion: wie eine eigene Formel auswerten
+          const v = evalExpr(t, depth + 1);
+          if (Number.isNaN(v)) bad = true;
+          else vals.push(v);
         }
       }
       let r = 0;
@@ -242,26 +321,24 @@ export function calc(g: Grid, ext?: Registry): Calc {
       else if (fn === 'MIN') r = Math.min(...vals);
       else if (fn === 'MAX') r = Math.max(...vals);
       else r = vals.reduce((x, y) => x + y, 0) / vals.length;
-      return `(${r})`;
-    });
+      return `(${js(r)})`;
+      });
+    }
     ex = ex.replace(new RegExp(`(?:(${NM})!)?([A-Z])(\\d+)`, 'g'), (_m, nm, c, r) => {
       const v = at(nm, colIdx(c), +r);
       if (Number.isNaN(v)) bad = true;
-      return `(${v || 0})`;
+      return `(${js(v || 0)})`;
     });
-    ex = ex.replace(/,/g, '.');
-    if (bad || !/^[0-9+\-*/(). ]*$/.test(ex)) return NaN;
-    try {
-      const v = Function(`return (${ex})`)() as number;
-      return isFinite(v) ? v : NaN;
-    } catch {
-      return NaN;
-    }
+    // „10 %“ ist ein Hundertstel: „=B2*10%“
+    ex = ex.replace(/,/g, '.').replace(/%/g, '/100');
+    if (bad || !/^[0-9+\-*/^(). E]*$/.test(ex)) return NaN;
+    return arith(ex);
   }
   const display = (ci: number, row: number) => {
     const raw = rawAt(ci, row);
     if (row === 1) return raw;
     const isF = raw.trim().startsWith('=');
+    if (isF && raw.includes(BAD_REF)) return '#BEZUG';
     const isFoot = row === footRow;
     const f = fmtOf(row - 2, ci, isFoot);
     // „=A3“ oder „=Anbieter!B3“ allein: die Zelle 1:1 übernehmen (auch Text, mit ihrem Format)
@@ -346,52 +423,91 @@ let oneDepth = 0;
 
 // ── Ändern, mit Mitziehen der Bezüge ───────────────────────────────────────
 
-const shiftRefs = (raw: string, map: (c: string, r: string) => string) =>
-  String(raw).replace(/([A-Za-z])(\d+|@|#)/g, (m, c: string, r: string, off: number, whole: string) =>
-    // Bezüge in andere Tabellen („Name!B3“) nicht verschieben
-    off > 0 && /[A-Za-z!]/.test(whole[off - 1]) ? m : map(c.toUpperCase(), r)
-  );
-const colShift = (at: number, delta: number) => (raw: string | null) =>
-  raw == null ? raw : String(raw).startsWith('=') ? shiftRefs(raw, (c, r) => (colIdx(c) >= at ? LET(Math.max(0, colIdx(c) + delta)) : c) + r) : raw;
-const rowShift = (at: number, delta: number) => (raw: string | null) =>
-  raw == null ? raw : String(raw).startsWith('=') ? shiftRefs(raw, (c, r) => (/^\d+$/.test(r) && +r >= at ? c + Math.max(2, +r + delta) : c + r)) : raw;
-const delShift = (del: number) => (raw: string | null) => {
-  if (raw == null || !String(raw).startsWith('=')) return raw;
-  const s = String(raw).replace(/([A-Za-z])(\d+)\s*:\s*([A-Za-z])(\d+)/g, (_m, c1: string, r1: string, c2: string, r2: string) => {
-    let a = +r1,
-      b = +r2;
-    if (a > del) a--;
-    if (b >= del) b--;
-    if (b < a) b = a;
-    return c1.toUpperCase() + a + ':' + c2.toUpperCase() + b;
-  });
-  return s.replace(/(^|[^A-Za-z:])([A-Za-z])(\d+)(?!\s*:)/g, (_m, pre: string, c: string, r: string) => pre + c.toUpperCase() + (+r > del ? +r - 1 : +r));
+/**
+ * Verschiebung von Bezügen. cell: neuer Text für „C3“ (oder BAD_REF, wenn die Zelle weg ist).
+ * range: neuer Text für „B2:B5“; 'keep' lässt Bereiche stehen, ohne range werden beide Enden einzeln verschoben.
+ */
+export type Shift = {
+  cell: (c: string, r: number) => string;
+  range?: ((c1: string, r1: number, c2: string, r2: number) => string) | 'keep';
 };
-const mapAll = (G: Grid, f: (v: string | null) => string | null) => {
+/** frühere Bezeichnung, für bestehende Aufrufer */
+export type RefMap = Shift;
+
+const REFTOK = new RegExp(`(?:(${NM})!)?([A-Za-z])(\\d+|@|#)(?:\\s*:\\s*([A-Za-z])(\\d+|@|#))?`, 'g');
+
+/**
+ * Bezüge in einer Formel umschreiben. sel(name) entscheidet, ob ein Bezug (ohne Name: undefined) betroffen ist.
+ * Text in Anführungszeichen bleibt unberührt, ebenso Teile von Namen („SPALTE1“ ist kein Bezug).
+ */
+export function mapRefs(raw: string, sh: Shift, sel: (nm: string | undefined) => boolean): string {
+  if (typeof raw !== 'string' || !raw.trim().startsWith('=')) return raw;
+  // an Anführungszeichen teilen: gerade Teile sind Formel, ungerade Text
+  return raw
+    .split('"')
+    .map((part, k) => {
+      if (k % 2) return part;
+      return part.replace(REFTOK, (m, nm: string | undefined, c1: string, r1: string, c2: string | undefined, r2: string | undefined, off: number, whole: string) => {
+        const prev = off > 0 ? whole[off - 1] : '';
+        if (prev && /[A-Za-z0-9_ÄÖÜäöüß!§.]/.test(prev)) return m;
+        if (!sel(nm)) return m;
+        const pre = nm ? nm + '!' : '';
+        const n1 = /^\d+$/.test(r1) ? +r1 : NaN;
+        const n2 = r2 && /^\d+$/.test(r2) ? +r2 : NaN;
+        if (c2) {
+          if (sh.range === 'keep') return m;
+          if (sh.range && !isNaN(n1) && !isNaN(n2)) return pre + sh.range(c1.toUpperCase(), n1, c2.toUpperCase(), n2);
+          const a = isNaN(n1) ? c1.toUpperCase() + r1 : sh.cell(c1.toUpperCase(), n1);
+          const b = isNaN(n2) ? c2.toUpperCase() + r2 : sh.cell(c2.toUpperCase(), n2);
+          return a === BAD_REF || b === BAD_REF ? pre + BAD_REF : pre + a + ':' + b;
+        }
+        if (isNaN(n1)) return m;
+        return pre + sh.cell(c1.toUpperCase(), n1);
+      });
+    })
+    .join('"');
+}
+
+const mineOf = (G: Grid) => (nm: string | undefined) => !nm || nm.toLowerCase() === G.name.toLowerCase();
+const mapAll = (G: Grid, sh: Shift) => {
+  const f = (v: string | null) => (v == null ? v : mapRefs(String(v), sh, mineOf(G)));
   G.rows.forEach((r) => (r.cells = r.cells.map(f)));
   G.foot = G.foot.map(f);
   return G;
 };
 
-/** Verschiebung der Bezüge anderer Module auf diese Tabelle („Name!C3“). */
-export type RefMap = (c: string, r: number) => string;
-
-export function insertRow(G: Grid, at: number): [Grid, RefMap] {
+export function insertRow(G: Grid, at: number): [Grid, Shift] {
   G = clone(G);
-  mapAll(G, rowShift(at + 2, 1));
+  const d = at + 2;
+  const sh: Shift = { cell: (c, r) => c + (r >= d ? r + 1 : r) };
+  mapAll(G, sh);
   G.rows.splice(at, 0, { k: rid(), cells: G.cols.map(() => ''), st: G.cols.map(() => null) });
-  return [G, (c, r) => c + (r >= at + 2 ? r + 1 : r)];
+  return [G, sh];
 }
-export function deleteRow(G: Grid, at: number): [Grid, RefMap] {
+export function deleteRow(G: Grid, at: number): [Grid, Shift] {
   G = clone(G);
+  const d = at + 2;
+  const sh: Shift = {
+    // Bezug genau auf die gelöschte Zeile: „#BEZUG“ statt still auf die nächste Zeile zu zeigen
+    cell: (c, r) => (r === d ? BAD_REF : c + (r > d ? r - 1 : r)),
+    // Bereiche werden kürzer; ganz gelöscht → „#BEZUG“
+    range: (c1, r1, c2, r2) => {
+      const lo = Math.min(r1, r2);
+      const hi = Math.max(r1, r2);
+      const a = lo > d ? lo - 1 : lo;
+      const b = hi >= d ? hi - 1 : hi;
+      return b < a ? BAD_REF : `${c1}${a}:${c2}${b}`;
+    }
+  };
   G.rows.splice(at, 1);
-  mapAll(G, delShift(at + 2));
-  return [G, (c, r) => c + (r > at + 2 ? r - 1 : r)];
+  mapAll(G, sh);
+  return [G, sh];
 }
-export function insertCol(G: Grid, at: number): [Grid, RefMap] | null {
+export function insertCol(G: Grid, at: number): [Grid, Shift] | null {
   if (G.cols.length >= 26) return null;
   G = clone(G);
-  mapAll(G, colShift(at, 1));
+  const sh: Shift = { cell: (c, r) => (colIdx(c) >= at ? LET(colIdx(c) + 1) : c) + r };
+  mapAll(G, sh);
   G.cols.splice(at, 0, { name: 'Neue Spalte', align: 'right', fmt: 'number' });
   G.rows.forEach((r) => {
     r.cells.splice(at, 0, '');
@@ -400,11 +516,21 @@ export function insertCol(G: Grid, at: number): [Grid, RefMap] | null {
   G.foot.splice(at, 0, null);
   G.footSt.splice(at, 0, null);
   G.headSt.splice(at, 0, null);
-  return [G, (c, r) => (colIdx(c) >= at ? LET(colIdx(c) + 1) : c) + r];
+  return [G, sh];
 }
-export function deleteCol(G: Grid, at: number): [Grid, RefMap] | null {
+export function deleteCol(G: Grid, at: number): [Grid, Shift] | null {
   if (G.cols.length <= 1) return null;
   G = clone(G);
+  const sh: Shift = {
+    cell: (c, r) => (colIdx(c) === at ? BAD_REF : (colIdx(c) > at ? LET(colIdx(c) - 1) : c) + r),
+    range: (c1, r1, c2, r2) => {
+      const lo = Math.min(colIdx(c1), colIdx(c2));
+      const hi = Math.max(colIdx(c1), colIdx(c2));
+      const a = lo > at ? lo - 1 : lo;
+      const b = hi >= at ? hi - 1 : hi;
+      return b < a ? BAD_REF : `${LET(a)}${r1}:${LET(b)}${r2}`;
+    }
+  };
   G.cols.splice(at, 1);
   G.rows.forEach((r) => {
     r.cells.splice(at, 1);
@@ -413,21 +539,35 @@ export function deleteCol(G: Grid, at: number): [Grid, RefMap] | null {
   G.foot.splice(at, 1);
   G.footSt.splice(at, 1);
   G.headSt.splice(at, 1);
-  mapAll(G, colShift(at + 1, -1));
-  return [G, (c, r) => (colIdx(c) > at ? LET(colIdx(c) - 1) : c) + r];
+  mapAll(G, sh);
+  return [G, sh];
 }
-export function sortCol(G: Grid, ci: number, dir: 1 | -1): Grid {
-  const C = calc(G);
+/**
+ * Nach einer Spalte sortieren. Bezüge auf Datenzeilen wandern mit ihrer Zeile mit (in dieser Tabelle
+ * und – über die zurückgegebene Verschiebung – in anderen Modulen); Bereiche bleiben stehen.
+ * ext: die anderen Tabellen, damit auch Formeln mit Bezügen dorthin richtig sortiert werden.
+ */
+export function sortCol(G: Grid, ci: number, dir: 1 | -1, ext?: Registry): [Grid, Shift] {
+  const C = calc(G, ext);
   G = clone(G);
-  const keyed = G.rows.map((r, i) => ({ r, v: C.evalCell(ci, i + 2), t: C.rawAt(ci, i + 2) }));
+  const keyed = G.rows.map((r, i) => ({ r, i, v: C.evalCell(ci, i + 2), t: C.display(ci, i + 2) }));
+  const text = isTextCol(G, ci);
   keyed.sort((x, y) => {
-    const nx = isNaN(x.v) || x.t.trim() === '' || G.cols[ci].fmt === 'text';
+    const nx = text || isNaN(x.v) || C.rawAt(ci, x.i + 2).trim() === '';
+    const ny = text || isNaN(y.v) || C.rawAt(ci, y.i + 2).trim() === '';
+    // leere Zellen und Text immer nach den Zahlen
+    if (!text && nx !== ny) return nx ? 1 : -1;
     const a = nx ? x.t.toLowerCase() : x.v,
-      b = nx ? y.t.toLowerCase() : y.v;
+      b = ny ? y.t.toLowerCase() : y.v;
+    if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, 'de') * dir;
     return (a > b ? 1 : a < b ? -1 : 0) * dir;
   });
+  const newPos = new Map<number, number>();
+  keyed.forEach((k, j) => newPos.set(k.i + 2, j + 2));
+  const sh: Shift = { cell: (c, r) => c + (newPos.get(r) ?? r), range: 'keep' };
   G.rows = keyed.map((k) => k.r);
-  return G;
+  mapAll(G, sh);
+  return [G, sh];
 }
 
 export type Scope = 'cell' | 'col' | 'row';
@@ -460,15 +600,19 @@ export function applyStyle(G: Grid, cx: { r: number; c: number; scope: Scope }, 
   return G;
 }
 
-/** Bezüge „Alt!…“ in Formeln umbenennen. */
-export const renameRefs = (v: string, oldName: string, newName: string) =>
-  v.replace(new RegExp(oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '!', 'gi'), newName + '!');
+/** Bezüge „Alt!…“ in Formeln umbenennen (nur ganze Namen, nicht in Text in Anführungszeichen). */
+export const renameRefs = (v: string, oldName: string, newName: string) => {
+  if (typeof v !== 'string' || !v.trim().startsWith('=')) return v;
+  const re = new RegExp('(^|[^A-Za-z0-9_ÄÖÜäöüß])' + oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '!', 'gi');
+  return v
+    .split('"')
+    .map((part, k) => (k % 2 ? part : part.replace(re, (_m, pre: string) => pre + newName + '!')))
+    .join('"');
+};
 
-/** Bezüge „Name!C3“ mit einer Verschiebung umschreiben. */
-export const shiftNamedRefs = (v: string, name: string, map: RefMap) =>
-  v.trim().startsWith('=')
-    ? v.replace(new RegExp('(' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '!)([A-Za-z])(\\d+)', 'gi'), (_m, pfx: string, c: string, r: string) => pfx + map(c.toUpperCase(), +r))
-    : v;
+/** Bezüge auf eine Tabelle („Name!C3“, „Name!B2:B5“; mit first auch Bezüge ohne Namen) verschieben. */
+export const shiftNamedRefs = (v: string, name: string, sh: Shift, first = false) =>
+  mapRefs(v, sh, (nm) => (nm ? nm.toLowerCase() === name.toLowerCase() : first));
 
 // ── Formeln außerhalb einer Tabelle (Diagramme): Bezüge mit Tabellenname ──
 
@@ -476,81 +620,39 @@ export const REFRE = () => /(?:([A-Za-zÄÖÜäöüß_][A-Za-z0-9ÄÖÜäöüß_
 
 export type Registry = { byName: (nm?: string) => Calc | null };
 
+/**
+ * Formel außerhalb einer Tabelle (Diagramm, Graph) mit demselben Rechenkern wie in der Tabelle auswerten:
+ * alle Funktionen, „%“, „^“, Text mit & oder +. Bezüge ohne Tabellennamen gelten für die erste Tabelle.
+ */
+function fxCell(s: string, R: Registry): Calc {
+  const first = R.byName(undefined)?.name;
+  let raw = s.trim();
+  // Bezüge ohne Namen auf die erste Tabelle beziehen (nicht in Text in Anführungszeichen)
+  if (first) raw = mapRefs(raw, { cell: (c, r) => `${first}!${c}${r}`, range: (c1, r1, c2, r2) => `${first}!${c1}${r1}:${c2}${r2}` }, (nm) => !nm);
+  const g: Grid = { name: '__fx', cols: [{ name: '', align: 'right', fmt: 'number' }], rows: [{ k: 'x', cells: [raw], st: [null] }], foot: [''], footSt: [null], headSt: [null] };
+  return calc(g, R);
+}
+
 export function fxNum(s: string | null | undefined, R: Registry): number | null {
   const str = String(s ?? '').trim();
   if (!str) return null;
   if (!str.startsWith('=')) {
     const isP = /%\s*$/.test(str);
-    const t = str.replace(/%\s*$/, '').trim();
+    const t = str.replace(/%\s*$/, '').replace(FN, '').replace(/€/g, '').trim();
     if (!/^[-+]?[0-9.,]+$/.test(t)) return NaN;
     const v = num(t);
     return isP ? v / 100 : v;
   }
-  const flag = { bad: false };
-  const refVal = (nm: string | undefined, c1: string, r1: string, c2?: string, r2?: string) => {
-    const T = R.byName(nm);
-    if (!T) {
-      flag.bad = true;
-      return 0;
-    }
-    if (!c2) return T.evalCell(colIdx(c1), +r1) || 0;
-    let sum = 0;
-    const a = colIdx(c1),
-      b = colIdx(c2);
-    for (let x = Math.min(a, b); x <= Math.max(a, b); x++) for (let y = Math.min(+r1, +r2!); y <= Math.max(+r1, +r2!); y++) sum += T.evalCell(x, y) || 0;
-    return sum;
-  };
-  let ex = str.slice(1).replace(/SUMME\(([^)]*)\)/gi, (_m, inner: string) => {
-    let sum = 0;
-    String(inner).replace(REFRE(), (mm, nm, c1, r1, c2, r2) => {
-      sum += refVal(nm, c1, r1, c2, r2);
-      return mm;
-    });
-    return `(${sum})`;
-  });
-  ex = ex.replace(REFRE(), (_m, nm, c1, r1, c2, r2) => `(${refVal(nm, c1, r1, c2, r2)})`);
-  ex = ex.replace(/,/g, '.');
-  if (flag.bad || !/^[0-9+\-*/(). ]*$/.test(ex)) return NaN;
-  try {
-    const v = Function(`return (${ex})`)() as number;
-    return isFinite(v) ? v : NaN;
-  } catch {
-    return NaN;
-  }
+  if (str.includes(BAD_REF)) return NaN;
+  return fxCell(str, R).evalCell(0, 2);
 }
 
-const splitAmp = (s: string) => {
-  const out: string[] = [];
-  let cur = '',
-    q = false;
-  for (const ch of s) {
-    if (ch === '"') q = !q;
-    if (ch === '&' && !q) {
-      out.push(cur);
-      cur = '';
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
-};
-
-/** Text-Formel: „=Flächen!A2“, „=Flächen!B2&" m²"“ */
+/** Text-Formel: „=Flächen!A2“, „=Flächen!B2&" m²"“, „=A2+"Telekom"“ – wie in der Tabelle. */
 export function fxText(s: string | null | undefined, R: Registry): string {
   const str = String(s ?? '');
   if (!str.trim().startsWith('=')) return str;
-  return splitAmp(str.trim().slice(1))
-    .map((part) => {
-      const t = part.trim();
-      if (/^".*"$/.test(t)) return t.slice(1, -1).replace(/""/g, '"');
-      const m = /^(?:([A-Za-zÄÖÜäöüß_][A-Za-z0-9ÄÖÜäöüß_]*)!)?([A-Za-z])(\d+)$/.exec(t);
-      if (m) {
-        const T = R.byName(m[1]);
-        return T ? String(T.display(colIdx(m[2]), +m[3])) : '#BEZUG';
-      }
-      const v = fxNum('=' + t, R);
-      return v == null || isNaN(v) ? '#FEHLER' : de(v, 2);
-    })
-    .join('');
+  const out = fxCell(str, R).display(0, 2);
+  return out;
 }
 
 const REFCOL = [

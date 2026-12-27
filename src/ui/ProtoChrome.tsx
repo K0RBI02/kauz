@@ -48,28 +48,45 @@ export function protoElapsed(start: string, end: string | null, now: number, pau
   return Math.max(0, Math.floor((stop - Date.parse(start) - (pause?.pausedMs ?? 0) - open) / 1000));
 }
 
+/**
+ * Eine nicht beendete Besprechung, die länger als 12 Stunden „läuft“, wurde einfach nicht beendet:
+ * statt einer Uhr mit 148:00:07 dann „offen seit 20.12.“ zeigen.
+ */
+export const LONG_OPEN = 12 * 3600;
+export const openSince = (start: string) => {
+  const d = new Date(start);
+  return `offen seit ${d.getDate()}.${d.getMonth() + 1}.`;
+};
+
 /** Laufzeit als 00:18:49, läuft jede Sekunde weiter, bis die Besprechung beendet ist (steht in der Pause). */
 export function Clock({ start, end, pause }: { start: string; end: string | null; pause?: ProtoPause }) {
   const [now, setNow] = useState(Date.now());
   const paused = !end && !!pause?.pausedAt;
+  const long = !end && Date.now() - Date.parse(start) > LONG_OPEN * 1000;
   useEffect(() => {
     if (end || paused) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    // lange offen: keine Sekunden-Uhr mehr nötig
+    const t = setInterval(() => setNow(Date.now()), long ? 60000 : 1000);
     return () => clearInterval(t);
-  }, [end, paused]);
+  }, [end, paused, long]);
   const s = protoElapsed(start, end, paused ? pause!.pausedAt! : now, pause);
   const p = (n: number) => String(n).padStart(2, '0');
+  const stale = !end && s >= LONG_OPEN;
   return (
-    <span className="pr-clock2" style={{ color: end || paused ? '#8A867F' : '#55524E' }} title="Laufzeit der Besprechung">
+    <span className="pr-clock2" style={{ color: end || paused ? '#716D67' : '#55524E' }} title="Laufzeit der Besprechung">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" style={{ marginRight: 4 }}>
         <circle cx="12" cy="12" r="8" />
         <path d="M12 8v4l3 2" />
       </svg>
       {end && <span style={{ marginRight: 4 }}>Beendet</span>}
       {paused && <span style={{ marginRight: 4 }}>Pause</span>}
-      <span style={{ fontFamily: 'var(--mono)', fontVariantNumeric: 'tabular-nums' }}>
-        {p(Math.floor(s / 3600))}:{p(Math.floor(s / 60) % 60)}:{p(s % 60)}
-      </span>
+      {stale ? (
+        <span title="Die Besprechung wurde nicht beendet">{openSince(start)}</span>
+      ) : (
+        <span style={{ fontFamily: 'var(--mono)', fontVariantNumeric: 'tabular-nums' }}>
+          {p(Math.floor(s / 3600))}:{p(Math.floor(s / 60) % 60)}:{p(s % 60)}
+        </span>
+      )}
     </span>
   );
 }
