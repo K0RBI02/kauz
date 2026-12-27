@@ -1,7 +1,7 @@
 // Tabelle als Modul im Dokument, wie im Prototyp: Spaltenbuchstaben, Zeilennummern, Formeln,
 // Gesamt-Zeile, Rechtsklick-Menü (einfügen, sortieren, Format, Ausrichtung, Farbe, löschen),
 // Spaltenbreite ziehen, Tabellenname für Bezüge und eine Quelle-Zeile.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import {
@@ -145,6 +145,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const menu = useCtxMenu<Ctx>();
   const flash = useFlash(G.name);
   const box = useRef<HTMLDivElement>(null);
+  const tbl = useRef<HTMLTableElement>(null);
 
   const save = (g: Grid, opt?: { shift?: Shift; rename?: [string, string] }) => {
     const p = getPos();
@@ -258,7 +259,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
             data-cell={id}
             value={focused ? (draft?.id === id ? draft.v : raw) : footnoteText(String(C.display(ci, row)))}
             // Breite nach Inhalt für den Druck: WebKitGTK kennt field-sizing nicht und schnitt z. B. „ €“ ab
-            size={Math.max(2, footnoteText(String(C.display(ci, row))).length + 1)}
+            size={Math.max(2, footnoteText(String(C.display(ci, row))).length)}
             readOnly={!editable}
             onFocus={(e) => {
               if (!editable) return;
@@ -401,6 +402,30 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
 
   const rows = [...G.rows.map((_r, ri) => ri + 2), C.footRow];
 
+  // Lesen: breite Tabellen wie im Druck leicht verkleinern, damit sie aufs Blatt passen (nichts abgeschnitten)
+  useLayoutEffect(() => {
+    const t = tbl.current;
+    const b = box.current;
+    if (!t || !b) return;
+    if (editable) {
+      t.style.removeProperty('zoom');
+      return;
+    }
+    const fit = () => {
+      t.style.setProperty('zoom', '1');
+      t.style.setProperty('width', 'max-content', 'important');
+      const need = t.getBoundingClientRect().width;
+      const have = b.clientWidth;
+      t.style.removeProperty('width');
+      if (need > have + 1 && have > 0) t.style.setProperty('zoom', String(Math.max(0.5, (have / need) * 0.97)));
+      b.scrollLeft = 0;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [editable, node.attrs.grid]);
+
   return (
     <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="table" contentEditable={false}>
       {editable && <ModBar label="Tabelle" editor={editor} getPos={getPos} onRemove={deleteNode} />}
@@ -429,7 +454,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       ) : null}
       <div style={{ position: 'relative' }}>
         <div className="kgrid" ref={box}>
-          <table style={{ width: tableW, tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
+          <table ref={tbl} style={{ width: tableW, tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
             <thead>
               {editable && (
                 <tr className="kletters">
@@ -467,7 +492,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       type="text"
                       data-cell={'1:' + ci}
                       value={draft?.id === '1:' + ci ? draft.v : footnoteText(col.name)}
-                      size={Math.max(2, footnoteText(col.name).length + 1)}
+                      size={Math.max(2, footnoteText(col.name).length)}
                       readOnly={!editable}
                       onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
                       onBlur={() => setDraft(null)}

@@ -142,7 +142,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           </button>
         </div>
       )}
-      {viewer && !row.trash_at && (
+      {viewer && !row.trash_at && row.kind !== 'doc' && (
         <div className="banner">{reader ? 'Du kannst diese Seite nur lesen.' : 'Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.'}</div>
       )}
       {row.ended_at && !row.trash_at && (
@@ -185,6 +185,16 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               <span className="kcrumb-t">{row.title || 'Ohne Titel'}</span>
             </span>
             <SaveState />
+            {/* statt eines Hinweistexts über dem Titel: kleiner Hinweis in der Kopfzeile */}
+            {viewer && !row.trash_at && (
+              <span className="kro-chip" title={reader ? 'Du kannst diese Seite nur lesen.' : 'Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.'}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                {reader ? 'Nur lesen' : 'Nur kommentieren'}
+              </span>
+            )}
           </div>
           {!row.trash_at && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

@@ -726,6 +726,11 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
 
 // ── Dokument: Leseansicht wie das PDF, zoombar ────────────────────────────
 
+/** Meine Rolle für eine Seite: im Bereich, sonst über eine Einzelfreigabe (wie am Rechner). Erwartet 2× userId. */
+const ROLE_SQL = `coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
+                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?))`;
+const roleLabel = (r: string) => (r === 'owner' ? 'Inhaber' : r === 'reader' ? 'kann lesen' : r === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten');
+
 const PAGE_W = 794; // A4 bei 96 dpi, wie der PDF-Export
 
 function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
@@ -739,10 +744,19 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     n: number;
     created_at: string;
     owner_id: string;
+    my_role: string | null;
+    in_ws: number;
   }>(
     `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, p.created_at, p.owner_id,
-            (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n
+            (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n,
+            ${ROLE_SQL} AS my_role,
+            (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
+    [ctx.userId, ctx.userId, ctx.userId, id]
+  );
+  // einzeln für diese Seite freigegebene Personen („Nur diese Seite“)
+  const pageMembers = useWatch<{ user_id: string; name: string; email: string; role: string }>(
+    'SELECT user_id, name, email, role FROM page_members WHERE page_id = ? ORDER BY created_at',
     [id]
   );
   const [share] = useWatch<{ id: string }>('SELECT id FROM shares WHERE page_id = ? ORDER BY created_at DESC LIMIT 1', [id]);
@@ -873,10 +887,15 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     ? { label: 'ÖFFENTLICH', bg: '#FCEFD3', ink: '#7A4E08' }
     : row && row.n > 1
       ? { label: 'TEAM', bg: '#EAF1FA', ink: '#1F4F99' }
-      : { label: 'PRIVAT', bg: '#E7E7E3', ink: '#3F3C39' };
+      : pageMembers.length
+        ? { label: 'GETEILT', bg: '#EAF1FA', ink: '#1F4F99' }
+        : { label: 'PRIVAT', bg: '#E7E7E3', ink: '#3F3C39' };
+  const reader = row?.my_role === 'reader';
+  const viewer = row?.my_role === 'viewer';
   const dn =
     row?.deadline && !row.deadline_done ? Math.round((new Date(row.deadline + 'T00:00:00').getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
-  const crumb = `${row?.folder ?? 'Privat'} / ${row?.title || 'Ohne Titel'}`;
+  // Seite eines anderen Bereichs, die nur mit mir geteilt ist: kein eigener Ordner
+  const crumb = `${row && !row.in_ws ? 'Mit mir geteilt' : (row?.folder ?? 'Privat')} / ${row?.title || 'Ohne Titel'}`;
 
   return (
     <div className="m-docv">
@@ -887,8 +906,9 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
           </svg>
         </a>
         <span className="m-crumb">{crumb}</span>
+        {(reader || viewer) && <span className="m-rochip">{reader ? 'Nur lesen' : 'Nur kommentieren'}</span>}
         <button className="m-tap m-share" onClick={() => setSheet('share')}>
-          Teilen
+          {reader || viewer ? 'Personen' : 'Teilen'}
         </button>
       </header>
       <div ref={view} className="m-view">
@@ -1038,9 +1058,23 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                       {initial(p.name || p.email)}
                     </span>
                     <span style={{ flex: 1, fontSize: 15 }}>{p.user_id === ctx.userId ? `${p.name || p.email} (du)` : p.name || p.email}</span>
-                    <span style={{ fontSize: 13, color: '#6B6863' }}>
-                      {p.role === 'owner' ? 'Inhaber' : p.role === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten'}
+                    <span style={{ fontSize: 13, color: '#6B6863' }}>{roleLabel(p.role)}</span>
+                  </div>
+                ))}
+                {pageMembers.length > 0 && (
+                  <div className="m-shrow" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', color: '#6B6863', paddingBottom: 4 }}>
+                    NUR DIESE SEITE
+                  </div>
+                )}
+                {pageMembers.map((p) => (
+                  <div key={'pm' + p.user_id} className="m-shrow" style={{ gap: 12, justifyContent: 'flex-start' }}>
+                    <span className="m-av32" style={{ background: tone(p.user_id, ctx.userId).bg, color: tone(p.user_id, ctx.userId).fg }}>
+                      {initial(p.name || p.email)}
                     </span>
+                    <span style={{ flex: 1, fontSize: 15, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {p.user_id === ctx.userId ? `${p.name || p.email} (du)` : p.name || p.email}
+                    </span>
+                    <span style={{ fontSize: 13, color: '#6B6863' }}>{roleLabel(p.role)}</span>
                   </div>
                 ))}
                 <div className="m-shrow" style={{ gap: 10 }}>
@@ -1136,9 +1170,14 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     trash_at: string | null;
     created_at: string;
     owner_id: string;
+    my_role: string | null;
+    in_ws: number;
   }>(
-    'SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?',
-    [id]
+    `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id,
+            ${ROLE_SQL} AS my_role,
+            (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
+     FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?`,
+    [ctx.userId, ctx.userId, ctx.userId, id]
   );
   const members = useWatch<Member>(
     'SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?',
@@ -1173,7 +1212,9 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     return () => meta.unobserve(r);
   }, [doc, row?.owner_id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!row) return null;
-  const readOnly = !!row.ended_at || !!row.trash_at;
+  // nur lesen/kommentieren dürfen (einzeln geteilt oder Rolle im Bereich): Protokoll nicht bearbeiten
+  const noEdit = row.my_role === 'reader' || row.my_role === 'viewer';
+  const readOnly = !!row.ended_at || !!row.trash_at || noEdit;
   const paused = !row.ended_at && !!pause.pausedAt;
   const s = protoElapsed(row.created_at, row.ended_at, paused ? pause.pausedAt! : now, pause);
   const p2 = (n: number) => String(n).padStart(2, '0');
@@ -1195,7 +1236,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             <path d="M15 5l-7 7 7 7" />
           </svg>
         </a>
-        <span className="m-crumb">{row.folder ?? 'Privat'}</span>
+        <span className="m-crumb">{!row.in_ws ? 'Mit mir geteilt' : (row.folder ?? 'Privat')}</span>
+        {noEdit && <span className="m-rochip">Nur lesen</span>}
         <span className="m-clock" style={{ color: row.ended_at || paused ? '#716D67' : '#1F1E1D' }}>
           {!row.ended_at && !paused && <span className="m-dot" aria-hidden="true" />}
           {paused && (
