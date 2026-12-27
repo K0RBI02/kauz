@@ -46,7 +46,7 @@ export function App() {
     };
   }, []);
 
-  if (configMissing) return <Center>.env fehlt – siehe README (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
+  if (configMissing) return <Center>.env fehlt – siehe docs/DEVELOPMENT.md (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
   if (session === undefined) return <Splash />;
   if (!session) return <Login />;
   if (gate === 'checking') return <Splash />;

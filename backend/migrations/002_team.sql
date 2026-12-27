@@ -11,7 +11,7 @@
 --     den Sync (Tabelle session_gate, siehe backend/sync-config.yaml).
 --
 -- Danach: backend/sync-config.yaml neu deployen und die Edge Function `share` anlegen
--- (backend/functions/share/index.ts, siehe README).
+-- (backend/functions/share/index.ts, siehe docs/DEVELOPMENT.md).
 
 begin;
 

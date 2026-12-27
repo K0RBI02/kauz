@@ -6,24 +6,39 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>LicenseRef-proprietary</project_license>
   <name>Kauz</name>
-  <summary>Dokumente und Protokolle, offline und im Team</summary>
+  <summary>Documents and meeting minutes, offline and with your team (beta)</summary>
+  <summary xml:lang="de">Dokumente und Protokolle, offline und im Team (Beta)</summary>
   <developer id="dev.k0rbi02">
     <name>K0RBI02</name>
   </developer>
   <description>
+    <p>Beta: not ready for real use, data loss is possible. The interface is German only for now.</p>
+    <p xml:lang="de">Beta: noch nicht für den echten Einsatz, Datenverlust ist möglich.</p>
     <p>
+      Kauz is a quiet writing app for documents and meeting minutes. Everything lives on
+      your device first and works offline. Once there is a connection, Kauz syncs your
+      devices in the background.
+    </p>
+    <p xml:lang="de">
       Kauz ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle.
       Alles liegt zuerst auf deinem Gerät und funktioniert auch ohne Internet.
       Sobald eine Verbindung da ist, gleicht Kauz deine Geräte im Hintergrund ab.
     </p>
-    <p>Was Kauz kann:</p>
+    <p>What Kauz can do:</p>
+    <p xml:lang="de">Was Kauz kann:</p>
     <ul>
-      <li>Dokumente und Protokolle mit Checklisten, Aufgaben und Fristen</li>
-      <li>Gemeinsam im Team schreiben, mit Live-Cursorn und Kommentaren</li>
-      <li>Sehen, wer gerade aktiv ist und wer an einem Dokument beteiligt war</li>
-      <li>Seiten per Link teilen oder als Datei exportieren</li>
-      <li>Diktieren, Schnellnotiz über Strg+Alt+N und Symbol im Infobereich</li>
-      <li>Anmeldung mit Bestätigung auf einem zweiten Gerät oder Authenticator-App</li>
+      <li>Documents and minutes with checklists, tasks and due dates</li>
+      <li xml:lang="de">Dokumente und Protokolle mit Checklisten, Aufgaben und Fristen</li>
+      <li>Writing together as a team, with live cursors and comments</li>
+      <li xml:lang="de">Gemeinsam im Team schreiben, mit Live-Cursorn und Kommentaren</li>
+      <li>Seeing who is active and who worked on a document</li>
+      <li xml:lang="de">Sehen, wer gerade aktiv ist und wer an einem Dokument beteiligt war</li>
+      <li>Sharing pages by link or exporting them as a file</li>
+      <li xml:lang="de">Seiten per Link teilen oder als Datei exportieren</li>
+      <li>Dictation, quick note with Ctrl+Alt+N and a tray icon</li>
+      <li xml:lang="de">Diktieren, Schnellnotiz über Strg+Alt+N und Symbol im Infobereich</li>
+      <li>Sign-in confirmed on a second device or with an authenticator app</li>
+      <li xml:lang="de">Anmeldung mit Bestätigung auf einem zweiten Gerät oder Authenticator-App</li>
     </ul>
   </description>
   <launchable type="desktop-id">Kauz.desktop</launchable>
@@ -33,11 +48,14 @@
     <category>Office</category>
   </categories>
   <keywords>
-    <keyword>Notizen</keyword>
-    <keyword>Dokumente</keyword>
-    <keyword>Protokoll</keyword>
-    <keyword>Team</keyword>
-    <keyword>Offline</keyword>
+    <keyword>notes</keyword>
+    <keyword xml:lang="de">Notizen</keyword>
+    <keyword>documents</keyword>
+    <keyword xml:lang="de">Dokumente</keyword>
+    <keyword>minutes</keyword>
+    <keyword xml:lang="de">Protokoll</keyword>
+    <keyword>team</keyword>
+    <keyword>offline</keyword>
   </keywords>
   <provides>
     <binary>kauz</binary>
@@ -46,7 +64,8 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>Testbuild @BUILD@.</p>
+        <p>Beta test build @BUILD@.</p>
+        <p xml:lang="de">Beta-Testbuild @BUILD@.</p>
       </description>
     </release>
   </releases>

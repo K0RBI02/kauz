@@ -56,12 +56,12 @@
       "icons/icon.ico"
     ],
     "category": "Productivity",
-    "shortDescription": "Dokumente und Protokolle, offline und im Team",
+    "shortDescription": "BETA: documents and meeting minutes, offline and with your team",
     "publisher": "K0RBI02",
     "homepage": "https://getfude.app",
     "copyright": "© 2026 K0RBI02",
     "license": "LicenseRef-proprietary",
-    "longDescription": "Kauz ist eine ruhige Schreib-App für Dokumente und Besprechungsprotokolle. Alles liegt zuerst auf deinem Gerät und funktioniert auch ohne Internet; sobald eine Verbindung da ist, gleicht Kauz deine Geräte im Hintergrund ab. Teams schreiben gemeinsam, mit Live-Cursorn, Kommentaren und Aufgaben.",
+    "longDescription": "BETA: not ready for real use, data loss is possible. Kauz is a quiet writing app for documents and meeting minutes. Everything lives on your device first and works offline; once there is a connection, Kauz syncs your devices in the background. Teams write together, with live cursors, comments and tasks. The interface is German only for now.",
     "linux": {
       "deb": {
         "files": {

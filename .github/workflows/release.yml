@@ -41,7 +41,7 @@ jobs:
           ID=$(gh api "repos/$GH_REPO/releases?per_page=50" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
           if [ -z "$ID" ]; then
             ID=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="$NAME" -f body="Testbuild. Linux, Windows und Android unten bei den Dateien." \
+              -f name="$NAME" -f body="ACHTUNG: BETA. Test build, not for real use – data loss is possible. Linux, Windows and Android are in the files below." \
               -F draft=true -F prerelease=true --jq .id)
           fi
           test -n "$ID"
