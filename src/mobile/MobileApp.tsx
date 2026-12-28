@@ -1420,7 +1420,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
         {!readOnly && (
           <div className="m-recwrap">
-            <Dictate wide phone autoStart={auto} onText={(t) => api.current?.append(t)} />
+            <Dictate wide phone autoStart={auto} pageId={id} userId={ctx.userId} editorRef={api} />
           </div>
         )}
         <ProtoSummary lines={lines} nameOf={nameOf} />

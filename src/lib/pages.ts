@@ -1,3 +1,4 @@
+import * as Y from 'yjs';
 import { db, ftsAvailable, now, uuid } from './db';
 import { nid } from './ids';
 import { squash } from './squash';
@@ -419,6 +420,23 @@ export async function saveUpdate(pageId: string, workspaceId: string, userId: st
   });
   noteContributor(pageId, workspaceId, userId, t).catch(() => {});
   return id;
+}
+
+/** Changes the content of a page that is not open. If it is open after all, the change shows up there. */
+export async function changePage(pageId: string, userId: string, change: (doc: Y.Doc) => void) {
+  const page = await db.getOptional<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [pageId]);
+  if (!page) return;
+  const rows = await db.getAll<{ data: string }>('SELECT data FROM page_updates WHERE page_id = ?', [pageId]);
+  const doc = new Y.Doc();
+  const updates: Uint8Array[] = [];
+  try {
+    for (const r of rows) Y.applyUpdate(doc, fromBase64(r.data));
+    doc.on('update', (u: Uint8Array) => updates.push(u));
+    doc.transact(() => change(doc));
+  } finally {
+    doc.destroy();
+  }
+  for (const u of updates) await saveUpdate(pageId, page.workspace_id, userId, u);
 }
 
 /** Beteiligung höchstens alle zehn Minuten neu schreiben, sonst Upload bei jedem Tippen. */

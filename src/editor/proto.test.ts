@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
 
 vi.mock('@tauri-apps/api/path', () => ({ appDataDir: () => '' }));
 vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
+vi.mock('../lib/features', () => ({ hasTeamExtras: async () => false }));
+import { db } from '../lib/db';
+import { fromBase64 } from '../lib/pages';
+import { add } from '../test/rows';
 import { docSchema } from './docSchema';
-import { buildDocJSON, type LineInfo } from './proto';
+import { addSpoken, buildDocJSON, type LineInfo } from './proto';
 import { tasksOf } from './taskSync';
 
 const task = (text: string, assignee: string | null): LineInfo => ({
@@ -36,5 +41,24 @@ describe('working out minutes as a document', () => {
 
   it('does not give anyone the same task twice', () => {
     expect(tasksOf(doc)).toEqual([]);
+  });
+});
+
+describe('dictation for minutes that are not open any more', () => {
+  const lines = async () => {
+    const doc = new Y.Doc();
+    for (const r of await db.getAll<{ data: string }>('SELECT data FROM page_updates')) Y.applyUpdate(doc, fromBase64(r.data));
+    return doc
+      .getXmlFragment('default')
+      .toArray()
+      .map((line) => line.toString());
+  };
+
+  it('adds a line for each sentence', async () => {
+    await add('pages', { id: 'p', workspace_id: 'w' });
+    await addSpoken('p', 'anna', 'Der Zaun kommt am Montag. Herr Huber kümmert sich um den Beton.');
+    await addSpoken('p', 'anna', 'Die Rechnung kommt später.');
+    const line = (text: string) => expect.stringMatching(new RegExp(`^<line done="false" id="\\w{16}" kind="note" t="\\S+">${text}</line>$`));
+    expect(await lines()).toEqual([line('Der Zaun kommt am Montag.'), line('Herr Huber kümmert sich um den Beton.'), line('Die Rechnung kommt später.')]);
   });
 });

@@ -387,7 +387,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             <div className="pr-line pr-dict">
               <span className="pr-time" aria-hidden="true" />
               <span className="pr-mark" aria-hidden="true" />
-              <Dictate onText={(t) => protoApi.current?.append(t)} />
+              <Dictate pageId={id} userId={userId} editorRef={protoApi} />
             </div>
           )}
           <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />

@@ -14,7 +14,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { rid } from '../lib/ids';
-import { createPage, saveUpdate } from '../lib/pages';
+import { changePage, createPage, saveUpdate } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
 import { useUndo } from './undo';
@@ -341,6 +341,31 @@ async function createDoc(opts: ToDoc) {
   return id;
 }
 
+// ── Diktat ─────────────────────────────────────────────────────────────────
+
+const spokenLines = (text: string) =>
+  text
+    .split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t: nowIso(), done: false }, content: [{ type: 'text', text: x }] }));
+
+/** Like `append` of the editor, for minutes that are not open any more. */
+export const addSpoken = (pageId: string, userId: string, text: string) =>
+  changePage(pageId, userId, (doc) => {
+    const all = doc.getXmlFragment('default');
+    const last = all.toArray().pop();
+    if (last instanceof Y.XmlElement && last.nodeName === 'line' && last.toArray().every((c) => !(c as Y.XmlText).length)) all.delete(all.length - 1);
+    all.push(
+      spokenLines(text).map(({ attrs, content }) => {
+        const line = new Y.XmlElement('line');
+        for (const [name, value] of Object.entries(attrs)) line.setAttribute(name, value as string);
+        line.insert(0, [new Y.XmlText(content[0].text)]);
+        return line;
+      })
+    );
+  });
+
 // ── Editor ─────────────────────────────────────────────────────────────────
 
 export function ProtoEditor(
@@ -490,9 +515,7 @@ function LoadedProto({
           append: (text: string) => {
             const doc = editor.state.doc;
             const last = doc.lastChild;
-            const t = nowIso();
-            const parts = text.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map((x) => x.trim()).filter(Boolean);
-            const nodes = parts.map((p) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t, done: false }, content: [{ type: 'text', text: p }] }));
+            const nodes = spokenLines(text);
             if (!nodes.length) return;
             const emptyLast = last && last.type.name === 'line' && last.content.size === 0;
             const at = emptyLast ? { from: doc.content.size - last.nodeSize, to: doc.content.size } : doc.content.size;

@@ -1,7 +1,7 @@
 // Tasks from checklists and minutes. What counts is the content of the page, the table is a copy of it for the inbox.
 import * as Y from 'yjs';
 import { db, now } from './db';
-import { fromBase64, saveUpdate } from './pages';
+import { changePage } from './pages';
 
 export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null; due?: string | null };
 
@@ -79,18 +79,9 @@ function findItem(doc: Y.Doc, id: string): Y.XmlElement | undefined {
 
 /** Aufgabe im Eingang abhaken. Also in the page itself, otherwise the next change there would bring it back. */
 export async function finishTask(task: { id: string; page_id: string }, userId: string) {
-  const rows = await db.getAll<{ data: string; workspace_id: string }>('SELECT data, workspace_id FROM page_updates WHERE page_id = ?', [task.page_id]);
-  const doc = new Y.Doc();
-  try {
-    for (const r of rows) Y.applyUpdate(doc, fromBase64(r.data));
+  await changePage(task.page_id, userId, (doc) => {
     const item = findItem(doc, task.id);
-    if (item) {
-      const before = Y.encodeStateVector(doc);
-      item.setAttribute(item.nodeName === 'line' ? 'done' : 'checked', true as never);
-      await saveUpdate(task.page_id, rows[0].workspace_id, userId, Y.encodeStateAsUpdate(doc, before));
-    }
-  } finally {
-    doc.destroy();
-  }
+    item?.setAttribute(item.nodeName === 'line' ? 'done' : 'checked', true as never);
+  });
   await db.execute('UPDATE tasks SET done = 1, updated_at = ? WHERE id = ?', [now(), task.id]);
 }
