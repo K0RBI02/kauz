@@ -96,6 +96,10 @@ const Line = Node.create<{ members: () => Member[] }>({
         if (empty && node.content.size === 0 && node.attrs.kind !== 'note') {
           return this.editor.commands.updateAttributes('line', { kind: 'note', done: false });
         }
+        // At the start of a line there is a new one above, a task or decision stays what it is
+        if (empty && node.content.size > 0 && $from.parentOffset === 0) {
+          return this.editor.commands.insertContentAt($from.before(), { type: 'line', attrs: { id: rid(), t: nowIso() } }, { updateSelection: false });
+        }
         return this.editor
           .chain()
           .splitBlock({ keepMarks: false })

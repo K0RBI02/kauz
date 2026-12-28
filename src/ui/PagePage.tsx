@@ -545,7 +545,7 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
         if (e.key === 'Enter') {
           e.preventDefault();
           ref.current?.blur();
-          (document.querySelector('.kbody') as HTMLElement | null)?.focus();
+          (document.querySelector('.kbody, .pr-lines') as HTMLElement | null)?.focus();
         }
         if (e.key === 'Escape') ref.current?.blur();
       }}
