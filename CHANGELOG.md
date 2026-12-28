@@ -4,13 +4,16 @@ What changes for people using Kauz. Kauz is in beta: things can break and data c
 
 Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
-## [Unreleased] – 0.2.0
+## [Unreleased]
+
+## [0.2.0] - 2026-12-28
 
 The first version with a changelog. The features are the same as in test build 0.1.105.
 
 ### Changed
 
 - New version numbers. Updates from any 0.1 test build are recognized as newer.
+- Android: the app is now signed with a permanent key and much smaller. Uninstall the old test build once before installing, after it has synced everything. Later updates install over it.
 
 ## 0.1.x – test builds (November 25 to December 28, 2026)
 
