@@ -255,6 +255,10 @@ export async function endMeeting(id: string) {
   await db.execute('UPDATE pages SET ended_at = ? WHERE id = ?', [now(), id]);
 }
 
+export async function reopenMeeting(id: string) {
+  await db.execute('UPDATE pages SET ended_at = NULL WHERE id = ?', [id]);
+}
+
 /** In den Papierkorb. Endgültig gelöscht wird nur über `purgePage`. */
 export async function trashPage(id: string) {
   await db.execute('UPDATE pages SET trash_at = ? WHERE id = ?', [now(), id]);

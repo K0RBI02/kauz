@@ -6,7 +6,7 @@ import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
 import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
-import { createPage, endMeeting, MAY_FILE, MY_ROLE, restorePage, search, trashPage, type PageKind, type SearchHit } from '../lib/pages';
+import { createPage, endMeeting, MAY_FILE, MY_ROLE, reopenMeeting, restorePage, search, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
 import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
@@ -1232,6 +1232,10 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const nameOf = (uid: string) => assigneeName(uid, everyone, ctx.userId);
   const savePeople = (next: string[]) => doc?.getMap<string[]>('meta').set('people', next);
+  const reopen = (ended: number) => {
+    pause.skip(ended);
+    reopenMeeting(id);
+  };
 
   return (
     <div className="m-pr">
@@ -1305,11 +1309,23 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                     className="m-tap m-menu"
                     onClick={() => {
                       setMore(false);
+                      const ended = Date.now();
                       endMeeting(id);
-                      toast('Besprechung beendet.');
+                      toast('Besprechung beendet.', { label: 'Rückgängig', run: () => reopen(ended) });
                     }}
                   >
                     Besprechung beenden
+                  </button>
+                )}
+                {row.ended_at && !row.trash_at && !noEdit && (
+                  <button
+                    className="m-tap m-menu"
+                    onClick={() => {
+                      setMore(false);
+                      reopen(ts(row.ended_at));
+                    }}
+                  >
+                    Wieder öffnen
                   </button>
                 )}
                 <button

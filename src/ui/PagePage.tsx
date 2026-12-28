@@ -6,9 +6,9 @@ import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
-import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
+import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, reopenMeeting, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
-import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
+import { ago, go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
@@ -132,6 +132,10 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const ws = row.workspace_id;
   const back = row.folder_id ? href.folder(row.folder_id) : href.start();
 
+  const reopen = (ended: number) => {
+    pause.skip(ended);
+    reopenMeeting(row.id);
+  };
   const banners = (
     <>
       {row.trash_at && (
@@ -150,6 +154,11 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       {row.ended_at && !row.trash_at && (
         <div className="banner">
           <IcDone /> Besprechung beendet {ago(row.ended_at)}. Das Protokoll ist nur noch lesbar.
+          {!viewer && (
+            <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => reopen(ts(row.ended_at))}>
+              Wieder öffnen
+            </button>
+          )}
         </div>
       )}
     </>
@@ -324,8 +333,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   aria-label="Besprechung beenden"
                   title="Besprechung beenden"
                   onClick={() => {
+                    const ended = Date.now();
                     endMeeting(row.id);
-                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.');
+                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.', { label: 'Rückgängig', run: () => reopen(ended) });
                   }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
