@@ -4,6 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
 import {
   applyStyle,
   calc,
@@ -14,7 +16,6 @@ import {
   insertRow,
   LET,
   newGrid,
-  parseGrid,
   refScan,
   renameRefs,
   shiftNamedRefs,
@@ -25,7 +26,9 @@ import {
   BAD_REF,
   type Scope, fixFnSup } from './sheetEngine';
 import { footnoteText } from './footnotes';
-import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
+import { CtxMenu, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, type MenuIcon, type MenuItem } from './modules';
+import { freshTable } from './sheetStore';
+import { newUndoStep, saveTables, tableNames, tables, updateCopies, useRegistry, useTable } from './tables';
 import { toast } from '../ui/hooks';
 
 declare module '@tiptap/core' {
@@ -37,85 +40,81 @@ declare module '@tiptap/core' {
 const defW = (ci: number) => (ci === 0 ? 156 : 100);
 const NAME_OK = /^[A-Za-zÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß_]*$/;
 
-/** Namen aller Tabellen im Dokument. */
-export function sheetNames(doc: Editor['state']['doc']) {
-  const out: string[] = [];
-  doc.descendants((n) => {
-    if (n.type.name === 'sheet') out.push(parseGrid(n.attrs.grid as string)?.name ?? '');
-    return n.type.name !== 'sheet';
-  });
-  return out;
-}
-
 /**
  * Tabelle speichern und Bezüge auf sie überall im Dokument nachziehen: in anderen Tabellen, in
  * Balkendiagrammen und Graphen (Formeln, Quelle „Aus Tabelle“, gewählte Spalten). Gilt für
  * Umbenennen, Zeilen/Spalten einfügen oder löschen und Sortieren.
  */
 export function commitSheet(editor: Editor, pos: number, G: Grid, opt?: { shift?: Shift; rename?: [string, string] }) {
+  const all = tables(editor);
+  const me = all.find((t) => t.pos === pos);
+  if (!me) return;
+  if (opt) newUndoStep(editor);
+  if (!opt?.shift && !opt?.rename) return saveTables(editor, [{ table: me, grid: G }]);
+
+  // Name, unter dem die anderen Module diese Tabelle bisher kennen
+  const was = opt.rename ? opt.rename[0] : G.name;
+  const isFirst = all[0].grid.name === was;
+  const f = (v: unknown) => {
+    if (typeof v !== 'string') return v;
+    let s = v;
+    if (opt.shift) s = shiftNamedRefs(s, was, opt.shift, isFirst);
+    if (opt.rename) s = renameRefs(s, opt.rename[0], opt.rename[1]);
+    return s;
+  };
+  const others = all.flatMap((t) => {
+    if (t === me) return [];
+    const g = clone(t.grid);
+    g.rows.forEach((r) => (r.cells = r.cells.map((c) => f(c) as string | null)));
+    g.foot = g.foot.map((c) => f(c) as string | null);
+    return [{ table: t, grid: g }];
+  });
+  saveTables(editor, [{ table: me, grid: G }, ...others]);
+
   const { state } = editor;
-  const tr = state.tr.setNodeAttribute(pos, 'grid', JSON.stringify(G));
-  if (opt?.shift || opt?.rename) {
-    // Name, unter dem die anderen Module diese Tabelle bisher kennen
-    const was = opt.rename ? opt.rename[0] : G.name;
-    const isFirst = firstSheet(editor) === was;
-    const f = (v: unknown) => {
-      if (typeof v !== 'string') return v;
-      let s = v;
-      if (opt.shift) s = shiftNamedRefs(s, was, opt.shift, isFirst);
-      if (opt.rename) s = renameRefs(s, opt.rename[0], opt.rename[1]);
-      return s;
-    };
-    const sameName = (n: unknown) => typeof n === 'string' && n.toLowerCase() === was.toLowerCase();
-    // gewählte Spalte („Wert aus Spalte B“) mitverschieben
-    const col = (ci: unknown): number | null => {
-      if (typeof ci !== 'number' || !opt.shift) return typeof ci === 'number' ? ci : null;
-      const r = opt.shift.cell(LET(ci), 2);
-      return r === BAD_REF ? null : colIdx(r);
-    };
-    state.doc.descendants((n, p) => {
-      if (p === pos) return false;
-      const t = n.type.name;
-      try {
-        if (t === 'sheet') {
-          const g = parseGrid(n.attrs.grid as string);
-          if (!g) return false;
-          const before = JSON.stringify(g);
-          g.rows.forEach((r) => (r.cells = r.cells.map((c) => f(c) as string | null)));
-          g.foot = g.foot.map((c) => f(c) as string | null);
-          const after = JSON.stringify(g);
-          if (after !== before) tr.setNodeAttribute(p, 'grid', after);
-          return false;
-        }
-        if (t === 'chart' && n.attrs.spec) {
-          const spec = JSON.parse(n.attrs.spec as string);
-          spec.bars = (spec.bars ?? []).map((b: Record<string, unknown>) => ({ ...b, title: f(b.title), sub: f(b.sub), v1: f(b.v1), v2: f(b.v2) }));
-          if (sameName(spec.source)) {
-            if (opt.rename) spec.source = opt.rename[1];
-            if (opt.shift) {
-              spec.dark = col(spec.dark) ?? 1;
-              if (spec.light != null) spec.light = col(spec.light);
-            }
+  const tr = state.tr;
+  const sameName = (n: unknown) => typeof n === 'string' && n.toLowerCase() === was.toLowerCase();
+  // gewählte Spalte („Wert aus Spalte B“) mitverschieben
+  const col = (ci: unknown): number | null => {
+    if (typeof ci !== 'number' || !opt.shift) return typeof ci === 'number' ? ci : null;
+    const r = opt.shift.cell(LET(ci), 2);
+    return r === BAD_REF ? null : colIdx(r);
+  };
+  const setSpec = (p: number, old: string, spec: unknown) => {
+    const next = JSON.stringify(spec);
+    if (next !== old) tr.setNodeAttribute(p, 'spec', next);
+  };
+  state.doc.descendants((n, p) => {
+    const t = n.type.name;
+    try {
+      if (t === 'chart' && n.attrs.spec) {
+        const spec = JSON.parse(n.attrs.spec as string);
+        spec.bars = (spec.bars ?? []).map((b: Record<string, unknown>) => ({ ...b, title: f(b.title), sub: f(b.sub), v1: f(b.v1), v2: f(b.v2) }));
+        if (sameName(spec.source)) {
+          if (opt.rename) spec.source = opt.rename[1];
+          if (opt.shift) {
+            spec.dark = col(spec.dark) ?? 1;
+            if (spec.light != null) spec.light = col(spec.light);
           }
-          tr.setNodeAttribute(p, 'spec', JSON.stringify(spec));
-          return false;
         }
-        if (t === 'linechart' && n.attrs.spec) {
-          const spec = JSON.parse(n.attrs.spec as string);
-          spec.points = (spec.points ?? []).map(f);
-          spec.lines = (spec.lines ?? []).map((l: Record<string, unknown>) => ({ ...l, name: f(l.name), values: ((l.values as unknown[]) ?? []).map(f) }));
-          if (sameName(spec.source) && opt.rename) spec.source = opt.rename[1];
-          tr.setNodeAttribute(p, 'spec', JSON.stringify(spec));
-          return false;
-        }
-      } catch {
-        /* kaputte Einstellungen lassen */
+        setSpec(p, n.attrs.spec as string, spec);
         return false;
       }
-      return true;
-    });
-  }
-  editor.view.dispatch(tr);
+      if (t === 'linechart' && n.attrs.spec) {
+        const spec = JSON.parse(n.attrs.spec as string);
+        spec.points = (spec.points ?? []).map(f);
+        spec.lines = (spec.lines ?? []).map((l: Record<string, unknown>) => ({ ...l, name: f(l.name), values: ((l.values as unknown[]) ?? []).map(f) }));
+        if (sameName(spec.source) && opt.rename) spec.source = opt.rename[1];
+        setSpec(p, n.attrs.spec as string, spec);
+        return false;
+      }
+    } catch {
+      /* kaputte Einstellungen lassen */
+      return false;
+    }
+    return !n.isTextblock;
+  });
+  if (tr.docChanged) editor.view.dispatch(tr);
 }
 
 const COLORS: [string | null, string, string][] = [
@@ -129,8 +128,10 @@ const COLORS: [string | null, string, string][] = [
 
 type Ctx = { r: number; c: number; scope: Scope };
 
+const EMPTY = newGrid('Tabelle1');
+
 function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
-  const G = parseGrid(node.attrs.grid as string) ?? newGrid('Tabelle1');
+  const G = useTable(editor, getPos, node.attrs.grid as string) ?? EMPTY;
   // mit den anderen Tabellen des Dokuments, für Bezüge wie „=Anbieter!B3“
   const { reg } = useRegistry(editor);
   const C = calc(G, reg);
@@ -337,7 +338,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     const nv = tn;
     setTn(null);
     if (nv == null || !editable) return;
-    const taken = sheetNames(editor.state.doc).filter((n) => n.toLowerCase() === nv.toLowerCase()).length > (nv.toLowerCase() === G.name.toLowerCase() ? 1 : 0);
+    const taken = tableNames(editor).filter((n) => n.toLowerCase() === nv.toLowerCase()).length > (nv.toLowerCase() === G.name.toLowerCase() ? 1 : 0);
     if (!nv || nv === G.name) return;
     // Nicht still verwerfen, sondern sagen, warum der Name nicht geht
     if (!NAME_OK.test(nv)) return toast(`„${nv}“ geht als Tabellenname nicht: Er muss mit einem Buchstaben anfangen (z. B. „Anbieter1und1“).`);
@@ -424,10 +425,15 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     const ro = new ResizeObserver(fit);
     ro.observe(b);
     return () => ro.disconnect();
-  }, [editable, node.attrs.grid]);
+  }, [editable, G]);
 
   return (
-    <NodeViewWrapper className={`kmod${editable ? '' : ' kro'}`} data-block="table" contentEditable={false}>
+    <NodeViewWrapper
+      className={`kmod${editable ? '' : ' kro'}`}
+      data-block="table"
+      contentEditable={false}
+      onBlur={(e: React.FocusEvent<HTMLElement>) => !e.currentTarget.contains(e.relatedTarget) && updateCopies(editor)}
+    >
       {editable && <ModBar label="Tabelle" editor={editor} getPos={getPos} onRemove={deleteNode} />}
       {editable ? (
         <label className="kname-l">
@@ -588,7 +594,7 @@ export function Note({ value, editable, onSave, placeholder }: { value: string; 
 
 /** Name der ersten Tabelle im Dokument (Bezüge ohne Namen zeigen dorthin). */
 function firstSheet(editor: Editor) {
-  return sheetNames(editor.state.doc)[0] ?? '';
+  return tableNames(editor)[0] ?? '';
 }
 
 // „In Tabelle zeigen“ aus dem Diagramm: Zeile kurz einfärben
@@ -638,16 +644,38 @@ export const Sheet = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(SheetView, { stopEvent: ({ event }) => !(event.type.startsWith('drag') || event.type === 'drop') });
   },
+  addProseMirrorPlugins() {
+    const { editor } = this;
+    const update = () => (updateCopies(editor), false);
+    const fresh = (content: Fragment): Fragment => {
+      const out: PMNode[] = [];
+      content.forEach((n) => {
+        if (n.type.name === 'sheet') out.push(n.type.create({ ...n.attrs, grid: freshTable(n.attrs.grid as string) }));
+        else out.push(n.isTextblock ? n : n.copy(fresh(n.content)));
+      });
+      return Fragment.from(out);
+    };
+    return [
+      new Plugin({
+        key: new PluginKey('sheetCopy'),
+        props: {
+          // What is copied is the node, so it has to be up to date
+          handleDOMEvents: { copy: update, cut: update, dragstart: update },
+          transformPasted: (slice) => new Slice(fresh(slice.content), slice.openStart, slice.openEnd)
+        }
+      })
+    ];
+  },
   addCommands() {
     return {
       insertSheet:
         () =>
         ({ editor, commands }) => {
-          const used = new Set(sheetNames(editor.state.doc).map((n) => n.toLowerCase()));
+          const used = new Set(tableNames(editor).map((n) => n.toLowerCase()));
           let n = 1;
           while (used.has(('Tabelle' + n).toLowerCase())) n++;
           return commands.insertContent([
-            { type: this.name, attrs: { grid: JSON.stringify(newGrid('Tabelle' + n)) } },
+            { type: this.name, attrs: { grid: freshTable(JSON.stringify(newGrid('Tabelle' + n))) } },
             { type: 'paragraph' }
           ]);
         }

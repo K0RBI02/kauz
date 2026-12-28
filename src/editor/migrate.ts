@@ -1,8 +1,9 @@
 // Ältere Dokumente: einfache Tabellen werden zu Tabellen-Modulen, alte Diagramme zu Balken mit Formeln.
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { calc, newGrid, parseGrid, type Calc, type Grid } from './sheetEngine';
+import { calc, newGrid, type Calc, type Grid } from './sheetEngine';
 import { specFromOld } from './chart';
+import { tables as sheetTables } from './tables';
 
 const looksNum = (s: string) => /^-?[\d.,]+\s*%?$/.test(s.trim());
 
@@ -46,7 +47,7 @@ export function migrateDoc(editor: Editor): boolean {
       return false;
     }
     if (n.type.name === 'sheet') {
-      const g = parseGrid(n.attrs.grid as string);
+      const g = sheetTables(editor).find((t) => t.pos === pos)?.grid;
       if (g) {
         calcs.push(calc(g));
         used.add(g.name.toLowerCase());

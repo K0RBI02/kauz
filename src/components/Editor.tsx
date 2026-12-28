@@ -9,6 +9,7 @@ import { caretOf } from '../editor/live';
 import { docExtensions } from '../editor/docSchema';
 import { usePageDoc, type Props } from '../editor/usePageDoc';
 import { migrateDoc } from '../editor/migrate';
+import { useTableCopies } from '../editor/tables';
 import { ChecklistLayer, docTasks, type Person } from '../editor/checklist';
 import { syncTasks } from '../lib/pages';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
@@ -64,6 +65,7 @@ function LoadedEditor({
     [ydoc]
   );
   useEffect(() => () => clearTimeout(taskTimer.current), []);
+  useTableCopies(editor);
   useEffect(() => {
     if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
