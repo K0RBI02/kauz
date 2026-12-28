@@ -6,6 +6,10 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
+### Security
+
+- Public links no longer send along text that was deleted from the document.
+
 ## [0.2.100] - 2026-12-28
 
 Mostly fixes: tables, sync, sharing, meeting minutes and dictation.
