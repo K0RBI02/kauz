@@ -6591,6 +6591,28 @@ input.kdiv-name::placeholder {
 .kparts-ok:disabled {
   opacity: 0.4;
 }
+/* lib/ask.ts */
+.kask-back {
+  z-index: 200;
+}
+.kask {
+  width: 360px;
+}
+.kask-t {
+  margin: 0 4px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b6863;
+}
+.kask .kparts-btns {
+  flex-wrap: wrap;
+}
+.kparts-no.danger {
+  color: #b3261e;
+}
+.kparts-no.danger:hover {
+  background: #fbe4e1;
+}
 @media print {
   .kparts-back {
     display: none !important;

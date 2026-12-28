@@ -1,6 +1,7 @@
 import { createClient, type AuthChangeEvent, type Session } from '@supabase/supabase-js';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { askUser } from './ask';
 import { clearLocal, db, initDb } from './db';
 
 // Nur die Basis-URL (https://xxx.supabase.co) – kopierte Pfade wie /rest/v1/ abschneiden.
@@ -28,6 +29,8 @@ function storedSession(): Session | null {
 }
 
 const isFresh = (s: Session) => (s.expires_at ?? 0) * 1000 - Date.now() > 30_000;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let lastPushed = '';
 
@@ -96,10 +99,102 @@ export async function disconnect() {
   await invoke('disconnect', { handle: db.rustHandle });
 }
 
+// ── Signing out ──────────────────────────────────────────────────────────────
+
+const OWNER = 'kauz.dbUser';
+
+/** The account the local data belongs to. */
+async function deviceOwner(): Promise<string | null> {
+  const known = localStorage.getItem(OWNER);
+  if (known) return known;
+  // Not noted yet by older versions, but the personal workspace tells
+  const w = await db.getOptional<{ id: string }>("SELECT owner_id AS id FROM workspaces WHERE coalesce(kind, 'personal') = 'personal' LIMIT 1");
+  return w?.id ?? null;
+}
+
+/** Is there anything that exists only on this device, not uploaded yet or refused? */
+async function onlyHere(): Promise<boolean> {
+  const q = await db.getUploadQueueStats();
+  if (q.count > 0) return true;
+  return !!(await db.getOptional("SELECT 1 FROM rejects WHERE snapshot IS NOT NULL OR tbl = 'comments' LIMIT 1"));
+}
+
+/** Ends the session of this device only. Works offline, too. */
+export async function endSession() {
+  const done = supabase.auth.signOut({ scope: 'local' }).then(
+    () => undefined,
+    () => undefined
+  );
+  // Offline supabase-js first tries to refresh the token for a long time
+  await Promise.race([done, sleep(2500)]);
+  localStorage.removeItem(storageKey());
+}
+
+/** Signs out this device. Asks first if that would lose something the server doesn't have. */
 export async function signOut() {
-  await disconnect().catch(() => {});
-  await clearLocal().catch((e) => console.warn(e));
-  await supabase.auth.signOut();
+  const me = cur?.session.user.id;
+  // Cancelled at the second factor: the data may still belong to another account
+  const mine = await deviceOwner()
+    .then((o) => !o || !me || o === me)
+    .catch(() => false);
+  if (mine) {
+    // What was just typed is uploaded within a second or two, no need to ask for that
+    for (let i = 0; i < 12 && db.currentStatus.connected && (await onlyHere()); i++) await sleep(250);
+    if (await onlyHere()) {
+      const a = await askUser({
+        title: 'Noch nicht alles hochgeladen',
+        text: 'Auf diesem Gerät liegen Änderungen, die noch nicht auf dem Server sind. Wenn du dich jetzt abmeldest, sind sie weg.',
+        options: [
+          ['go', 'Trotzdem abmelden', 'danger'],
+          ['stay', 'Angemeldet bleiben', 'main']
+        ]
+      });
+      if (a !== 'go') return;
+    }
+  }
+  await later(async () => {
+    const sid = cur?.sid;
+    await disconnect().catch(() => {});
+    await endSession();
+    if (sid) localStorage.removeItem(gateKey(sid));
+    if (mine) {
+      await clearLocal();
+      localStorage.removeItem(OWNER);
+    }
+    paused = false;
+    await pushSession(null);
+    show(null, 'checking');
+  });
+}
+
+/**
+ * Clears what is left of another account whose session ended, otherwise its changes would be uploaded under the new one.
+ * Returns false if the user prefers not to sign in after all.
+ */
+async function takeDevice(userId: string): Promise<boolean> {
+  await initDb();
+  const owner = await deviceOwner();
+  if (owner && owner !== userId) {
+    if (await onlyHere()) {
+      const a = await askUser({
+        title: 'Hier liegen noch Änderungen eines anderen Kontos',
+        text: 'Sie wurden nie hochgeladen. Melde dich noch einmal mit dem anderen Konto an, um sie zu behalten.',
+        options: [
+          ['go', 'Verwerfen und weiter', 'danger'],
+          ['back', 'Zurück zur Anmeldung', 'main']
+        ]
+      });
+      if (a !== 'go') {
+        await endSession();
+        await pushSession(null).catch(() => {});
+        show(null, 'checking');
+        return false;
+      }
+    }
+    await clearLocal();
+  }
+  localStorage.setItem(OWNER, userId);
+  return true;
 }
 
 export type Gate = 'ok' | 'code' | 'checking';
@@ -234,6 +329,7 @@ async function startSync() {
 export async function unlock(session: Session) {
   const sid = sessionIdOf(session);
   if (sid) localStorage.setItem(gateKey(sid), 'ok');
+  if (!(await takeDevice(session.user.id))) return;
   await startSync();
   show(cur?.sid === sid ? cur.session : session, 'ok');
 }
@@ -293,6 +389,7 @@ export function startAuthSync(onSession: (s: Session | null, gate: Gate) => void
   const sid = sessionIdOf(s);
   if (s && sid && localStorage.getItem(gateKey(sid)) === 'ok')
     later(async () => {
+      if (!(await takeDevice(s.user.id))) return;
       show(s, 'ok');
       await pushSession(s);
       if (isFresh(s)) await startSync();

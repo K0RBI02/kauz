@@ -4,7 +4,11 @@ import type { Session } from '@supabase/supabase-js';
 const mock = vi.hoisted(() => ({
   approved: true,
   report: (_event: string, _session: unknown) => {},
-  invoke: vi.fn(async (_command: string, _args?: unknown) => {})
+  signOut: vi.fn(async () => ({ error: null })),
+  invoke: vi.fn(async (_command: string, _args?: unknown) => {}),
+  ask: vi.fn(async (): Promise<string | null> => null),
+  clearLocal: vi.fn(async () => {}),
+  unsent: 0
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -12,14 +16,20 @@ vi.mock('@supabase/supabase-js', () => ({
     auth: {
       storageKey: 'session',
       onAuthStateChange: (f: typeof mock.report) => (mock.report = f),
-      refreshSession: async () => ({})
+      refreshSession: async () => ({}),
+      signOut: mock.signOut
     },
     rpc: async (name: string) => ({ data: name === 'session_open' ? (mock.approved ? 'ok' : 'code') : null, error: null })
   })
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mock.invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
-vi.mock('./db', () => ({ initDb: async () => {}, db: { rustHandle: 1 } }));
+vi.mock('./ask', () => ({ askUser: mock.ask }));
+vi.mock('./db', () => ({
+  initDb: async () => {},
+  clearLocal: mock.clearLocal,
+  db: { rustHandle: 1, currentStatus: { connected: false }, getOptional: async () => null, getUploadQueueStats: async () => ({ count: mock.unsent }) }
+}));
 
 const HOUR = 3600;
 const session = (id: string, user: string, validFor = HOUR) =>
@@ -55,6 +65,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('window', { addEventListener: () => {} });
   mock.approved = true;
+  mock.unsent = 0;
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -106,5 +117,44 @@ describe('starting without a connection', () => {
     const { shown, report } = await start();
     await report('SIGNED_OUT', null);
     expect(shown.at(-1)).toBe('none');
+  });
+});
+
+describe('signing out', () => {
+  it('ends the session of this device only', async () => {
+    const { sync, shown, report } = await start();
+    await report('INITIAL_SESSION', session('s1', 'anna'));
+    await sync.signOut();
+    expect(mock.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' });
+    expect(mock.clearLocal).toHaveBeenCalledOnce();
+    expect(shown.at(-1)).toBe('none');
+  });
+
+  it('asks before changes get lost that only exist here', async () => {
+    const { sync, shown, report } = await start();
+    await report('INITIAL_SESSION', session('s1', 'anna'));
+    mock.unsent = 3;
+    mock.ask.mockResolvedValueOnce('stay');
+    await sync.signOut();
+    expect(mock.clearLocal).not.toHaveBeenCalled();
+    expect(shown.at(-1)).toBe('ok');
+    mock.ask.mockResolvedValueOnce('go');
+    await sync.signOut();
+    expect(shown.at(-1)).toBe('none');
+  });
+
+  it('does not upload the changes of one account under another one', async () => {
+    const { report, shown } = await start();
+    await report('INITIAL_SESSION', session('s1', 'anna'));
+    await report('SIGNED_OUT', null);
+    mock.unsent = 3;
+    mock.ask.mockResolvedValueOnce('back');
+    await report('SIGNED_IN', session('s2', 'bert'));
+    expect(mock.clearLocal).not.toHaveBeenCalled();
+    expect(shown.at(-1)).toBe('none');
+    mock.ask.mockResolvedValueOnce('go');
+    await report('SIGNED_IN', session('s3', 'bert'));
+    expect(mock.clearLocal).toHaveBeenCalledOnce();
+    expect(shown.at(-1)).toBe('ok');
   });
 });
