@@ -397,7 +397,7 @@ export function ShareMenu({
   const [person, setPerson] = useState('');
   const [copied, setCopied] = useState(false);
   const [renewed, setRenewed] = useState(false);
-  const [mode, setLinkMode] = useState<string>(() => String(getCfg().linkDays ?? '7'));
+  const [mode, setLinkMode] = useState<string>(() => String(getCfg().linkDays || 'never'));
   const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 || pageMembers.length > 0 ? 'team' : 'private';
   const visHint = { private: 'Privat: nur du', team: 'Geteilt mit Personen oder Gruppen', public: 'Öffentlicher Link ist aktiv' }[vis];
   const me = members.find((m) => m.user_id === ctx.userId);
