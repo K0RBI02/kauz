@@ -197,6 +197,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `011_trust_devices.sql` | Marking devices as trusted in the settings | – |
 | `012_contributors_presence.sql` | Contributors and team presence (optional) | yes, then restart Kauz |
 | `013_comment_guard.sql` | Protects other people's comments. Changes no data, needs no app update. | – |
+| `014_page_rules.sql` | Rules for pages, teams and devices in one place. Older versions of the app keep working. | – |
 
 ### Public links
 
@@ -248,6 +249,15 @@ Without this migration everything works as before. With it, Kauz remembers who w
 ### Comments (013)
 
 Text and anchor of a comment can only be changed by its author; anyone who may comment can still mark it as done.
+
+### Rules for pages, teams and devices (014)
+
+- Text, tasks, comments, links and shares always belong to the workspace of their page and move along with it.
+- Only the owner takes a page to another workspace. Whoever leaves a team hands over their pages there to a manager.
+- Creating and deleting needs an approved session as well.
+- Whether the trash empties itself after 30 days is a setting of the workspace.
+
+After running it, trusted devices may ask for the second factor once more. The SQL Editor tells you if public links had to be switched off; just create them again.
 
 ### Status address (for WUNK or other monitoring)
 
