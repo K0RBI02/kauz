@@ -28,13 +28,17 @@ Running your own server? Run `backend/migrations/014_page_rules.sql`, add `kauz:
 - Tables: several people can work in the same table without overwriting each other.
 - Tables: percentages, thousands separators, brackets inside functions and empty cells are calculated correctly, and row totals stay right after sorting.
 - Tables: wide ones fit on the page in print and PDF, without an empty source below them. Pages with tables take up much less space.
-- Charts: "show in table" finds the right table.
+- Tables: dates are sorted by date.
+- Charts and graphs: "show in table" finds the right table and scrolls to the row.
+- Links in documents look like links and open in the browser.
+- PDF on Linux: numbers in tables can be copied and searched.
 - Undo takes back the last change of the document, also right after deleting a row or a table.
 - Title and sources are saved if you leave the page right after typing.
 - Comments stay with their paragraph when its text changes. If the paragraph is deleted, they are listed at the top of the page. A started reply stays with its comment.
 - Checklists: web addresses stay complete, and names with accents or hyphens are recognized after the @.
 - Dictation on a PC: the text arrives however long writing it down takes, also if you have left the page. Long dictations no longer stop after ten minutes.
 - Dictation on the phone goes on after the first sentence.
+- Dictation keeps dates like "3. Mai" in one line.
 - Meeting minutes: Enter at the start of a task keeps the task, Enter in the title moves on to the text.
 - Working out minutes as a document keeps who does what, and a double click no longer creates two documents.
 - Inbox: finished tasks stay finished, copied tasks are saved on both pages, and mentions of names starting with Ä, Ö or Ü arrive.
@@ -45,6 +49,7 @@ Running your own server? Run `backend/migrations/014_page_rules.sql`, add `kauz:
 - Pages shared with single people no longer grow while they are open.
 - Search still finds the text of a page after it was renamed on another device.
 - "Trust this device" also works after a code from the authenticator app, and signing out a device ends its trust.
+- The trash also empties itself if Kauz stays open for weeks.
 - New folders can be named right away, and people who can only read no longer see "New page".
 - Phone: a link to a page that no longer exists says so instead of showing a blank screen, and tasks show the folder of their page.
 
