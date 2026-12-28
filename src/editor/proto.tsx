@@ -343,9 +343,12 @@ async function createDoc(opts: ToDoc) {
 
 // ── Diktat ─────────────────────────────────────────────────────────────────
 
+// The point in "3. Mai", "z. B. Beton" or "Dr. Huber" does not end a sentence
+const SENTENCE_END = /(?<=[.!?])(?<!(?:(?<![\d.,])\d{1,2}|(?<!\p{L})(?:\p{Ll}|\p{Ll}\.\s?\p{Lu}|Dr|Prof|Hr|Fr|St|ca|inkl|bzw|evtl))\.)\s+(?=[A-ZÄÖÜ])/u;
+
 const spokenLines = (text: string) =>
   text
-    .split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/)
+    .split(SENTENCE_END)
     .map((x) => x.trim())
     .filter(Boolean)
     .map((x) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t: nowIso(), done: false }, content: [{ type: 'text', text: x }] }));

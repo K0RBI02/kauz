@@ -6,7 +6,7 @@ vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
 vi.mock('../lib/features', () => ({ hasTeamExtras: async () => false }));
 import { db } from '../lib/db';
 import { fromBase64 } from '../lib/pages';
-import { add } from '../test/rows';
+import { add, clear } from '../test/rows';
 import { docSchema } from './docSchema';
 import { addSpoken, buildDocJSON, type LineInfo } from './proto';
 import { tasksOf } from './taskSync';
@@ -60,5 +60,18 @@ describe('dictation for minutes that are not open any more', () => {
     await addSpoken('p', 'anna', 'Die Rechnung kommt später.');
     const line = (text: string) => expect.stringMatching(new RegExp(`^<line done="false" id="\\w{16}" kind="note" t="\\S+">${text}</line>$`));
     expect(await lines()).toEqual([line('Der Zaun kommt am Montag.'), line('Herr Huber kümmert sich um den Beton.'), line('Die Rechnung kommt später.')]);
+  });
+
+  it('keeps dates and abbreviations together', async () => {
+    await clear();
+    await add('pages', { id: 'p', workspace_id: 'w' });
+    await addSpoken('p', 'anna', 'Der Zaun kommt am 3. Mai. Dr. Huber bringt z. B. Beton und z.B. Kies. Das kostet 12,50. Der Rest 1.200. Fertig!');
+    expect((await lines()).map((l) => l.replace(/<.*?>/g, ''))).toEqual([
+      'Der Zaun kommt am 3. Mai.',
+      'Dr. Huber bringt z. B. Beton und z.B. Kies.',
+      'Das kostet 12,50.',
+      'Der Rest 1.200.',
+      'Fertig!'
+    ]);
   });
 });
