@@ -79,6 +79,8 @@ type Feed = {
 };
 
 export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention[], onOpen: (p: { id: string; kind: PageKind }) => void, userId: string) {
+  // Own tasks for later only come up the day before, but someone else's task shows up right away
+  const isNew = (t: TaskRow) => !t.due || (daysTo(t.due) > 1 && !!t.created_by && t.created_by !== userId);
   const dated: Feed[] = [
     ...pages
       .filter((p) => p.deadline && !p.deadline_done)
@@ -98,7 +100,7 @@ export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention
         };
       }),
     ...tasks
-      .filter((t) => t.due)
+      .filter((t) => !isNew(t))
       .map((t) => {
         const n = daysTo(t.due!);
         return {
@@ -116,19 +118,18 @@ export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention
       })
   ].filter((x) => x.day! <= 1);
   const fresh: Feed[] = [
-    ...tasks
-      .filter((t) => !t.due)
-      .map((t) => ({
-        key: 't' + t.id,
-        sort: -2000,
-        ic: 'check' as const,
-        lead: 'Aufgabe für dich:',
-        text: t.text || 'Aufgabe ohne Text',
-        meta: `${t.title || 'Ohne Titel'} · ${t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : t.kind === 'proto' ? 'aus dem Protokoll' : 'aus dem Dokument'}`,
-        open: () => onOpen({ id: t.page_id, kind: t.kind }),
-        done: () => setTaskDone(t.id, true),
-        doneLabel: 'Als erledigt markieren'
-      })),
+    ...tasks.filter(isNew).map((t) => ({
+      key: 't' + t.id,
+      sort: -2000,
+      ic: 'check' as const,
+      lead: 'Aufgabe für dich:',
+      text: t.text || 'Aufgabe ohne Text',
+      meta: `${t.title || 'Ohne Titel'} · ${t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : t.kind === 'proto' ? 'aus dem Protokoll' : 'aus dem Dokument'}`,
+      day: t.due ? daysTo(t.due) : undefined,
+      open: () => onOpen({ id: t.page_id, kind: t.kind }),
+      done: () => setTaskDone(t.id, true),
+      doneLabel: 'Als erledigt markieren'
+    })),
     ...mentions.map((m) => ({
       key: 'm' + m.id,
       sort: -1000,

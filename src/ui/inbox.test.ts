@@ -11,6 +11,10 @@ const inDays = (n: number) => {
   const d = new Date(Date.now() + n * 864e5);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+const inboxOf = async (user: string) => {
+  const tasks = await db.getAll<InTask>(TASKS_SQL, [user, user]);
+  return inboxItems([], tasks, [], () => {}, user).map((g) => [g.label, ...g.items.map((i) => i.text)]);
+};
 
 describe('tasks in the inbox', () => {
   beforeEach(async () => {
@@ -20,6 +24,16 @@ describe('tasks in the inbox', () => {
   });
   const assign = (id: string, by: string, to: string, due: string | null) =>
     add('tasks', { id, page_id: 'p', workspace_id: 'w', text: id, done: 0, created_by: by, assignee_id: to, due });
+
+  it('come up right away if someone else set a later date', async () => {
+    await assign('von Bert', 'bert', 'anna', inDays(9));
+    await assign('eigene', 'anna', 'anna', inDays(9));
+    await assign('morgen', 'bert', 'anna', inDays(1));
+    expect(await inboxOf('anna')).toEqual([
+      ['Heute und morgen', 'morgen'],
+      ['Neu für dich', 'von Bert']
+    ]);
+  });
 
   it('name the folder of their page', async () => {
     await assign('t', 'anna', 'anna', inDays(0));
