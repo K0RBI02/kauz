@@ -64,60 +64,58 @@ export function previewFromUpdates(updates: string[], max = 400): string {
 
 let started = false;
 
+const CALM = 15_000; // pause after the last change before pages are read
+const LATEST = 60_000; // reading waits no longer than this, even if someone types all the time
+
 export function startIndexer() {
   if (started || !ftsAvailable) return;
   started = true;
 
   // Fingerabdruck pro Seite: Anzahl + neuestes Update. Ändert er sich, wird neu indexiert.
-  const seen = new Map<string, string>();
-  let running = false;
-  let again = false;
+  // It is stored next to the text, so a restart doesn't read every page again.
+  const STALE = `SELECT * FROM (
+      SELECT p.id AS id, t.sig AS had,
+             (SELECT count(*) || '|' || coalesce(max(u.created_at), '') FROM page_updates u WHERE u.page_id = p.id) AS sig
+      FROM pages p JOIN page_text t ON t.id = p.id)
+    WHERE sig <> had`;
 
-  const run = async (rows: { id: string; c: number; m: string | null }[]) => {
-    if (running) {
-      again = true;
-      return;
-    }
-    running = true;
+  const read = async (id: string, sig: string) => {
+    const updates = await db.getAll<{ data: string }>('SELECT data FROM page_updates WHERE page_id = ?', [id]);
+    const text = plaintextFromUpdates(updates.map((u) => u.data));
+    await db.writeTransaction(async (tx) => {
+      const old = await tx.getOptional<{ body: string }>('SELECT body FROM page_text WHERE id = ?', [id]);
+      await tx.execute('UPDATE page_text SET sig = ?, body = ? WHERE id = ?', [sig, text, id]);
+      if (old && old.body !== text) await tx.execute('UPDATE pages_fts SET plaintext = ? WHERE rowid = (SELECT n FROM page_text WHERE id = ?)', [text, id]);
+    });
+  };
+
+  let busy = false;
+  const run = async () => {
+    since = 0;
+    if (busy) return plan();
+    busy = true;
     try {
-      for (const r of rows) {
-        const sig = `${r.c}|${r.m ?? ''}`;
-        if (seen.get(r.id) === sig) continue;
-        const updates = await db.getAll<{ data: string }>(
-          'SELECT data FROM page_updates WHERE page_id = ?',
-          [r.id]
-        );
-        const text = plaintextFromUpdates(updates.map((u) => u.data));
-        await db.execute('UPDATE pages_fts SET plaintext = ? WHERE id = ?', [text, r.id]);
-        seen.set(r.id, sig);
+      for (const r of await db.getAll<{ id: string; sig: string }>(STALE)) {
+        // One broken page must not hold up the others
+        await read(r.id, r.sig).catch((e) => console.warn('Indexer', r.id, e));
       }
     } catch (e) {
       console.warn('Indexer', e);
     } finally {
-      running = false;
-    }
-    if (again) {
-      again = false;
-      run(await queryAll());
+      busy = false;
     }
   };
-
-  const SQL = `SELECT n.id, count(u.id) AS c, max(u.created_at) AS m
-               FROM pages n LEFT JOIN page_updates u ON u.page_id = n.id
-               GROUP BY n.id`;
-  const queryAll = () => db.getAll<{ id: string; c: number; m: string | null }>(SQL);
 
   // Erst indexieren, wenn eine Weile nichts mehr geschrieben wurde: sonst läuft das bei jedem
   // Speichern (alle paar hundert Millisekunden beim Tippen) und bremst das Schreiben aus
   let wait: ReturnType<typeof setTimeout> | undefined;
-  let first = true;
-  db.watch(SQL, [], {
-    onResult: (res) => {
-      const rows = (res.rows?._array ?? []) as { id: string; c: number; m: string | null }[];
-      clearTimeout(wait);
-      wait = setTimeout(() => run(rows), first ? 1500 : 15000);
-      first = false;
-    },
-    onError: (e) => console.warn('Indexer watch', e)
-  });
+  let since = 0;
+  const plan = (calm = CALM) => {
+    const now = Date.now();
+    since ||= now;
+    clearTimeout(wait);
+    wait = setTimeout(run, Math.max(0, Math.min(calm, since + LATEST - now)));
+  };
+  db.onChange({ onChange: () => plan() }, { tables: ['pages', 'page_updates'], throttleMs: 1000 });
+  plan(1500);
 }

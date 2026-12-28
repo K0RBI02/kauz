@@ -191,37 +191,62 @@ export let ftsAvailable = false;
  * Lokale Volltextsuche (FTS5). Die Tabelle wird nicht gesynct, sondern per Trigger aus der
  * internen PowerSync-Tabelle `ps_data__pages` gefüllt – damit landen lokale und vom Server
  * kommende Titel gleichermaßen im Index. Den Text pflegt der Indexer aus den Yjs-Updates.
+ *
+ * The indexer keeps it in `page_text`, because PowerSync replaces page rows while syncing (delete + insert). `n` is the rowid
+ * in the index, `sig` the state the text belongs to.
  */
 async function setupFts() {
   try {
     // Überbleibsel aus Phase 0
     await db.execute('DROP TABLE IF EXISTS notes_fts');
 
-    await db.execute(`CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
-      id UNINDEXED, title, plaintext, tokenize = 'unicode61 remove_diacritics 2')`);
-    const col = (src: string, name: string) => `json_extract(${src}.data, '$.${name}')`;
-    await db.execute(`CREATE TRIGGER IF NOT EXISTS pages_fts_ai AFTER INSERT ON ps_data__pages BEGIN
-      INSERT INTO pages_fts(id, title, plaintext) VALUES (NEW.id, ${col('NEW', 'title')}, '');
-    END`);
-    await db.execute(`CREATE TRIGGER IF NOT EXISTS pages_fts_au AFTER UPDATE ON ps_data__pages BEGIN
-      UPDATE pages_fts SET title = ${col('NEW', 'title')} WHERE id = NEW.id;
-    END`);
-    await db.execute(`CREATE TRIGGER IF NOT EXISTS pages_fts_ad AFTER DELETE ON ps_data__pages BEGIN
-      DELETE FROM pages_fts WHERE id = OLD.id;
-    END`);
-    // Titel einmal komplett neu aufbauen (heilt Abweichungen). Den Text füllt der Indexer.
+    const title = (src: string) => `json_extract(${src}.data, '$.title')`;
+    const row = (src: string) => `(SELECT n FROM page_text WHERE id = ${src}.id)`;
     await db.writeTransaction(async (tx) => {
-      await tx.execute('DELETE FROM pages_fts');
-      await tx.execute(
-        `INSERT INTO pages_fts(id, title, plaintext)
-         SELECT id, ${col('ps_data__pages', 'title')}, '' FROM ps_data__pages`
+      await tx.execute(`CREATE TABLE IF NOT EXISTS page_text (
+        n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, sig TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '')`);
+      await tx.execute(`CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
+        id UNINDEXED, title, plaintext, tokenize = 'unicode61 remove_diacritics 2')`);
+      // No INSERT OR IGNORE: inside a trigger the REPLACE from outside wins, and the stored text would be lost
+      for (const t of ['ai', 'au', 'ad']) await tx.execute(`DROP TRIGGER IF EXISTS pages_fts_${t}`);
+      await tx.execute(`CREATE TRIGGER pages_fts_ai AFTER INSERT ON ps_data__pages BEGIN
+        INSERT INTO page_text(id) SELECT NEW.id WHERE NOT EXISTS (SELECT 1 FROM page_text WHERE id = NEW.id);
+        DELETE FROM pages_fts WHERE rowid = ${row('NEW')};
+        INSERT INTO pages_fts(rowid, id, title, plaintext) SELECT n, id, ${title('NEW')}, body FROM page_text WHERE id = NEW.id;
+      END`);
+      await tx.execute(`CREATE TRIGGER pages_fts_au AFTER UPDATE ON ps_data__pages WHEN ${title('OLD')} IS NOT ${title('NEW')} BEGIN
+        UPDATE pages_fts SET title = ${title('NEW')} WHERE rowid = ${row('NEW')};
+      END`);
+      await tx.execute(`CREATE TRIGGER pages_fts_ad AFTER DELETE ON ps_data__pages BEGIN
+        DELETE FROM pages_fts WHERE rowid = ${row('OLD')};
+      END`);
+      // Clean up after deleted pages and rebuild the index if it doesn't match any more
+      await tx.execute('DELETE FROM page_text WHERE id NOT IN (SELECT id FROM ps_data__pages)');
+      const off = await tx.getOptional(
+        `SELECT 1 FROM ps_data__pages p LEFT JOIN page_text t ON t.id = p.id LEFT JOIN pages_fts f ON f.rowid = t.n
+         WHERE f.id IS NOT p.id OR f.title IS NOT ${title('p')}
+         UNION ALL SELECT 1 WHERE (SELECT count(*) FROM pages_fts) <> (SELECT count(*) FROM ps_data__pages) LIMIT 1`
       );
+      if (off) {
+        await tx.execute('DELETE FROM pages_fts');
+        await tx.execute('INSERT INTO page_text(id) SELECT id FROM ps_data__pages WHERE id NOT IN (SELECT id FROM page_text)');
+        await tx.execute(
+          `INSERT INTO pages_fts(rowid, id, title, plaintext)
+           SELECT t.n, t.id, ${title('p')}, t.body FROM ps_data__pages p JOIN page_text t ON t.id = p.id`
+        );
+      }
     });
     ftsAvailable = true;
   } catch (e) {
     console.warn('FTS5 nicht verfügbar, Suche fällt auf Titel-LIKE zurück', e);
     ftsAvailable = false;
   }
+}
+
+/** For signing out: removes everything local, including the text of the search. */
+export async function clearLocal() {
+  await db.disconnectAndClear();
+  if (ftsAvailable) await db.execute('DELETE FROM page_text').catch((e) => console.warn('Suchtext leeren', e));
 }
 
 let ready: Promise<void> | null = null;

@@ -1,7 +1,7 @@
 import { createClient, type AuthChangeEvent, type Session } from '@supabase/supabase-js';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { db, initDb } from './db';
+import { clearLocal, db, initDb } from './db';
 
 // Nur die Basis-URL (https://xxx.supabase.co) – kopierte Pfade wie /rest/v1/ abschneiden.
 const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string) ?? '')
@@ -98,7 +98,7 @@ export async function disconnect() {
 
 export async function signOut() {
   await disconnect().catch(() => {});
-  await db.disconnectAndClear().catch((e) => console.warn(e));
+  await clearLocal().catch((e) => console.warn(e));
   await supabase.auth.signOut();
 }
 
