@@ -17,6 +17,7 @@ import { rid } from '../lib/ids';
 import { createPage, saveUpdate, syncTasks } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
+import { useUndo } from './undo';
 import { isGuest, useKnownPeople } from '../ui/protoPeople';
 import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions } from '../ui/mention';
 
@@ -420,6 +421,7 @@ function LoadedProto({
   );
 
   useEffect(() => () => clearTimeout(taskTimer.current), []);
+  useUndo(editor);
 
   // „@…“ vor dem Cursor erkennen und die Auswahl am Cursor zeigen
   useEffect(() => {
