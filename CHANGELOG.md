@@ -6,6 +6,10 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
+## [0.2.100] - 2026-12-28
+
+Mostly fixes: tables, sync, sharing, meeting minutes and dictation.
+
 Running your own server? Run `backend/migrations/014_page_rules.sql`, add `kauz://reset` to the redirect URLs in Supabase and publish the `web/` folder again. Older versions of the app keep working.
 
 ### Added
