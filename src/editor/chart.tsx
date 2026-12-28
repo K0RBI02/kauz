@@ -274,7 +274,9 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   };
   const showInTable = (fr: NonNullable<(typeof rows0)[number]['fr']>) => {
     flashRow(fr.name, fr.rowK);
-    const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
+    const table = tables(editor).find((t) => t.grid.name.toLowerCase() === fr.name.toLowerCase());
+    const dom = table && (editor.view.nodeDOM(table.pos) as HTMLElement | null);
+    const el = dom?.querySelector(`[data-cell="${fr.ri + 2}:0"]`);
     if (el) {
       const hd = document.querySelector('.khdr');
       const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
