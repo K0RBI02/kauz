@@ -50,7 +50,7 @@ export function App() {
   if (session === undefined) return <Splash />;
   if (!session) return <Login />;
   if (gate === 'checking') return <Splash />;
-  if (gate === 'code') return <CodeScreen session={session} onOk={() => setGate('ok')} />;
+  if (gate === 'code') return <CodeScreen session={session} />;
   return <Main userId={session.user.id} email={session.user.email ?? ''} />;
 }
 

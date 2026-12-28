@@ -1,4 +1,4 @@
-import { createClient, type Session } from '@supabase/supabase-js';
+import { createClient, type AuthChangeEvent, type Session } from '@supabase/supabase-js';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { db, initDb } from './db';
@@ -114,7 +114,10 @@ export async function openSession(session: Session): Promise<Gate> {
     // Server noch ohne 010_two_factor.sql
     if (r.error && /could not find the function/i.test(r.error.message)) r = await supabase.rpc('session_open', { device: deviceName() });
     if (r.error) throw r.error;
-    if (r.data === 'ok' && sid) localStorage.setItem(gateKey(sid), 'ok');
+    if (sid) {
+      if (r.data === 'ok') localStorage.setItem(gateKey(sid), 'ok');
+      else localStorage.removeItem(gateKey(sid));
+    }
     // Unter Einstellungen → Geräte als vertrauenswürdig markiert? Dann Token abholen
     if (r.data === 'ok' && !trust) claimTrust(session.user.id);
     return r.data === 'ok' ? 'ok' : 'code';
@@ -179,43 +182,75 @@ export async function verifyCode(code: string): Promise<'ok' | 'wrong' | 'locked
   return data;
 }
 
+// ── Sign-in flow ─────────────────────────────────────────────────────────────
+
+type State = { session: Session; sid: string | null; gate: Gate };
+/** What the app shows at the moment. */
+let cur: State | null = null;
+let onChange: (s: Session | null, gate: Gate) => void = () => {};
+
+function show(session: Session | null, gate: Gate) {
+  cur = session ? { session, sid: sessionIdOf(session), gate } : null;
+  onChange(session, gate);
+}
+
 /** Nach der Freigabe: Sync starten und offene Einladungen annehmen. */
-async function afterGate(session: Session) {
+async function startSync() {
   syncInfo.step = 'Anmeldung freigegeben';
-  const sid = sessionIdOf(session);
-  if (sid) localStorage.setItem(gateKey(sid), 'ok');
   await connect().catch((e) => console.error('connect fehlgeschlagen', e));
-  supabase
-    .rpc('accept_invites')
-    .then(({ data }) => data && console.info(`${data} Einladung(en) angenommen`))
-    .then(undefined, () => {});
+  supabase.rpc('accept_invites').then(
+    ({ data }) => data && console.info(`${data} Einladung(en) angenommen`),
+    () => {}
+  );
 }
 
 export async function unlock(session: Session) {
-  await afterGate(session);
+  const sid = sessionIdOf(session);
+  if (sid) localStorage.setItem(gateKey(sid), 'ok');
+  await startSync();
+  show(cur?.sid === sid ? cur.session : session, 'ok');
 }
+
+async function handle(event: AuthChangeEvent, session: Session | null) {
+  await pushSession(session);
+  if (!session) return show(null, 'checking');
+  const sid = sessionIdOf(session);
+
+  if (!cur || cur.sid !== sid || cur.session.user.id !== session.user.id) {
+    show(session, 'checking');
+    if ((await openSession(session)) === 'ok') await unlock(session);
+    else show(session, 'code');
+    return;
+  }
+
+  // Same sign-in: a new token, or Kauz came back to the foreground (supabase-js reports that as SIGNED_IN, too).
+  // Whatever is open stays open, only check in the background if the approval is still valid.
+  const was = cur.gate;
+  show(session, was);
+  if (was === 'ok') {
+    if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') recheck();
+  } else if (was === 'code' && event !== 'MFA_CHALLENGE_VERIFIED' && (await openSession(session)) === 'ok') await unlock(session);
+}
+
+async function recheck() {
+  const s = cur;
+  if (!s || s.gate !== 'ok') return;
+  if ((await openSession(s.session)) === 'code' && cur?.sid === s.sid) show(cur!.session, 'code');
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+const later = (f: () => Promise<unknown>) => (queue = queue.then(f).catch((e) => console.error('Anmeldung', e)));
 
 let started = false;
 /** Einmal beim App-Start aufrufen. */
 export function startAuthSync(onSession: (s: Session | null, gate: Gate) => void) {
   if (started) return;
   started = true;
+  onChange = onSession;
 
   supabase.auth.onAuthStateChange((event, session) => {
     // Supabase-Callbacks nicht blockieren (sonst Deadlock im Auth-Client)
-    setTimeout(async () => {
-      await pushSession(session);
-      if (session && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
-        onSession(session, 'checking');
-        const gate = await openSession(session);
-        if (gate === 'ok') await afterGate(session);
-        onSession(session, gate);
-        return;
-      }
-      if (!session) return onSession(null, 'checking');
-      const sid = sessionIdOf(session);
-      onSession(session, sid && localStorage.getItem(gateKey(sid)) === 'ok' ? 'ok' : 'code');
-    });
+    setTimeout(() => later(() => handle(event, session)));
   });
 
   // Rust meldet abgelehnte Tokens → Session erneuern, `onAuthStateChange` reicht sie weiter.

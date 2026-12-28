@@ -10,7 +10,7 @@ type Method = 'device' | 'app' | 'recovery';
  * auf einem angemeldeten Gerät die angezeigte Zahl antippen, Code aus der Authenticator-App
  * oder Wiederherstellungscode. Optional: diesem Gerät 30 Tage vertrauen.
  */
-export function CodeScreen({ session, onOk }: { session: Session; onOk: () => void }) {
+export function CodeScreen({ session }: { session: Session }) {
   const [method, setMethod] = useState<Method>('device');
   const [factor, setFactor] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -45,7 +45,6 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
       return;
     }
     await unlock(session);
-    onOk();
   };
 
   // Stand der Anfrage alle 2,5 Sekunden (bestätigt oder abgelehnt auf einem anderen Gerät)
@@ -118,7 +117,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
     } catch {
       // Server ohne 010: alte Variante
       const g = await openSession(session);
-      if (g === 'ok') return void (await unlock(session), onOk());
+      if (g === 'ok') return void (await unlock(session));
       setReq(await myRequest());
     }
   };
