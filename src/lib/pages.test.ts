@@ -4,17 +4,10 @@ vi.mock('@tauri-apps/api/path', () => ({ appDataDir: () => '' }));
 vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
 import { db } from './db';
 import { movePage } from './pages';
-
-const add = (table: string, row: Record<string, unknown>) =>
-  db.execute(
-    `INSERT INTO ${table} (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row)
-      .map(() => '?')
-      .join(', ')})`,
-    Object.values(row) as never[]
-  );
+import { add, clear } from '../test/rows';
 
 beforeEach(async () => {
-  for (const t of ['workspaces', 'workspace_members', 'folders', 'pages', 'page_updates', 'tasks', 'shares', 'comments']) await db.execute(`DELETE FROM ${t}`);
+  await clear();
   await add('workspaces', { id: 'home', kind: 'personal' });
   await add('workspaces', { id: 'team', kind: 'team' });
   await add('folders', { id: 'f-home', workspace_id: 'home' });

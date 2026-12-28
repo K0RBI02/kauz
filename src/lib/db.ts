@@ -7,6 +7,7 @@ const workspaces = new Table({
   name: column.text,
   owner_id: column.text,
   kind: column.text, // 'personal' | 'team'
+  auto_trash: column.integer, // 1 = trash empties itself after 30 days, null = server before migration 014
   created_at: column.text
 });
 
@@ -256,6 +257,25 @@ export function initDb() {
     await setupFts();
   })();
   return ready;
+}
+
+const opened = Date.now();
+
+/** Runs f as soon as this device has caught up with the server since Kauz was opened. Returns a function that calls it off. */
+export function whenUpToDate(f: () => void) {
+  const upToDate = () => (db.currentStatus.lastSyncedAt?.getTime() ?? 0) >= opened;
+  if (upToDate()) {
+    f();
+    return () => {};
+  }
+  const off = db.registerListener({
+    statusChanged: () => {
+      if (!upToDate()) return;
+      off();
+      f();
+    }
+  });
+  return off;
 }
 
 /** Interne Zeilen-IDs (Yjs-Updates, Mitgliedschaften), die nie in einer Adresse stehen. */

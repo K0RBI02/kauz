@@ -274,14 +274,6 @@ export async function purgePage(id: string) {
   });
 }
 
-/** Papierkorb leeren; mit `olderThanDays` nur Seiten, die schon so lange drin liegen. */
-export async function emptyTrash(olderThanDays?: number) {
-  const cutoff = olderThanDays === undefined ? now() : new Date(Date.now() - olderThanDays * 864e5).toISOString();
-  const rows = await db.getAll<{ id: string }>('SELECT id FROM pages WHERE trash_at IS NOT NULL AND trash_at <= ?', [cutoff]);
-  for (const r of rows) await purgePage(r.id);
-  return rows.length;
-}
-
 // ── Suche ──────────────────────────────────────────────────────────────────
 
 export type SearchHit = { id: string; kind: PageKind; title: string; snippet: string };

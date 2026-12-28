@@ -2,13 +2,12 @@ import { SettingsBody } from './SettingsPage';
 import { previewFromUpdates } from '../lib/indexer';
 import { AUTHOR_NAME } from '../lib/names';
 import { Wordmark } from '../components/Wordmark';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
 import {
   createFolder,
   createPage,
   deleteFolder,
-  emptyTrash,
   MAY_FILE,
   purgePage,
   renameFolder,
@@ -19,8 +18,9 @@ import {
   type SearchHit
 } from '../lib/pages';
 import { signOut } from '../lib/sync';
+import { AUTO_TRASH, deviceSetting, emptyTrash } from '../lib/trash';
 import { IcArrow, IcCheck, IcClock, IcDoc, IcDone, IcFolder, IcInbox, IcMore, IcPlus, IcProto, IcSearch, IcTeam, IcTrash, KindIcon } from './icons';
-import { ago, dateLine, due, go, greeting, href, Pop, toast, usePop, useWatch, type Route, useScrollLine } from './hooks';
+import { ago, dateLine, due, go, greeting, href, Pop, toast, ts, usePop, useWatch, type Route, useScrollLine } from './hooks';
 
 type PageRow = {
   id: string;
@@ -46,7 +46,7 @@ type Mention = {
   title: string;
 };
 type Active = { id: string; name: string | null; page_id: string; team: number };
-type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string };
+type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number };
 type FolderRow = {
   id: string;
   name: string;
@@ -112,7 +112,11 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
      WHERE w.kind = 'team' AND m.user_id = ? ORDER BY w.name`,
     [userId]
   );
-  const trash = useWatch<TrashRow>(`SELECT id, kind, title, trash_at FROM pages p WHERE trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY trash_at DESC`, [userId]);
+  const trash = useWatch<TrashRow>(
+    `SELECT p.id, p.kind, p.title, p.trash_at, ${AUTO_TRASH} AS auto FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
+     WHERE p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`,
+    [deviceSetting(), userId]
+  );
   const tasks = useWatch<TaskRow>(
     `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
      FROM tasks t JOIN pages p ON p.id = t.page_id
@@ -217,7 +221,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                     onNew={(kind) => newPage(kind, route.id)}
                   />
                 )}
-                {route.pane === 'trash' && <TrashPane rows={trash} />}
+                {route.pane === 'trash' && <TrashPane rows={trash} userId={userId} />}
               </section>
 
               <nav className="areas" aria-label="Bereiche">
@@ -883,7 +887,7 @@ function FolderPane({
 
 // ── Papierkorb ─────────────────────────────────────────────────────────────
 
-function TrashPane({ rows }: { rows: TrashRow[] }) {
+function TrashPane({ rows, userId }: { rows: TrashRow[]; userId: string }) {
   const [armed, setArmed] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const arm = (id: string) => {
@@ -892,7 +896,7 @@ function TrashPane({ rows }: { rows: TrashRow[] }) {
     timer.current = setTimeout(() => setArmed(null), 4000);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
-  const days = useMemo(() => (iso: string) => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(iso)) / 864e5)), []);
+  const days = (at: string) => Math.max(0, 30 - Math.floor((Date.now() - ts(at)) / 864e5));
 
   return (
     <>
@@ -906,7 +910,7 @@ function TrashPane({ rows }: { rows: TrashRow[] }) {
             onClick={async () => {
               if (armed !== '*') return arm('*');
               setArmed(null);
-              const n = await emptyTrash();
+              const n = await emptyTrash(userId);
               toast(n === 1 ? '1 Seite endgültig gelöscht.' : `${n} Seiten endgültig gelöscht.`);
             }}
           >
@@ -925,7 +929,8 @@ function TrashPane({ rows }: { rows: TrashRow[] }) {
                 {p.title || 'Ohne Titel'}
               </span>
               <span className="m">
-                Gelöscht {ago(p.trash_at)} · noch {days(p.trash_at)} Tage
+                Gelöscht {ago(p.trash_at)}
+                {!!p.auto && ` · noch ${days(p.trash_at)} ${days(p.trash_at) === 1 ? 'Tag' : 'Tage'}`}
               </span>
             </span>
             <button className="btn" style={{ height: 32, fontSize: 13 }} onClick={() => restorePage(p.id)}>

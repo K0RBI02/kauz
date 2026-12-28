@@ -9,8 +9,9 @@ import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
 import { configMissing, connect, signOut, startAuthSync, syncInfo, type Gate } from './lib/sync';
 import { useResetLink } from './lib/reset';
-import { db } from './lib/db';
-import { emptyTrash, ensureWorkspace } from './lib/pages';
+import { db, whenUpToDate } from './lib/db';
+import { ensureWorkspace } from './lib/pages';
+import { emptyOldTrash } from './lib/trash';
 import { Login } from './components/Login';
 import { CodeScreen } from './components/CodeScreen';
 import { DebugPanel } from './components/DebugPanel';
@@ -22,7 +23,6 @@ import { setKnownNames } from './ui/people';
 import { Rejects } from './ui/Rejects';
 import { go, Toaster, useRoute, useWatch } from './ui/hooks';
 import { isMobile } from './ui/platform';
-import { getCfg } from './ui/cfg';
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -80,14 +80,16 @@ function Main({ userId, email }: { userId: string; email: string }) {
   const name = profile?.name || email.split('@')[0] || '';
 
   useEffect(() => {
+    // Papierkorb räumt sich nach 30 Tagen selbst auf
+    // Only with the current state: someone may have restored a page while this device was off
+    const off = whenUpToDate(() => emptyOldTrash(userId).catch((e) => console.warn('Papierkorb aufräumen', e)));
     ensureWorkspace(userId)
       .then((ws) => {
         startIndexer();
         setWorkspaceId(ws);
-        // Papierkorb räumt sich nach 30 Tagen selbst auf
-        if (getCfg().autoTrash) emptyTrash(30).catch((e) => console.warn('Papierkorb aufräumen', e));
       })
       .catch((e) => setWsError(String(e)));
+    return off;
   }, [userId]);
 
   // Strg+Shift+D: Sync-Details · Strg+, Einstellungen
