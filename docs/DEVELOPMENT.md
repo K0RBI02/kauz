@@ -160,6 +160,8 @@ Test builds of the same version have the same number. If an installer says it is
 
 `npm test` runs the tests. On every push, `.github/workflows/ci.yml` builds and tests the frontend and checks that `web/sheet.js` is up to date; `.github/workflows/rust.yml` checks the Rust part when it changes.
 
+Printed tables use a small font with digits of equal width (`src/fonts/inter-tabular.woff2`). After updating Inter, build it again with `python3 scripts/tabular-font.py`.
+
 Secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Required | Content |

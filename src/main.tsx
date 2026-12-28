@@ -13,6 +13,8 @@ import { listenLinks } from './lib/links';
 
 listenFullscreen();
 listenLinks();
+// Printing does not wait for fonts
+void document.fonts.load('1em "Inter Tabular"');
 
 // Bewusst ohne <StrictMode>: das doppelte Mounten würde Y.Doc-Instanzen zerstören.
 createRoot(document.getElementById('root')!).render(

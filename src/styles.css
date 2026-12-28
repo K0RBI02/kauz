@@ -1,5 +1,12 @@
 /* Kauz – Grundstil, übernommen aus dem Canvas-Prototyp. */
 
+/* Digits of equal width for printed tables, made by scripts/tabular-font.py */
+@font-face {
+  font-family: 'Inter Tabular';
+  src: url('./fonts/inter-tabular.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
 :root {
   --ink: #1f1e1d;
   --ink-2: #2c2a28;
@@ -6169,6 +6176,11 @@ body.chrome .st-hdr {
     color: #1f1e1d;
     text-decoration: underline;
     text-decoration-thickness: 0.5pt;
+  }
+  /* With tabular-nums, numbers are missing from the text of a PDF on Linux */
+  .kbody table {
+    font-family: 'Inter Tabular', var(--sans);
+    font-variant-numeric: normal !important;
   }
   .kbody blockquote {
     margin: 10pt 0;
