@@ -128,6 +128,33 @@ const COLORS: [string | null, string, string][] = [
 
 type Ctx = { r: number; c: number; scope: Scope };
 
+/** Longer words may break anywhere, otherwise one link would push the other columns off the page. */
+const LONG_WORD = 20;
+
+/** Cell for reading and printing. Unlike an input field it can wrap. */
+function CellText({ text, wrap, print, className = '', ...rest }: { text: string; wrap: boolean; print: boolean } & React.HTMLAttributes<HTMLSpanElement>) {
+  const long = text.split(/\s/).some((w) => w.length > LONG_WORD);
+  return (
+    <span
+      {...rest}
+      className={`kcell kcell-t ${className}${print ? ' print-only' : ''}`}
+      style={{ ...rest.style, whiteSpace: wrap ? 'pre-wrap' : 'nowrap', overflowWrap: long ? 'anywhere' : 'break-word' }}
+    >
+      {text}
+    </span>
+  );
+}
+
+const PAGE_PT = 482; // A4 without margins
+/** Font size in pt at which everything that cannot wrap still fits side by side on the page. */
+function printSize(columns: { text: string; wrap: boolean }[][]): number {
+  const widest = (cells: { text: string; wrap: boolean }[]) =>
+    Math.max(2, ...cells.map(({ text, wrap }) => (wrap ? Math.max(...text.split(/\s/).map((w) => Math.min(w.length, LONG_WORD))) : text.length)));
+  // 0.6 em per character, 1 em padding per cell
+  const em = columns.reduce((sum, cells) => sum + widest(cells) * 0.6 + 1, 0);
+  return Math.min(9.5, Math.floor((PAGE_PT / em) * 10) / 10);
+}
+
 const EMPTY = newGrid('Tabelle1');
 
 function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
@@ -159,6 +186,8 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   };
   const withShift = (res: [Grid, Shift] | null) => res && save(res[0], { shift: res[1] });
 
+  const isNumber = (ci: number, row: number) => C.val(ci, row).t === 'num';
+  const textAt = (ci: number, row: number) => footnoteText(row === 1 ? G.cols[ci].name : String(C.display(ci, row)));
   const wOf = (ci: number) => widths[ci] ?? G.cols[ci].w ?? defW(ci);
   const tableW = G.cols.reduce((s, _c, ci) => s + wOf(ci), 0) + 36 + (editable ? 28 : 0);
 
@@ -254,44 +283,49 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     return (
       <td key={ci} style={{ padding: '2px 4px', background: r?.background ?? st.bg ?? 'transparent', boxShadow: r?.boxShadow ?? 'none', transition: 'box-shadow .12s ease' }}>
         <span style={{ position: 'relative', display: 'block' }}>
-          <input
-            className="kcell"
-            type="text"
-            data-cell={id}
-            value={focused ? (draft?.id === id ? draft.v : raw) : footnoteText(String(C.display(ci, row)))}
-            // Breite nach Inhalt für den Druck: WebKitGTK kennt field-sizing nicht und schnitt z. B. „ €“ ab
-            size={Math.max(2, footnoteText(String(C.display(ci, row))).length)}
-            readOnly={!editable}
-            onFocus={(e) => {
-              if (!editable) return;
-              setActive(id);
-              setDraft({ id, v: raw });
-              track(e.currentTarget);
-            }}
-            onBlur={(e) => {
-              setActive(null);
-              setDraft(null);
-              if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
-            }}
-            onSelect={(e) => {
-              followScroll(e.currentTarget);
-              if (focused) track(e.currentTarget);
-            }}
-            onScroll={(e) => followScroll(e.currentTarget)}
-            onKeyUp={(e) => followScroll(e.currentTarget)}
-            onMouseDown={(e) => refDown(e, row, ci)}
-            onChange={(e) => update(fixFnSup(e.target.value), e.target)}
-            onKeyDown={keyNav}
-            onContextMenu={(e) => editable && menu.open(e, { r: row, c: ci, scope: 'cell' })}
-            aria-label={`${G.cols[ci].name || LET(ci)} ${LET(ci)}${row}`}
-            title={LET(ci) + row + (isF ? ': ' + raw : '')}
-            style={{
-              textAlign: focused && isF ? 'left' : C.alOf(ri, ci, isFoot),
-              fontWeight: isFoot ? 600 : 400,
-              fontFamily: focused && isF ? 'var(--mono)' : 'inherit',
-              color: focused && isF && mine ? 'transparent' : isF ? '#55524E' : '#1F1E1D'
-            }}
+          <CellText
+            text={textAt(ci, row)}
+            wrap={!isNumber(ci, row)}
+            print={editable}
+            data-cell={editable ? undefined : id}
+            style={{ textAlign: C.alOf(ri, ci, isFoot), fontWeight: isFoot ? 600 : 400, color: isF ? '#55524E' : '#1F1E1D' }}
           />
+          {editable && (
+            <input
+              className="kcell"
+              type="text"
+              data-cell={id}
+              value={focused ? (draft?.id === id ? draft.v : raw) : textAt(ci, row)}
+              onFocus={(e) => {
+                setActive(id);
+                setDraft({ id, v: raw });
+                track(e.currentTarget);
+              }}
+              onBlur={(e) => {
+                setActive(null);
+                setDraft(null);
+                if (getActiveFx(editor)?.el === e.currentTarget) setActiveFx(editor, null);
+              }}
+              onSelect={(e) => {
+                followScroll(e.currentTarget);
+                if (focused) track(e.currentTarget);
+              }}
+              onScroll={(e) => followScroll(e.currentTarget)}
+              onKeyUp={(e) => followScroll(e.currentTarget)}
+              onMouseDown={(e) => refDown(e, row, ci)}
+              onChange={(e) => update(fixFnSup(e.target.value), e.target)}
+              onKeyDown={keyNav}
+              onContextMenu={(e) => menu.open(e, { r: row, c: ci, scope: 'cell' })}
+              aria-label={`${G.cols[ci].name || LET(ci)} ${LET(ci)}${row}`}
+              title={LET(ci) + row + (isF ? ': ' + raw : '')}
+              style={{
+                textAlign: focused && isF ? 'left' : C.alOf(ri, ci, isFoot),
+                fontWeight: isFoot ? 600 : 400,
+                fontFamily: focused && isF ? 'var(--mono)' : 'inherit',
+                color: focused && isF && mine ? 'transparent' : isF ? '#55524E' : '#1F1E1D'
+              }}
+            />
+          )}
           {focused && isF && mine && (
             <span aria-hidden="true" className="kfxov">
               <span>
@@ -414,11 +448,9 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     }
     const fit = () => {
       t.style.setProperty('zoom', '1');
-      t.style.setProperty('width', 'max-content', 'important');
-      const need = t.getBoundingClientRect().width;
+      const need = t.offsetWidth;
       const have = b.clientWidth;
-      t.style.removeProperty('width');
-      if (need > have + 1 && have > 0) t.style.setProperty('zoom', String(Math.max(0.5, (have / need) * 0.97)));
+      if (need > have + 1 && have > 0) t.style.setProperty('zoom', String(Math.max(0.5, (have / need) * 0.99)));
       b.scrollLeft = 0;
     };
     fit();
@@ -460,7 +492,17 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       ) : null}
       <div style={{ position: 'relative' }}>
         <div className="kgrid" ref={box}>
-          <table ref={tbl} style={{ width: tableW, tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
+          <table
+            ref={tbl}
+            style={{
+              width: editable ? tableW : '100%',
+              tableLayout: editable ? 'fixed' : 'auto',
+              borderCollapse: 'collapse',
+              fontSize: 14,
+              fontVariantNumeric: 'tabular-nums',
+              ['--print' as string]: printSize(G.cols.map((_c, ci) => [1, ...rows].map((r) => ({ text: textAt(ci, r), wrap: !isNumber(ci, r) })))) + 'pt'
+            }}
+          >
             <thead>
               {editable && (
                 <tr className="kletters">
@@ -481,7 +523,7 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
               <tr style={{ background: '#E8E8E4' }}>
                 {editable && <th aria-hidden="true" style={{ width: 28, padding: 0, background: '#F2F3F1' }} />}
                 {G.cols.map((col, ci) => (
-                  <th key={ci} style={{ position: 'relative', width: wOf(ci), boxSizing: 'border-box', padding: '2px 4px', fontWeight: 500, background: G.headSt[ci]?.bg ?? '#E8E8E4' }}>
+                  <th key={ci} style={{ position: 'relative', width: editable ? wOf(ci) : undefined, boxSizing: 'border-box', padding: '2px 4px', fontWeight: 500, background: G.headSt[ci]?.bg ?? '#E8E8E4' }}>
                     {editable && (
                       <span
                         className="kresize"
@@ -493,27 +535,28 @@ function SheetView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                         onDoubleClick={() => fit(ci)}
                       />
                     )}
-                    <input
-                      className="kcell khead"
-                      type="text"
-                      data-cell={'1:' + ci}
-                      value={draft?.id === '1:' + ci ? draft.v : footnoteText(col.name)}
-                      size={Math.max(2, footnoteText(col.name).length)}
-                      readOnly={!editable}
-                      onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
-                      onBlur={() => setDraft(null)}
-                      onChange={(e) => {
-                        const v = fixFnSup(e.target.value);
-                        setDraft({ id: '1:' + ci, v });
-                        edit((g) => (g.cols[ci].name = v));
-                      }}
-                      onKeyDown={keyNav}
-                      onMouseDown={(e) => refDown(e, 1, ci)}
-                      onContextMenu={(e) => editable && menu.open(e, { r: 1, c: ci, scope: 'col' })}
-                      aria-label={`Spalte ${LET(ci)}`}
-                      title={`Spalte ${LET(ci)} · Rechtsklick für Optionen`}
-                      style={{ textAlign: col.align }}
-                    />
+                    <CellText className="khead" text={textAt(ci, 1)} wrap print={editable} style={{ textAlign: col.align }} />
+                    {editable && (
+                      <input
+                        className="kcell khead"
+                        type="text"
+                        data-cell={'1:' + ci}
+                        value={draft?.id === '1:' + ci ? draft.v : textAt(ci, 1)}
+                        onFocus={() => setDraft({ id: '1:' + ci, v: col.name })}
+                        onBlur={() => setDraft(null)}
+                        onChange={(e) => {
+                          const v = fixFnSup(e.target.value);
+                          setDraft({ id: '1:' + ci, v });
+                          edit((g) => (g.cols[ci].name = v));
+                        }}
+                        onKeyDown={keyNav}
+                        onMouseDown={(e) => refDown(e, 1, ci)}
+                        onContextMenu={(e) => menu.open(e, { r: 1, c: ci, scope: 'col' })}
+                        aria-label={`Spalte ${LET(ci)}`}
+                        title={`Spalte ${LET(ci)} · Rechtsklick für Optionen`}
+                        style={{ textAlign: col.align }}
+                      />
+                    )}
                   </th>
                 ))}
                 <th style={{ width: 36, padding: 0 }} />
