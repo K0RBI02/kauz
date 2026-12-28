@@ -54,11 +54,7 @@ export function MobileApp({ ctx }: { ctx: Ctx }) {
   return (
     <div className="m-app">
       {route.name === 'page' ? (
-        route.kind === 'proto' ? (
-          <MProto key={route.id} id={route.id} ctx={ctx} />
-        ) : (
-          <MDoc key={route.id} id={route.id} ctx={ctx} />
-        )
+        <MPage key={route.id} id={route.id} kind={route.kind} ctx={ctx} />
       ) : (
         <MShell
           ctx={ctx}
@@ -730,6 +726,33 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
         </div>
       </div>
     </div>
+  );
+}
+
+/** Opens a page as soon as it is there. A link can point to a deleted page or be faster than the sync. */
+function MPage({ id, kind, ctx }: { id: string; kind: PageKind; ctx: Ctx }) {
+  const [page] = useWatch<{ id: string }>('SELECT id FROM pages WHERE id = ?', [id]);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 1500);
+    return () => clearTimeout(t);
+  }, []);
+  if (page) return kind === 'proto' ? <MProto id={id} ctx={ctx} /> : <MDoc id={id} ctx={ctx} />;
+  return (
+    <>
+      <header className="m-prhdr">
+        <a className="m-tap m-back" href="#/" aria-label="Zurück zur Startseite">
+          <svg {...sv(1.8)}>
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </a>
+      </header>
+      {waited && (
+        <p className="empty" style={{ margin: '12px 16px' }}>
+          Diese Seite gibt es nicht oder sie ist noch nicht synchronisiert.
+        </p>
+      )}
+    </>
   );
 }
 
