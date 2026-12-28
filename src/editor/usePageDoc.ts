@@ -78,13 +78,19 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
     ydoc.on('update', onUpdate);
     // Eigene Updates regelmäßig zu einem zusammenführen, damit die Seite nicht aus Tausenden
     // kleiner Stücke besteht (langsames Öffnen, viel Arbeit beim Speichern und Suchen)
-    const tidy = () =>
-      db
-        .getOptional<{ c: number }>('SELECT count(*) AS c FROM page_updates WHERE page_id = ? AND (created_by = ? OR created_by IS NULL)', [pageId, userId])
-        .then((r) => (r && r.c > 40 ? compactPage(pageId, workspaceId, userId, (id) => applied.add(id)) : 0))
-        .catch((e) => console.warn('Zusammenführen', e));
-    const first = setTimeout(tidy, 5000);
-    const every = setInterval(tidy, 120000);
+    const tidy = async () => {
+      const r = await db.getOptional<{ c: number; n: number }>(
+        'SELECT count(*) AS c, sum(length(data)) AS n FROM page_updates WHERE page_id = ? AND (created_by = ? OR created_by IS NULL)',
+        [pageId, userId]
+      );
+      if (!r?.c) return;
+      // Also when a few rows are much bigger than what is really in the page (base64 adds a third)
+      const clean = (Y.encodeStateAsUpdate(ydoc).length * 4) / 3;
+      if (r.c > 40 || r.n > clean * 3 + 60_000) await compactPage(pageId, userId, (id) => applied.add(id));
+    };
+    const run = () => tidy().catch((e) => console.warn('Zusammenführen', e));
+    const first = setTimeout(run, 5000);
+    const every = setInterval(run, 120000);
     return () => {
       ydoc.off('update', onUpdate);
       clearTimeout(first);

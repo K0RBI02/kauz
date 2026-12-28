@@ -104,7 +104,7 @@ export function DebugPanel({ userId, workspaceId, pageId }: Props) {
       <button onClick={run('Verbinden', connect)}>Online gehen</button>{' '}
       <button
         disabled={!pageId || !workspaceId}
-        onClick={run('Zusammenführen', () => compactPage(pageId!, workspaceId!, userId))}
+        onClick={run('Zusammenführen', () => compactPage(pageId!, userId))}
       >
         Updates zusammenführen
       </button>

@@ -1,6 +1,6 @@
-import * as Y from 'yjs';
 import { db, ftsAvailable, now, uuid } from './db';
 import { nid } from './ids';
+import { squash } from './squash';
 
 export type PageKind = 'doc' | 'proto';
 
@@ -514,27 +514,28 @@ async function noteContributor(pageId: string, workspaceId: string, userId: stri
 }
 
 /**
- * Führt alle Updates einer Seite zu einem zusammen. Sicher bei parallelen Geräten:
- * gelöscht werden nur die Zeilen, die im neuen Update enthalten sind.
+ * Merges the own updates of a page into one, without everything that was overwritten since. Safe with several devices:
+ * only rows that are part of the new one get deleted. Other people's rows stay, they show who worked on the page.
  */
-export async function compactPage(pageId: string, workspaceId: string, userId: string, onId?: (id: string) => void) {
-  // Nur die eigenen Änderungen zusammenführen. So bleibt erkennbar, wer sonst noch
-  // an der Seite mitgeschrieben hat (Beteiligte), auch ohne Migration 012.
-  const rows = await db.getAll<{ id: string; data: string }>(
-    'SELECT id, data FROM page_updates WHERE page_id = ? AND (created_by = ? OR created_by IS NULL)',
-    [pageId, userId]
+export async function compactPage(pageId: string, userId: string, onId?: (id: string) => void): Promise<number> {
+  const rows = await db.getAll<{ id: string; workspace_id: string; data: string; created_by: string | null }>(
+    'SELECT id, workspace_id, data, created_by FROM page_updates WHERE page_id = ?',
+    [pageId]
   );
-  if (rows.length < 2) return 0;
-  const merged = Y.mergeUpdates(rows.map((r) => fromBase64(r.data)));
+  const isOwn = (r: { created_by: string | null }) => !r.created_by || r.created_by === userId;
+  const own = rows.filter(isOwn);
+  const bytes = (list: typeof rows) => list.map((r) => fromBase64(r.data));
+  const merged = own.length ? squash(bytes(own), bytes(rows.filter((r) => !isOwn(r)))) : null;
+  if (!merged) return 0;
   const nid = uuid();
   onId?.(nid);
   await db.writeTransaction(async (tx) => {
     await tx.execute(
       `INSERT INTO page_updates (id, page_id, workspace_id, data, created_by, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [nid, pageId, workspaceId, toBase64(merged), userId, now()]
+      [nid, pageId, own[0].workspace_id, toBase64(merged), userId, now()]
     );
-    for (const r of rows) await tx.execute('DELETE FROM page_updates WHERE id = ?', [r.id]);
+    for (const r of own) await tx.execute('DELETE FROM page_updates WHERE id = ?', [r.id]);
   });
-  return rows.length;
+  return own.length;
 }
