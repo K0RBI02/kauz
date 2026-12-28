@@ -261,9 +261,9 @@ export function initDb() {
 
 const opened = Date.now();
 
-/** Runs f as soon as this device has caught up with the server since Kauz was opened. Returns a function that calls it off. */
-export function whenUpToDate(f: () => void) {
-  const upToDate = () => (db.currentStatus.lastSyncedAt?.getTime() ?? 0) >= opened;
+/** Runs f as soon as this device has caught up with the server, since Kauz was opened or since the given time. Returns a function that calls it off. */
+export function whenUpToDate(f: () => void, since = opened) {
+  const upToDate = () => (db.currentStatus.lastSyncedAt?.getTime() ?? 0) >= since;
   if (upToDate()) {
     f();
     return () => {};

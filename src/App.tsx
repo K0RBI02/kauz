@@ -82,14 +82,23 @@ function Main({ userId, email }: { userId: string; email: string }) {
   useEffect(() => {
     // Papierkorb räumt sich nach 30 Tagen selbst auf
     // Only with the current state: someone may have restored a page while this device was off
-    const off = whenUpToDate(() => emptyOldTrash(userId).catch((e) => console.warn('Papierkorb aufräumen', e)));
+    const tidy = (since?: number) => whenUpToDate(() => emptyOldTrash(userId).catch((e) => console.warn('Papierkorb aufräumen', e)), since);
+    let off = tidy();
+    // Kauz can stay open for weeks
+    const daily = setInterval(() => {
+      off();
+      off = tidy(Date.now());
+    }, 864e5);
     ensureWorkspace(userId)
       .then((ws) => {
         startIndexer();
         setWorkspaceId(ws);
       })
       .catch((e) => setWsError(String(e)));
-    return off;
+    return () => {
+      clearInterval(daily);
+      off();
+    };
   }, [userId]);
 
   // Strg+Shift+D: Sync-Details · Strg+, Einstellungen

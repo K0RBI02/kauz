@@ -82,3 +82,21 @@ describe('search index', () => {
     expect(sqlite.prepare('SELECT * FROM page_text').all()).toEqual([]);
   });
 });
+
+describe('whenUpToDate', () => {
+  it('waits for a sync after the given time', async () => {
+    const { db, whenUpToDate } = await start();
+    let changed = () => {};
+    const currentStatus = { lastSyncedAt: new Date(1000) };
+    const registerListener = (l: { statusChanged: () => void }) => ((changed = l.statusChanged), () => (changed = () => {}));
+    Object.assign(db, { currentStatus, registerListener });
+    const f = vi.fn();
+    whenUpToDate(f, 2000);
+    changed();
+    expect(f).not.toHaveBeenCalled();
+    currentStatus.lastSyncedAt = new Date(2500);
+    changed();
+    changed();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
