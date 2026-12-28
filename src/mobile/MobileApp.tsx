@@ -1275,23 +1275,26 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
               <div onClick={() => setMore(false)} aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 25 }} />
               <div className="m-dock" data-side="down" role="dialog" aria-label="Protokoll" style={{ right: 0, top: 46, left: 'auto', width: 260 }}>
                 <p className="m-dock-h">Protokoll</p>
-                <button
-                  className="m-tap m-menu"
-                  onClick={async () => {
-                    setMore(false);
-                    const docId = await protoToDoc({
-                      lines,
-                      title: row.title,
-                      protoId: id,
-                      folderId: row.folder_id,
-                      workspaceId: row.workspace_id,
-                      userId: ctx.userId
-                    });
-                    go(href.page('doc', docId));
-                  }}
-                >
-                  Als Dokument ausarbeiten
-                </button>
+                {!noEdit && (
+                  <button
+                    className="m-tap m-menu"
+                    onClick={async () => {
+                      setMore(false);
+                      const docId = await protoToDoc({
+                        lines,
+                        members,
+                        title: row.title,
+                        protoId: id,
+                        folderId: row.in_ws ? row.folder_id : null,
+                        workspaceId: row.in_ws ? row.workspace_id : ctx.workspaceId,
+                        userId: ctx.userId
+                      });
+                      go(href.page('doc', docId));
+                    }}
+                  >
+                    Als Dokument ausarbeiten
+                  </button>
+                )}
                 {!readOnly && (
                   <button
                     className="m-tap m-menu"

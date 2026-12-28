@@ -274,10 +274,12 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const startDoc = async () => {
     const nid = await protoToDoc({
       lines,
+      members,
       title: row.title,
       protoId: row.id,
-      folderId: row.folder_id,
-      workspaceId: row.workspace_id,
+      // With a share of just this page the document goes into the private area
+      folderId: row.may_file ? row.folder_id : null,
+      workspaceId: row.may_file ? row.workspace_id : ctx.workspaceId,
       userId
     });
     go(href.page('doc', nid));

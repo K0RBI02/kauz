@@ -281,7 +281,7 @@ export function linesOf(doc: { forEach: (f: (n: any) => void) => void }): LineIn
 }
 
 /** Aus den Zeilen eines Protokolls ein Dokument bauen: Beschlüsse, Aufgaben, Notizen. */
-export function buildDocJSON(lines: LineInfo[]): JSONContent {
+export function buildDocJSON(lines: LineInfo[], members: Member[]): JSONContent {
   const filled = lines.filter((l) => l.text.trim());
   const para = (l: LineInfo): JSONContent => ({ type: 'paragraph', content: l.content.length ? l.content : undefined });
   const h = (text: string): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
@@ -295,7 +295,15 @@ export function buildDocJSON(lines: LineInfo[]): JSONContent {
   if (tasks.length) {
     content.push(h('Aufgaben'), {
       type: 'taskList',
-      content: tasks.map((l) => ({ type: 'taskItem', attrs: { checked: l.done }, content: [para(l)] }))
+      content: tasks.map((l) => {
+        // The task itself stays in the minutes, an item without `cid` is not a second one.
+        // Guests and "alle" are no accounts, their names go into the text.
+        const who = members.some((m) => m.user_id === l.assignee) ? l.assignee : null;
+        const name = l.assignee === ALL ? ALL : l.assignee && isGuest(l.assignee) ? l.assignee.slice(5) : null;
+        const text = para(l);
+        if (name && !l.text.includes('@')) text.content = [{ type: 'text', text: `@${name} ` }, ...l.content];
+        return { type: 'taskItem', attrs: { checked: l.done, who }, content: [text] };
+      })
     });
   }
   if (notes.length) content.push(h('Notizen'), ...notes.map(para));
@@ -303,21 +311,31 @@ export function buildDocJSON(lines: LineInfo[]): JSONContent {
   return { type: 'doc', content };
 }
 
-/** „Als Dokument ausarbeiten“: legt ein Dokument mit Verweis auf das Protokoll an. */
-export async function protoToDoc(opts: {
+type ToDoc = {
   lines: LineInfo[];
+  members: Member[];
   title: string;
   protoId: string;
   folderId: string | null;
   workspaceId: string;
   userId: string;
-}) {
+};
+const making = new Map<string, Promise<string>>();
+
+/** „Als Dokument ausarbeiten“: legt ein Dokument mit Verweis auf das Protokoll an. A double click still makes only one. */
+export function protoToDoc(opts: ToDoc): Promise<string> {
+  const running = making.get(opts.protoId) ?? createDoc(opts).finally(() => making.delete(opts.protoId));
+  making.set(opts.protoId, running);
+  return running;
+}
+
+async function createDoc(opts: ToDoc) {
   const id = await createPage(opts.workspaceId, opts.userId, 'doc', {
     title: opts.title || 'Protokoll ausgearbeitet',
     folderId: opts.folderId,
     fromPageId: opts.protoId
   });
-  const ydoc = prosemirrorJSONToYDoc(docSchema(), buildDocJSON(opts.lines), 'default');
+  const ydoc = prosemirrorJSONToYDoc(docSchema(), buildDocJSON(opts.lines, opts.members), 'default');
   await saveUpdate(id, opts.workspaceId, opts.userId, Y.encodeStateAsUpdate(ydoc));
   ydoc.destroy();
   return id;
