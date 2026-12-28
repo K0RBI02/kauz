@@ -176,6 +176,9 @@ export async function deleteFolder(id: string) {
 
 // ── Seiten ─────────────────────────────────────────────────────────────────
 
+/** SQL condition: may I move, trash and restore page p? Not with a share of a single page. Expects my user ID. */
+export const MAY_FILE = `EXISTS (SELECT 1 FROM workspace_members me WHERE me.workspace_id = p.workspace_id AND me.user_id = ? AND me.role <> 'viewer')`;
+
 /** Erster Ordner eines Arbeitsbereichs (im eigenen Bereich „Privat"). */
 async function defaultFolder(workspaceId: string): Promise<string | null> {
   const f = await db.getOptional<{ id: string }>('SELECT id FROM folders WHERE workspace_id = ? ORDER BY pos, created_at LIMIT 1', [workspaceId]);
@@ -220,27 +223,16 @@ export async function renamePage(id: string, title: string) {
   await db.execute('UPDATE pages SET title = ?, updated_at = ? WHERE id = ?', [title, now(), id]);
 }
 
-/**
- * In einen Ordner verschieben. Liegt der Ordner in einem anderen Workspace (privat ↔ Team),
- * zieht die Seite mit allem Inhalt dorthin um. Ohne Ordner landet sie im privaten Workspace.
- */
-export async function movePage(id: string, folderId: string | null, personalWorkspaceId: string) {
-  const target = folderId ? (await db.get<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [folderId])).workspace_id : null;
+/** In einen Ordner verschieben. In einen anderen Workspace zieht die Seite mit allem Inhalt um, das darf nur ihr Eigentümer. */
+export async function movePage(id: string, workspaceId: string, folderId: string | null) {
   await db.writeTransaction(async (tx) => {
     const page = await tx.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [id]);
-    const ws = target ?? (folderId === null ? ((await isTeam(tx, page.workspace_id)) ? personalWorkspaceId : page.workspace_id) : page.workspace_id);
-    await tx.execute('UPDATE pages SET folder_id = ?, workspace_id = ? WHERE id = ?', [folderId, ws, id]);
-    if (ws !== page.workspace_id) {
-      for (const table of ['page_updates', 'tasks', 'shares', 'comments']) {
-        await tx.execute(`UPDATE ${table} SET workspace_id = ? WHERE page_id = ?`, [ws, id]);
-      }
+    await tx.execute('UPDATE pages SET folder_id = ?, workspace_id = ? WHERE id = ?', [folderId, workspaceId, id]);
+    if (workspaceId === page.workspace_id) return;
+    for (const table of ['page_updates', 'tasks', 'shares', 'comments']) {
+      await tx.execute(`UPDATE ${table} SET workspace_id = ? WHERE page_id = ?`, [workspaceId, id]);
     }
   });
-}
-
-async function isTeam(tx: { get: <T>(sql: string, p?: unknown[]) => Promise<T> }, ws: string) {
-  const w = await tx.get<{ kind: string | null }>('SELECT kind FROM workspaces WHERE id = ?', [ws]);
-  return w.kind === 'team';
 }
 
 /** Erstelldatum ändern (nur Inhaber*in). Die Uhrzeit bleibt erhalten. */

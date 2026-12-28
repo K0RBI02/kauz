@@ -6,7 +6,7 @@ import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
-import { addComment, endMeeting, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
+import { addComment, endMeeting, MAY_FILE, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
 import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
@@ -34,6 +34,7 @@ type Row = {
   workspace_id: string;
   ws_kind: string | null;
   my_role: string | null;
+  may_file: number;
   kind: PageKind;
   title: string;
   owner_id: string;
@@ -57,7 +58,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
             coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
-                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?)) AS my_role,
+                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?)) AS my_role, ${MAY_FILE} AS may_file,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
             p.deadline, p.deadline_done, p.ended_at, p.trash_at, p.created_at, p.updated_at
@@ -66,7 +67,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      LEFT JOIN pages s ON s.id = p.from_page_id
      LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.id = ?`,
-    [userId, userId, id]
+    [userId, userId, userId, id]
   );
   const members = useWatch<Member>(
     `SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?
@@ -137,9 +138,11 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       {row.trash_at && (
         <div className="banner">
           <IcTrash /> Diese Seite liegt im Papierkorb und ist nur lesbar.
-          <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => restorePage(row.id)}>
-            Wiederherstellen
-          </button>
+          {!!row.may_file && (
+            <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => restorePage(row.id)}>
+              Wiederherstellen
+            </button>
+          )}
         </div>
       )}
       {viewer && !row.trash_at && row.kind !== 'doc' && (
@@ -180,7 +183,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               </svg>
             </a>
             <span className="kcrumb">
-              <FolderCrumb page={row} ctx={ctx} canEdit={canEdit} />
+              <FolderCrumb page={row} ctx={ctx} canEdit={canEdit && !!row.may_file} />
               <span aria-hidden="true">/</span>
               <span className="kcrumb-t">{row.title || 'Ohne Titel'}</span>
             </span>
@@ -282,7 +285,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             </svg>
           </a>
           <span className="kcrumb" style={{ fontSize: 14, gap: 6 }}>
-            <FolderCrumb page={row} ctx={ctx} canEdit={!viewer && !row.trash_at} />
+            <FolderCrumb page={row} ctx={ctx} canEdit={!row.trash_at && !!row.may_file} />
             <span aria-hidden="true" style={{ color: '#B5B1AB' }}>
               /
             </span>

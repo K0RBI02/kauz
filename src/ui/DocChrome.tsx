@@ -1,5 +1,6 @@
 // Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
 import { isApp, printPage, savePdf } from '../lib/system';
+import { askUser } from '../lib/ask';
 import { AUTHOR_NAME } from '../lib/names';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
@@ -215,18 +216,39 @@ export function FolderCrumb({
   ctx,
   canEdit
 }: {
-  page: { id: string; title: string; folder: string | null; folder_id: string | null };
+  page: { id: string; title: string; folder: string | null; folder_id: string | null; workspace_id: string; ws_kind: string | null; owner_id: string };
   ctx: Ctx;
   canEdit: boolean;
 }) {
   const pop = usePop();
-  const folders = useWatch<{ id: string; name: string; team: string | null }>(
-    `SELECT f.id, f.name, CASE WHEN w.kind = 'team' THEN w.name END AS team
+  type Folder = { id: string; name: string; ws: string; team: string | null };
+  const all = useWatch<Folder>(
+    `SELECT f.id, f.name, f.workspace_id AS ws, CASE WHEN w.kind = 'team' THEN w.name END AS team
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = ? AND m.role <> 'viewer'
      ORDER BY team IS NOT NULL, team, f.pos, f.name`,
     [ctx.userId]
   );
+  const folders = page.owner_id === ctx.userId ? all : all.filter((f) => f.ws === page.workspace_id);
+  const title = page.title || 'Ohne Titel';
+  const move = async (f: Folder) => {
+    pop.close();
+    if (f.id === page.folder_id) return;
+    const from = [page.workspace_id, page.folder_id] as const;
+    if (f.ws !== page.workspace_id) {
+      const sees = f.team ? `Alle im Team „${f.team}“ können sie dann sehen.` : '';
+      const loses = page.ws_kind === 'team' ? 'Im bisherigen Team ist sie dann nicht mehr zu sehen.' : '';
+      const ok = await askUser({
+        title: `„${title}“ nach „${f.name || 'Ohne Namen'}“ verschieben?`,
+        text: [sees, loses].filter(Boolean).join(' '),
+        cancel: 'Abbrechen',
+        options: [['move', 'Verschieben', 'main']]
+      });
+      if (!ok) return;
+    }
+    await movePage(page.id, f.ws, f.id);
+    toast(`„${title}“ liegt jetzt in „${f.name || 'Ohne Namen'}“.`, { label: 'Rückgängig', run: () => movePage(page.id, ...from) });
+  };
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }}>
       <button className="kl kcrumb-f" onClick={pop.toggle} aria-haspopup="menu" title="Ordner">
@@ -240,7 +262,7 @@ export function FolderCrumb({
             role="menuitemradio"
             aria-checked={page.folder_id === f.id}
             disabled={!canEdit}
-            onClick={() => (pop.close(), movePage(page.id, f.id, ctx.workspaceId))}
+            onClick={() => move(f)}
           >
             <svg {...svg(1.7)}>
               <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
@@ -270,7 +292,7 @@ export function FolderCrumb({
                 pop.close();
                 await trashPage(page.id);
                 go(page.folder_id ? href.folder(page.folder_id) : href.start());
-                toast(`„${page.title || 'Ohne Titel'}“ liegt im Papierkorb.`, { label: 'Rückgängig', run: () => restorePage(page.id) });
+                toast(`„${title}“ liegt im Papierkorb.`, { label: 'Rückgängig', run: () => restorePage(page.id) });
               }}
             >
               <svg {...svg(1.7)}>
@@ -1615,7 +1637,6 @@ function MentionArea({
     </span>
   );
 }
-
 
 export const ROLE_OPTS: [string, string, string][] = [
   ['editor', 'kann bearbeiten', 'Lesen, schreiben und ändern'],
