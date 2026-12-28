@@ -312,6 +312,7 @@ export function startAuthSync(onSession: (s: Session | null, gate: Gate) => void
     asked = Date.now();
     supabase.auth.refreshSession().catch((e) => console.warn('Refresh fehlgeschlagen', e));
   });
+  listen('kauz://session-locked', () => void later(recheck));
   // Connects as soon as there is a network. supabase-js would wait a whole minute after a failed attempt.
   const retry = () => {
     const s = storedSession();

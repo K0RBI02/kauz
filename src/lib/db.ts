@@ -142,6 +142,24 @@ const auth_reqs = new Table({
   created_at: column.text
 });
 
+// Only on this device: changes the server refused (written by the uploader in Rust)
+const rejects = new Table(
+  {
+    tbl: column.text,
+    row_id: column.text,
+    op: column.text, // 'PUT' | 'PATCH' | 'DELETE'
+    data: column.text, // the row as JSON
+    page_id: column.text,
+    title: column.text,
+    kind: column.text,
+    snapshot: column.text, // JSON list with all updates of the page, once per page
+    status: column.integer,
+    message: column.text,
+    at: column.text
+  },
+  { localOnly: true }
+);
+
 export const AppSchema = new Schema({
   workspaces,
   page_members,
@@ -154,7 +172,8 @@ export const AppSchema = new Schema({
   shares,
   comments,
   profiles,
-  auth_reqs
+  auth_reqs,
+  rejects
 });
 export type Database = (typeof AppSchema)['types'];
 export type PageRecord = Database['pages'];

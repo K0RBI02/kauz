@@ -133,7 +133,7 @@ The **debug panel** shows the connection status, the upload queue, the time of t
 
 - The PowerSync Tauri SDK is **alpha**. Breaking changes are possible.
 - All pages are synced completely. Loading pages on demand comes later.
-- If the server rejects an upload (4xx, e.g. because of RLS), the change is dropped so the queue doesn't get stuck. This is written to the log.
+- If the server refuses an upload for good (e.g. because of RLS), the change leaves the queue so it doesn't get stuck. Kauz keeps it on the device and offers to save the text as a page of its own.
 
 ## Still open
 

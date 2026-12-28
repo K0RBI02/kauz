@@ -475,8 +475,8 @@ function Hdr({
           <IcBack size={16} />
         </a>
         {crumb}
-        <span className={`save${sync.kind === 'off' ? ' off' : ''}`} title={sync.label}>
-          {sync.kind === 'off' ? <IcCloudOff /> : sync.kind === 'sync' ? <IcSync /> : <IcDone size={13} />}
+        <span className={`save${sync.kind === 'off' || sync.kind === 'err' ? ' off' : ''}`} title={sync.label}>
+          {sync.kind === 'off' || sync.kind === 'err' ? <IcCloudOff /> : sync.kind === 'sync' ? <IcSync /> : <IcDone size={13} />}
           {sync.label}
         </span>
       </div>

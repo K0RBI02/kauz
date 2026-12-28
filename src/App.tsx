@@ -18,6 +18,7 @@ import { StartPage } from './ui/StartPage';
 import { PagePage } from './ui/PagePage';
 import { MobileApp } from './mobile/MobileApp';
 import { setKnownNames } from './ui/people';
+import { Rejects } from './ui/Rejects';
 import { go, Toaster, useRoute, useWatch } from './ui/hooks';
 import { isMobile } from './ui/platform';
 import { getCfg } from './ui/cfg';
@@ -112,7 +113,13 @@ function Main({ userId, email }: { userId: string; email: string }) {
   if (!workspaceId) return <WaitSync />;
 
   const ctx = { userId, email, name, workspaceId, onDebug: () => setDebug(true) };
-  if (isMobile()) return <MobileApp ctx={ctx} />;
+  if (isMobile())
+    return (
+      <>
+        <MobileApp ctx={ctx} />
+        <Rejects ctx={ctx} />
+      </>
+    );
 
   const pageId = route.name === 'page' ? route.id : null;
   return (
@@ -136,6 +143,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
         </div>
       )}
       <Shortcuts />
+      <Rejects ctx={ctx} />
       <Toaster />
     </>
   );

@@ -163,13 +163,22 @@ export function SaveState() {
     if (right) ro.observe(right);
     return () => ro.disconnect();
   }, []);
-  const label = s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : 'Offline';
+  const label = s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : s.kind === 'err' ? 'Nicht gespeichert' : 'Offline';
   return (
     <span
       ref={ref}
       className="ksave"
+      data-bad={s.kind === 'err' || undefined}
       aria-label={label}
-      title={s.kind === 'off' ? 'Keine Verbindung' : s.kind === 'sync' ? 'Wird synchronisiert' : 'Alles gespeichert'}
+      title={
+        s.kind === 'off'
+          ? 'Keine Verbindung'
+          : s.kind === 'sync'
+            ? 'Wird synchronisiert'
+            : s.kind === 'err'
+              ? 'Der Server hat etwas nicht angenommen, siehe Hinweis unten'
+              : 'Alles gespeichert'
+      }
     >
       {s.kind === 'ok' && (
         <svg {...svg()}>
@@ -181,6 +190,12 @@ export function SaveState() {
         <svg className="kspin" {...svg()}>
           <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
           <path d="M18 3v4h-4M6 21v-4h4" />
+        </svg>
+      )}
+      {s.kind === 'err' && (
+        <svg {...svg()}>
+          <path d="M12 4l9 16H3z" />
+          <path d="M12 10v4M12 17h.01" />
         </svg>
       )}
       {s.kind === 'off' && (

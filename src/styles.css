@@ -758,6 +758,56 @@ nav.areas {
   cursor: pointer;
 }
 
+/* Rejects.tsx */
+.krej {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 49;
+  width: 440px;
+  max-width: calc(100% - 32px);
+  background: #f2f3f1;
+  border: 1px solid #dbdad5;
+  border-radius: 16px;
+  box-shadow: 0 18px 50px rgba(31, 30, 29, 0.18);
+  padding: 16px;
+}
+.krej-h {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f1e1d;
+}
+.krej-t {
+  margin: 0 0 2px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b6863;
+  overflow-wrap: anywhere;
+}
+.krej-b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.krej-n {
+  margin-right: auto;
+  font-size: 13px;
+  color: #6b6863;
+}
+.ksave[data-bad] {
+  color: var(--danger);
+}
+@media print {
+  .krej {
+    display: none !important;
+  }
+}
+
 /* ── Seite (Dokument / Protokoll) ───────────────────────────────────────── */
 
 .pg-hdr {
