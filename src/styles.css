@@ -933,6 +933,11 @@ nav.areas {
 .kbody p {
   margin: 0 0 14px;
 }
+.kbody a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .kbody ul,
 .kbody ol {
   margin: 8px 0;
@@ -2244,6 +2249,9 @@ nav.areas {
   line-height: 1.65;
   color: #2c2a28;
   pointer-events: none;
+}
+.mpage a {
+  pointer-events: auto;
 }
 .mpage-t {
   margin: 0;

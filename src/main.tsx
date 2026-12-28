@@ -9,8 +9,10 @@ import { Crash } from './components/Crash';
 import { hideSplashSoon } from './components/Splash';
 import { WindowChrome } from './components/WindowChrome';
 import { listenFullscreen } from './lib/fullscreen';
+import { listenLinks } from './lib/links';
 
 listenFullscreen();
+listenLinks();
 
 // Bewusst ohne <StrictMode>: das doppelte Mounten würde Y.Doc-Instanzen zerstören.
 createRoot(document.getElementById('root')!).render(

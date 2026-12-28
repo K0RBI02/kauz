@@ -25,7 +25,8 @@ const NamedTable = Table.extend({
 /** Erweiterungen des Dokument-Editors (ohne Collaboration, die hängt am jeweiligen Y.Doc). */
 export function docExtensions() {
   return [
-    StarterKit.configure({ undoRedo: false, heading: { levels: [2, 3] } }), // Undo übernimmt Yjs
+    // Undo übernimmt Yjs, opening links `listenLinks`
+    StarterKit.configure({ undoRedo: false, heading: { levels: [2, 3] }, link: { openOnClick: false } }),
     TaskList,
     DocTaskItem.configure({ nested: true }),
     ChecklistChips,
