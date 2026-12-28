@@ -6,6 +6,17 @@ const looksNum = (raw) => {
 };
 /** "12.05.2026", "3.4." or "2026-12-28" is a date, not a number with thousands separators. */
 const looksDate = (raw) => /^(\d{1,2}\.\s?\d{1,2}\.\s?(\d{2}|\d{4})?|\d{4}-\d{2}-\d{2})$/.test(raw.replace(FN, "").trim());
+/** Date as a number to sort by, NaN for anything else. Without a year it is this year. */
+function dateOrder(raw) {
+	if (!looksDate(raw)) return NaN;
+	const n = raw.replace(FN, "").match(/\d+/g).map(Number);
+	const [y, m, d] = raw.includes("-") ? n : [
+		n[2] ?? (/* @__PURE__ */ new Date()).getFullYear(),
+		n[1],
+		n[0]
+	];
+	return ((y < 100 ? 2e3 + y : y) * 100 + m) * 100 + d;
+}
 /** "3 Stück", "200 m²": a number followed by a unit. */
 function quantity(raw) {
 	const m = /^([-+]?[\d.,]+)\s*([A-Za-zÄÖÜäöüß²³µ°/.]{1,12})$/.exec(raw.replace(FN, "").trim());
@@ -770,20 +781,20 @@ function deleteCol(G, at) {
 function sortCol(G, ci, dir, ext) {
 	const C = calc(G, ext);
 	G = clone(G);
-	const keyed = G.rows.map((r, i) => ({
-		r,
-		i,
-		v: C.evalCell(ci, i + 2),
-		t: C.display(ci, i + 2)
-	}));
 	const text = isTextCol(G, ci);
+	const keyed = G.rows.map((r, i) => {
+		const t = C.display(ci, i + 2);
+		const v = text || !C.rawAt(ci, i + 2).trim() ? NaN : C.evalCell(ci, i + 2);
+		return {
+			r,
+			i,
+			n: isNaN(v) ? dateOrder(t) : v,
+			t: t.toLowerCase()
+		};
+	});
 	keyed.sort((x, y) => {
-		const nx = text || isNaN(x.v) || C.rawAt(ci, x.i + 2).trim() === "";
-		const ny = text || isNaN(y.v) || C.rawAt(ci, y.i + 2).trim() === "";
-		if (!text && nx !== ny) return nx ? 1 : -1;
-		const a = nx ? x.t.toLowerCase() : x.v, b = ny ? y.t.toLowerCase() : y.v;
-		if (typeof a === "string" && typeof b === "string") return a.localeCompare(b, "de") * dir;
-		return (a > b ? 1 : a < b ? -1 : 0) * dir;
+		if (isNaN(x.n) !== isNaN(y.n)) return isNaN(x.n) ? 1 : -1;
+		return (isNaN(x.n) ? x.t.localeCompare(y.t, "de") : x.n > y.n ? 1 : x.n < y.n ? -1 : 0) * dir;
 	});
 	const newPos = /* @__PURE__ */ new Map();
 	keyed.forEach((k, j) => newPos.set(k.i + 2, j + 2));

@@ -241,6 +241,13 @@ describe('references follow edits', () => {
     expect([2, 3, 4, 5].map((r) => c.display(1, r))).toEqual(['2', '4', '6', '0']);
   });
 
+  it('sorts dates by date, not by their first digits', () => {
+    const g = table([['28.12.2026'], ['offen'], ['3.6.2027'], [''], ['12.05.26'], ['2026-12-27']]);
+    expect(col(sortCol(g, 0, 1)[0], 0)).toEqual(['12.05.26', '2026-12-27', '28.12.2026', '3.6.2027', '', 'offen']);
+    expect(col(sortCol(g, 0, -1)[0], 0)).toEqual(['3.6.2027', '28.12.2026', '2026-12-27', '12.05.26', 'offen', '']);
+    expect(col(sortCol(table([['3.11.'], ['24.2.'], ['10. 4.']]), 0, 1)[0], 0)).toEqual(['24.2.', '10. 4.', '3.11.']);
+  });
+
   it('sort moves a range within a row, a range across rows stays', () => {
     const g = table([['3', '30', '=SUMME(A2:B2)'], ['1', '10', '=SUMME(A3:B3)'], ['2', '20', '=SUMME(A2:A4)']]);
     const [out, shift] = sortCol(g, 0, 1);
