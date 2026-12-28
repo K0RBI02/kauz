@@ -210,6 +210,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                 {route.pane === 'shared' && <SharedPane pages={pages.filter((p) => p.ws_owner && p.ws_owner !== userId)} onOpen={open} />}
                 {route.pane === 'folder' && (
                   <FolderPane
+                    key={route.id}
                     folder={folders.find((f) => f.id === route.id)}
                     pages={pages.filter((p) => p.folder_id === route.id)}
                     onOpen={open}
@@ -755,24 +756,24 @@ function FolderPane({
   // Grundordner („Privat“, Teamordner) gehören zum Bereich: nicht umbenennen, nicht auflösen
   const canEdit = folder?.my_role !== 'viewer';
   const renaming = renamingRaw && canEdit && !folder?.fixed;
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState<string | null>(null);
   const menu = usePop();
   const add = usePop();
 
-  useEffect(() => {
-    if (folder) setDraft(folder.name);
-  }, [folder?.id, folder?.name]);
   useEffect(() => {
     if (location.hash.endsWith('?rename')) history.replaceState(null, '', location.hash.replace('?rename', ''));
   }, []);
 
   if (!folder) return <p className="empty">Diesen Ordner gibt es nicht mehr.</p>;
 
-  const commit = () => {
+  const close = () => {
     setRenaming(false);
-    const n = draft.trim();
+    setDraft(null);
+  };
+  const commit = () => {
+    const n = draft?.trim();
     if (n && n !== folder.name) renameFolder(folder.id, n);
-    else setDraft(folder.name);
+    close();
   };
 
   return (
@@ -781,16 +782,13 @@ function FolderPane({
         {renaming ? (
           <input
             autoFocus
-            value={draft}
+            value={draft ?? folder.name}
             onChange={(e) => setDraft(e.target.value)}
             onFocus={(e) => e.target.select()}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit();
-              if (e.key === 'Escape') {
-                setDraft(folder.name);
-                setRenaming(false);
-              }
+              if (e.key === 'Escape') close();
             }}
             aria-label="Ordnername"
           />
