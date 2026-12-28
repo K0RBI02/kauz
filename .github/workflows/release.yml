@@ -30,6 +30,21 @@ jobs:
     outputs:
       id: ${{ steps.rel.outputs.id }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The version lives in package.json. A release tag has to match it.
+      - name: Check version
+        run: |
+          V=$(node -p "require('./package.json').version")
+          grep -qx "version = \"$V\"" src-tauri/Cargo.toml || { echo "Cargo.toml does not match $V"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $V"; exit 1
+          fi
+      - run: npm ci
+      - run: npm test
       - id: rel
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -85,13 +100,10 @@ jobs:
 
       - run: npm ci
 
-      # Jede Build-Nummer bekommt eine eigene Version (0.1.<Build>), damit Installer und
-      # Software-Center Updates erkennen. Das Linux-Software-Center bekommt Version und Datum.
-      - name: Version setzen
+      - name: Version and date for the Linux software center
         shell: bash
         run: |
-          V="0.1.${{ github.run_number }}"
-          node -e "const f='src-tauri/tauri.conf.json',c=JSON.parse(require('fs').readFileSync(f));c.version='$V';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          V=$(node -p "require('./package.json').version")
           sed -i -e "s/@VERSION@/$V/" -e "s/@DATE@/$(date -u +%F)/" -e "s/@BUILD@/${{ github.run_number }}/" src-tauri/linux/dev.k0rbi02.kauz.metainfo.xml
 
       - uses: tauri-apps/tauri-action@v0
@@ -145,9 +157,11 @@ jobs:
 
       - run: npm ci
 
-      - name: Version setzen
+      # Android compares only the internal version code. Derived from the version it would collide
+      # from 0.1.1000 on (same code as 0.2.0), so it counts up with every build instead.
+      - name: Android version code
         run: |
-          node -e "const f='src-tauri/tauri.conf.json',c=JSON.parse(require('fs').readFileSync(f));c.version='0.1.${{ github.run_number }}';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.bundle.android={...c.bundle.android,versionCode:2000+${{ github.run_number }}};fs.writeFileSync(f,JSON.stringify(c,null,2))"
       - name: Android-Projekt erzeugen
         run: npm run tauri android init -- --ci
 
