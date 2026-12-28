@@ -6,7 +6,7 @@ import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
 import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
-import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
+import { createPage, endMeeting, MAY_FILE, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
 import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
@@ -373,7 +373,7 @@ function MFolders({ ctx }: { ctx: Ctx }) {
     `SELECT count(*) AS n FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ?`,
     [ctx.userId]
   );
-  const [trash] = useWatch<{ n: number }>('SELECT count(*) AS n FROM pages WHERE trash_at IS NOT NULL', []);
+  const [trash] = useWatch<{ n: number }>(`SELECT count(*) AS n FROM pages p WHERE trash_at IS NOT NULL AND ${MAY_FILE}`, [ctx.userId]);
   const Row = ({ to, name, n, ink, ic }: { to: string; name: string; n: number; ink: string; ic: React.ReactNode }) => (
     <button className="m-tap m-fo" onClick={() => go(to)} style={{ color: ink }}>
       <span style={{ flex: 'none', display: 'flex', color: ink }}>
@@ -416,12 +416,12 @@ function MFolders({ ctx }: { ctx: Ctx }) {
 }
 
 function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
-  const sql =
+  const list =
     id === 'trash'
-      ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 1 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NOT NULL ORDER BY p.trash_at DESC'
+      ? `p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`
       : id === 'shared'
-        ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ? ORDER BY p.updated_at DESC'
-        : 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC';
+        ? 'p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ? ORDER BY p.updated_at DESC'
+        : 'p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC';
   const pages = useWatch<{
     id: string;
     kind: PageKind;
@@ -430,7 +430,14 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
     owner_id: string;
     owner_name: string | null;
     gone: number;
-  }>(sql, id === 'trash' ? [] : id === 'shared' ? [ctx.userId] : [id]);
+    may_file: number;
+  }>(
+    `SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, p.trash_at IS NOT NULL AS gone, ${MAY_FILE} AS may_file
+     FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
+     LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id
+     WHERE ${list}`,
+    [ctx.userId, id === 'trash' || id === 'shared' ? ctx.userId : id]
+  );
   const KN = { doc: 'Dokument', proto: 'Protokoll' } as const;
   return (
     <div style={{ marginTop: 8 }}>
@@ -464,21 +471,23 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
               Zurückholen
             </button>
           ) : (
-            <button
-              className="m-tap m-trash"
-              aria-label="In den Papierkorb"
-              onClick={async () => {
-                await trashPage(p.id);
-                toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
-                  label: 'Rückgängig',
-                  run: () => restorePage(p.id)
-                });
-              }}
-            >
-              <svg {...sv(1.7, 18)}>
-                <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
-              </svg>
-            </button>
+            !!p.may_file && (
+              <button
+                className="m-tap m-trash"
+                aria-label="In den Papierkorb"
+                onClick={async () => {
+                  await trashPage(p.id);
+                  toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
+                    label: 'Rückgängig',
+                    run: () => restorePage(p.id)
+                  });
+                }}
+              >
+                <svg {...sv(1.7, 18)}>
+                  <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
+                </svg>
+              </button>
+            )
           )}
         </div>
       ))}

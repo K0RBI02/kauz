@@ -9,6 +9,7 @@ import {
   createPage,
   deleteFolder,
   emptyTrash,
+  MAY_FILE,
   purgePage,
   renameFolder,
   restorePage,
@@ -54,6 +55,7 @@ type FolderRow = {
   /** Grundordner eines Bereichs: weder umbenennen noch auflösen */
   fixed: number;
   ws_name: string | null;
+  my_role: string | null;
   n: number;
 };
 type TaskRow = {
@@ -99,17 +101,18 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     `SELECT f.id, f.name, f.workspace_id, CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team, w.name AS ws_name,
             -- Grundordner (beim Anlegen von Team bzw. eigenem Bereich entstanden: „Privat“, Teamordner)
             CASE WHEN f.id = (SELECT o.id FROM folders o WHERE o.workspace_id = f.workspace_id ORDER BY o.created_at, o.id LIMIT 1) THEN 1 ELSE 0 END AS fixed,
+            (SELECT m.role FROM workspace_members m WHERE m.workspace_id = f.workspace_id AND m.user_id = ?) AS my_role,
             (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      ORDER BY team, w.name, f.pos, f.name`,
-    []
+    [userId]
   );
   const teams = useWatch<{ id: string; name: string; role: string }>(
     `SELECT w.id, w.name, m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
      WHERE w.kind = 'team' AND m.user_id = ? ORDER BY w.name`,
     [userId]
   );
-  const trash = useWatch<TrashRow>('SELECT id, kind, title, trash_at FROM pages WHERE trash_at IS NOT NULL ORDER BY trash_at DESC', []);
+  const trash = useWatch<TrashRow>(`SELECT id, kind, title, trash_at FROM pages p WHERE trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY trash_at DESC`, [userId]);
   const tasks = useWatch<TaskRow>(
     `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
      FROM tasks t JOIN pages p ON p.id = t.page_id
@@ -750,7 +753,8 @@ function FolderPane({
 }) {
   const [renamingRaw, setRenaming] = useState(() => location.hash.endsWith('?rename'));
   // Grundordner („Privat“, Teamordner) gehören zum Bereich: nicht umbenennen, nicht auflösen
-  const renaming = renamingRaw && !folder?.fixed;
+  const canEdit = folder?.my_role !== 'viewer';
+  const renaming = renamingRaw && canEdit && !folder?.fixed;
   const [draft, setDraft] = useState('');
   const menu = usePop();
   const add = usePop();
@@ -793,28 +797,30 @@ function FolderPane({
         ) : (
           <h2
             className="serif"
-            onDoubleClick={folder.fixed ? undefined : () => setRenaming(true)}
-            title={folder.fixed ? undefined : 'Doppelklick zum Umbenennen'}
+            onDoubleClick={folder.fixed || !canEdit ? undefined : () => setRenaming(true)}
+            title={folder.fixed || !canEdit ? undefined : 'Doppelklick zum Umbenennen'}
           >
             {folder.name || 'Ohne Namen'}
           </h2>
         )}
         <span style={{ fontSize: 13, color: 'var(--faint)' }}>{folder.team ? 'Team' : 'privat'}</span>
         <span style={{ flex: 1 }} />
-        <div style={{ position: 'relative', alignSelf: 'center' }}>
-          <button className="btn" onClick={add.toggle} aria-haspopup="menu">
-            <IcPlus /> Neue Seite
-          </button>
-          <Pop state={add} label="Neue Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 200 }}>
-            <button className="item" onClick={() => (add.close(), onNew('doc'))}>
-              <IcDoc size={16} /> Dokument
+        {canEdit && (
+          <div style={{ position: 'relative', alignSelf: 'center' }}>
+            <button className="btn" onClick={add.toggle} aria-haspopup="menu">
+              <IcPlus /> Neue Seite
             </button>
-            <button className="item" onClick={() => (add.close(), onNew('proto'))}>
-              <IcProto size={16} /> Protokoll
-            </button>
-          </Pop>
-        </div>
-        {!folder.fixed && (
+            <Pop state={add} label="Neue Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 200 }}>
+              <button className="item" onClick={() => (add.close(), onNew('doc'))}>
+                <IcDoc size={16} /> Dokument
+              </button>
+              <button className="item" onClick={() => (add.close(), onNew('proto'))}>
+                <IcProto size={16} /> Protokoll
+              </button>
+            </Pop>
+          </div>
+        )}
+        {canEdit && !folder.fixed && (
           <div style={{ position: 'relative', alignSelf: 'center' }}>
             <button className="btn icon" onClick={menu.toggle} aria-label="Ordner-Aktionen" aria-haspopup="menu">
               <IcMore />
@@ -852,24 +858,26 @@ function FolderPane({
                 </span>
               </span>
             </button>
-            <button
-              className="btn icon danger hover-only"
-              style={{ width: 30, height: 30, color: 'var(--mute-2)' }}
-              title="In den Papierkorb"
-              aria-label={`„${p.title}“ in den Papierkorb`}
-              onClick={async () => {
-                await trashPage(p.id);
-                toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
-                  label: 'Rückgängig',
-                  run: () => restorePage(p.id)
-                });
-              }}
-            >
-              <IcTrash />
-            </button>
+            {canEdit && (
+              <button
+                className="btn icon danger hover-only"
+                style={{ width: 30, height: 30, color: 'var(--mute-2)' }}
+                title="In den Papierkorb"
+                aria-label={`„${p.title}“ in den Papierkorb`}
+                onClick={async () => {
+                  await trashPage(p.id);
+                  toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
+                    label: 'Rückgängig',
+                    run: () => restorePage(p.id)
+                  });
+                }}
+              >
+                <IcTrash />
+              </button>
+            )}
           </div>
         ))}
-        {!pages.length && <p className="empty">Noch leer. Mit „Neue Seite“ legst du hier die erste an.</p>}
+        {!pages.length && <p className="empty">{canEdit ? 'Noch leer. Mit „Neue Seite“ legst du hier die erste an.' : 'Noch leer.'}</p>}
       </div>
     </>
   );
