@@ -1,6 +1,5 @@
 import { SettingsBody } from './SettingsPage';
 import { previewFromUpdates } from '../lib/indexer';
-import { AUTHOR_NAME } from '../lib/names';
 import { Wordmark } from '../components/Wordmark';
 import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
@@ -35,16 +34,6 @@ type PageRow = {
   owner_name: string | null;
   ws_owner: string | null;
 };
-type Mention = {
-  id: string;
-  body: string;
-  author_id: string;
-  author_name: string;
-  created_at: string;
-  page_id: string;
-  kind: PageKind;
-  title: string;
-};
 type Active = { id: string; name: string | null; page_id: string; team: number };
 type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number };
 type FolderRow = {
@@ -58,24 +47,12 @@ type FolderRow = {
   my_role: string | null;
   n: number;
 };
-type TaskRow = {
-  id: string;
-  text: string;
-  page_id: string;
-  kind: PageKind;
-  title: string;
-  due: string | null;
-  assignee_id: string | null;
-  created_by: string | null;
-  by_name: string | null;
-};
-
 import type { Ctx } from './platform';
 import { initial, tone } from './people';
 import { useOnline, type Online } from '../lib/presence';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
-import { inboxItems } from './inbox';
+import { inboxItems, useInboxData } from './inbox';
 import { RequestRow, useRequests, type Req } from './requests';
 
 const KIND_LABEL: Record<PageKind, string> = {
@@ -117,25 +94,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
      WHERE p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`,
     [deviceSetting(), userId]
   );
-  const tasks = useWatch<TaskRow>(
-    `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
-     FROM tasks t JOIN pages p ON p.id = t.page_id
-     LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
-     WHERE t.done = 0 AND p.trash_at IS NULL
-       AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND (t.created_by = ? OR lower(t.text) LIKE '%@alle%')))
-     ORDER BY t.due IS NULL, t.due, t.created_at`,
-    [userId, userId]
-  );
-
-  const first = (ctx.name || '').split(/\s/)[0].toLowerCase();
-  const mentions = useWatch<Mention>(
-    `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
-     FROM comments c JOIN pages p ON p.id = c.page_id
-     WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
-       AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')
-     ORDER BY c.created_at DESC LIMIT 20`,
-    [userId, first ? `%@${first}%` : '%@\u0000%']
-  );
+  const inbox = useInboxData(userId, ctx.name);
   // „gerade aktiv“: wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
   const [since, setSince] = useState(() => new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16));
   useEffect(() => {
@@ -163,7 +122,8 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   );
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
-  const feed = inboxItems(pages, tasks, mentions, open, userId);
+  const { mentions } = inbox;
+  const feed = inboxItems(inbox.pages, inbox.tasks, mentions, open, userId);
   const rq = useRequests(userId);
   const feedN = feed.reduce((n, g) => n + g.items.length, 0) + rq.items.length;
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>

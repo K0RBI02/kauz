@@ -1,8 +1,32 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/path', () => ({ appDataDir: () => '' }));
 vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
+import { db } from '../lib/db';
+import { inboxItems, TASKS_SQL, type InTask } from './inbox';
 import { findMention, TYPED_MENTION } from './mention';
+import { add, clear } from '../test/rows';
+
+const inDays = (n: number) => {
+  const d = new Date(Date.now() + n * 864e5);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+describe('tasks in the inbox', () => {
+  beforeEach(async () => {
+    await clear();
+    await add('folders', { id: 'f', workspace_id: 'w', name: 'Angebote' });
+    await add('pages', { id: 'p', workspace_id: 'w', folder_id: 'f', title: 'Müller', kind: 'doc' });
+  });
+  const assign = (id: string, by: string, to: string, due: string | null) =>
+    add('tasks', { id, page_id: 'p', workspace_id: 'w', text: id, done: 0, created_by: by, assignee_id: to, due });
+
+  it('name the folder of their page', async () => {
+    await assign('t', 'anna', 'anna', inDays(0));
+    const [task] = await db.getAll<InTask>(TASKS_SQL, ['anna', 'anna']);
+    expect(inboxItems([], [task], [], () => {}, 'anna')[0].items[0].meta).toBe('Müller · Angebote');
+  });
+});
 
 describe('mentions', () => {
   const person = (name: string) => ({ user_id: name, name, email: name + '@x.de' });

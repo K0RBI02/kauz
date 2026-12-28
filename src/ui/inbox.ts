@@ -11,6 +11,7 @@ export type InTask = {
   page_id: string;
   kind: PageKind;
   title: string;
+  folder: string | null;
   due: string | null;
   assignee_id: string | null;
   created_by: string | null;
@@ -20,17 +21,18 @@ export type Mention = { id: string; body: string; author_id: string; author_name
 type PageRow = InPage;
 type TaskRow = InTask;
 
-/** Offene Aufgaben (für mich oder von mir ohne Person) und Erwähnungen in Kommentaren. */
-export function useInboxData(userId: string, name: string) {
-  const tasks = useWatch<InTask>(
-    `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
+/** Expects my user ID twice. */
+export const TASKS_SQL = `SELECT t.id, t.text, t.page_id, p.kind, p.title, f.name AS folder, t.due, t.assignee_id, t.created_by, m.name AS by_name
      FROM tasks t JOIN pages p ON p.id = t.page_id
+     LEFT JOIN folders f ON f.id = p.folder_id
      LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
      WHERE t.done = 0 AND p.trash_at IS NULL
        AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND (t.created_by = ? OR lower(t.text) LIKE '%@alle%')))
-     ORDER BY t.due IS NULL, t.due, t.created_at`,
-    [userId, userId]
-  );
+     ORDER BY t.due IS NULL, t.due, t.created_at`;
+
+/** Offene Aufgaben (für mich oder von mir ohne Person) und Erwähnungen in Kommentaren. */
+export function useInboxData(userId: string, name: string) {
+  const tasks = useWatch<InTask>(TASKS_SQL, [userId, userId]);
   const first = (name || '').split(/\s/)[0].toLowerCase();
   const mentions = useWatch<Mention>(
     `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
@@ -76,7 +78,6 @@ type Feed = {
 };
 
 export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention[], onOpen: (p: { id: string; kind: PageKind }) => void, userId: string) {
-  const folderOf = (id: string) => pages.find((p) => p.id === id)?.folder ?? 'Ohne Ordner';
   const dated: Feed[] = [
     ...pages
       .filter((p) => p.deadline && !p.deadline_done)
@@ -105,7 +106,7 @@ export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention
           ic: 'check' as const,
           lead: 'Termin',
           text: t.text || 'Aufgabe ohne Text',
-          meta: `${t.title || 'Ohne Titel'} · ${folderOf(t.page_id)}`,
+          meta: `${t.title || 'Ohne Titel'} · ${t.folder ?? 'Ohne Ordner'}`,
           day: n,
           open: () => onOpen({ id: t.page_id, kind: t.kind }),
           done: () => setTaskDone(t.id, true),
@@ -143,4 +144,3 @@ export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention
     { label: 'Neu für dich', items: fresh.sort((a, b) => a.sort - b.sort) }
   ].filter((g) => g.items.length);
 }
-
