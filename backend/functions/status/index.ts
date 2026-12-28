@@ -25,6 +25,12 @@ const json = (status: number, body: unknown) =>
     headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
   });
 
+// The secret key of the project. Projects that only have the old keys still get SUPABASE_SERVICE_ROLE_KEY.
+const secretKey = () => {
+  const keys: Record<string, string> = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+  return keys.default ?? Object.values(keys)[0] ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+};
+
 type Check = { ok: boolean; latency_ms: number; error?: string };
 
 async function timed(f: () => Promise<void>, ms = 5000): Promise<Check> {
@@ -65,7 +71,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'GET' && req.method !== 'POST') return json(405, { error: 'method' });
 
   const url = Deno.env.get('SUPABASE_URL')!;
-  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const key = secretKey();
   const db = createClient(url, key, { auth: { persistSession: false } });
 
   const token = Deno.env.get('STATUS_TOKEN') ?? '';

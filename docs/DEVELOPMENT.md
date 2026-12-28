@@ -53,7 +53,7 @@ Search runs locally (FTS5). Each device builds the search text itself from the Y
 2. In the **SQL Editor**, paste the content of `backend/supabase.sql` (only for a new project; for a move from phase 0 see [below](#from-phase-0-to-phase-1-migration-001)). First replace the password for `powersync_role` and make a note of it. Then **Run**. After that, run the files in `backend/migrations/` from `002_team.sql` onwards, in order.
 3. For testing, switch off **Confirm email** under **Authentication → Sign In / Providers → Email**. Otherwise every test account has to be confirmed by mail.
 4. Under **Authentication → URL Configuration → Redirect URLs**, add `kauz://reset`. Otherwise the link in the email for a new password doesn't lead back to Kauz.
-5. Copy the **Project URL** and the **anon public key** from **Project Settings → API**.
+5. Copy the **Project URL** (**Connect** at the top) and the **publishable key** (**Settings → API Keys**).
 
 ### 2. PowerSync
 
@@ -167,7 +167,7 @@ Secrets under **Settings → Secrets and variables → Actions**:
 | Secret | Required | Content |
 |---|---|---|
 | `VITE_SUPABASE_URL` | yes | Project URL from Supabase |
-| `VITE_SUPABASE_ANON_KEY` | yes | anon/public key |
+| `VITE_SUPABASE_ANON_KEY` | yes | Publishable key (`sb_publishable_…`), or the old anon key as long as Supabase accepts it |
 | `VITE_POWERSYNC_URL` | yes | Instance URL from PowerSync |
 | `ANDROID_KEYSTORE` | no | Keystore as Base64 (`base64 -w0 kauz.jks`) |
 | `ANDROID_KEYSTORE_PASSWORD` | no | Password of the keystore |

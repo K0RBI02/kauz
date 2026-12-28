@@ -68,3 +68,10 @@ it('takes in more than 1000 changes', async () => {
   });
   expect((await share(updates, {})).shown).toBe('<paragraph>x</paragraph>');
 });
+
+it('prefers the new secret key', async () => {
+  const old = { SUPABASE_SERVICE_ROLE_KEY: 'old' };
+  expect((await share([], old)).usedKey).toBe('old');
+  expect((await share([], { ...old, SUPABASE_SECRET_KEYS: '{}' })).usedKey).toBe('old');
+  expect((await share([], { ...old, SUPABASE_SECRET_KEYS: '{"default":"sb_secret_1"}' })).usedKey).toBe('sb_secret_1');
+});

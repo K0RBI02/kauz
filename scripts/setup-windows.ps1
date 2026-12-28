@@ -59,7 +59,7 @@ if (Test-Path .env) {
   Write-Host '.env existiert schon – bleibt unverändert.'
 } else {
   $sb  = Read-Host 'Supabase Project URL'
-  $key = Read-Host 'Supabase anon key'
+  $key = Read-Host 'Supabase publishable key'
   $ps  = Read-Host 'PowerSync Instanz-URL'
   [IO.File]::WriteAllText("$PWD\.env", "VITE_SUPABASE_URL=$sb`nVITE_SUPABASE_ANON_KEY=$key`nVITE_POWERSYNC_URL=$ps`n")
   Write-Host '.env geschrieben.'

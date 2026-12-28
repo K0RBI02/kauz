@@ -38,7 +38,7 @@ if [[ -f .env ]]; then
   echo ".env existiert schon – bleibt unverändert."
 else
   read -rp "Supabase Project URL:   " SB_URL
-  read -rp "Supabase anon key:      " SB_KEY
+  read -rp "Supabase publishable key: " SB_KEY
   read -rp "PowerSync Instanz-URL:  " PS_URL
   printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_ANON_KEY=%s\nVITE_POWERSYNC_URL=%s\n' \
     "$SB_URL" "$SB_KEY" "$PS_URL" > .env

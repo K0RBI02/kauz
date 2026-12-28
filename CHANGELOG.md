@@ -6,6 +6,12 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
+Running your own server? Replace the functions `share` and `status` with the new versions, publish the `web/` folder again, and build Kauz with the publishable key. Supabase retires the old keys in early 2027; versions built with them stop working then.
+
+### Changed
+
+- Kauz works with the new keys of Supabase.
+
 ### Security
 
 - Public links no longer send along text that was deleted from the document.

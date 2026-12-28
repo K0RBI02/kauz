@@ -20,6 +20,12 @@ const json = (status: number, body: unknown) =>
     headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
   });
 
+// The secret key of the project. Projects that only have the old keys still get SUPABASE_SERVICE_ROLE_KEY.
+const secretKey = () => {
+  const keys: Record<string, string> = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+  return keys.default ?? Object.values(keys)[0] ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+};
+
 /**
  * The stored updates still contain text that was deleted or overwritten since. Whoever has the link gets only what the
  * page shows now, so nothing but the current content leaves the server.
@@ -46,7 +52,7 @@ Deno.serve(async (req) => {
   const gone = () => json(404, { error: 'Dieser Link ist ungültig oder abgelaufen.' });
   if (!/^[a-z0-9]{16}$/.test(sid)) return gone();
 
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKey(), {
     auth: { persistSession: false }
   });
 

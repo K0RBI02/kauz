@@ -273,7 +273,7 @@
   async function load() {
     try {
       const cfg = window.KAUZ || {};
-      const r = await fetch(`${cfg.shareUrl}?sid=${sid}`, { headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}` } });
+      const r = await fetch(`${cfg.shareUrl}?sid=${sid}`, { headers: { apikey: cfg.anonKey } });
       const body = await r.json();
       if (!r.ok) return fail(body.error || 'Dieser Link ist ungültig oder abgelaufen.');
       const doc = new Y.Doc();
