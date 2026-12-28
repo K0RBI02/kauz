@@ -1011,6 +1011,12 @@ nav.areas {
   flex-direction: column;
   gap: 12px;
 }
+.login-p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mute);
+}
 .field {
   height: 44px;
   border: 1px solid var(--line);

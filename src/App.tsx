@@ -8,6 +8,7 @@ import { useTeamIds } from './ui/presenceUi';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
 import { configMissing, connect, signOut, startAuthSync, syncInfo, type Gate } from './lib/sync';
+import { useResetLink } from './lib/reset';
 import { db } from './lib/db';
 import { emptyTrash, ensureWorkspace } from './lib/pages';
 import { Login } from './components/Login';
@@ -26,6 +27,7 @@ import { getCfg } from './ui/cfg';
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [gate, setGate] = useState<Gate>('checking');
+  const resetLink = useResetLink();
 
   useEffect(
     () =>
@@ -49,7 +51,7 @@ export function App() {
 
   if (configMissing) return <Center>.env fehlt – siehe docs/DEVELOPMENT.md (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
   if (session === undefined) return <Splash />;
-  if (!session) return <Login />;
+  if (!session || resetLink) return <Login resetLink={resetLink} signedIn={session?.user.email ?? null} />;
   if (gate === 'checking') return <Splash />;
   if (gate === 'code') return <CodeScreen session={session} />;
   return <Main userId={session.user.id} email={session.user.email ?? ''} />;

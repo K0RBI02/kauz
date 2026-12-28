@@ -16,6 +16,12 @@ export const configMissing = !SUPABASE_URL || !SUPABASE_ANON_KEY || !POWERSYNC_U
 
 export const supabase = createClient(SUPABASE_URL || 'http://missing', SUPABASE_ANON_KEY || 'missing');
 
+/** A client that keeps its session to itself, for resetting a password. */
+export const separateClient = () =>
+  createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'kauz.reset', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+
 /** Where supabase-js keeps the session. Readable offline, too. */
 const storageKey = () => (supabase.auth as unknown as { storageKey: string }).storageKey;
 
@@ -120,7 +126,7 @@ async function onlyHere(): Promise<boolean> {
 }
 
 /** Ends the session of this device only. Works offline, too. */
-export async function endSession() {
+async function endSession() {
   const done = supabase.auth.signOut({ scope: 'local' }).then(
     () => undefined,
     () => undefined
