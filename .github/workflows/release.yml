@@ -4,6 +4,7 @@
 #
 # Nötige Repository-Secrets (Settings → Secrets and variables → Actions):
 #   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL   – wie in .env
+# Optional: VITE_SHARE_URL – Adresse der Leseseite, ohne sie gibt es keine öffentlichen Links
 # Optional für ein signiertes Android-Release (sonst wird ein Debug-APK gebaut, das sich
 # trotzdem installieren lässt):
 #   ANDROID_KEYSTORE (base64), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
@@ -21,6 +22,7 @@ env:
   VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
   VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
   VITE_POWERSYNC_URL: ${{ secrets.VITE_POWERSYNC_URL }}
+  VITE_SHARE_URL: ${{ secrets.VITE_SHARE_URL }}
 
 jobs:
   # Den Release-Entwurf genau einmal vorab anlegen. Vorher legten Linux und Windows ihn jeweils selbst

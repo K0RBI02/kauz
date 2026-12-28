@@ -772,11 +772,14 @@ export function ShareMenu({
               </svg>
               Drucken
             </button>
-            {canLink && (
+            {canLink && (SHARE_BASE || share) && (
             <div className="kpub">
               <label className="kpub-row">
                 <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
-                  Öffentlicher Link<span style={{ fontSize: 12, color: '#6B6863' }}>Jeder mit dem Link kann das Dokument öffnen</span>
+                  Öffentlicher Link
+                  <span style={{ fontSize: 12, color: '#6B6863' }}>
+                    {SHARE_BASE ? 'Jeder mit dem Link kann das Dokument öffnen' : 'Noch an, aber hier ist keine Adresse dafür eingerichtet'}
+                  </span>
                 </span>
                 <button
                   className="k-sw"
@@ -796,7 +799,7 @@ export function ShareMenu({
                   }}
                 />
               </label>
-              {share && (
+              {share && SHARE_BASE && (
                 <>
                   <div className="klinkbox">
                     <span className="klink" title="Öffentlicher Link zu diesem Dokument">

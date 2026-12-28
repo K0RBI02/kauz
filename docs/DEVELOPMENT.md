@@ -169,6 +169,7 @@ Secrets under **Settings → Secrets and variables → Actions**:
 | `VITE_SUPABASE_URL` | yes | Project URL from Supabase |
 | `VITE_SUPABASE_ANON_KEY` | yes | Publishable key (`sb_publishable_…`), or the old anon key as long as Supabase accepts it |
 | `VITE_POWERSYNC_URL` | yes | Instance URL from PowerSync |
+| `VITE_SHARE_URL` | no | Address of the [reading page](#public-links) |
 | `ANDROID_KEYSTORE` | no | Keystore as Base64 (`base64 -w0 kauz.jks`) |
 | `ANDROID_KEYSTORE_PASSWORD` | no | Password of the keystore |
 | `ANDROID_KEY_ALIAS` | no | Alias of the key |
@@ -204,17 +205,15 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 
 ### Public links
 
-The reading page is a single static page in `web/`: `s.html` (and a copy as `404.html`, so GitHub Pages also serves `/s/<id>`), `sheet.js` (calculation core for tables and charts, built with `npm run build:web`) and `config.js`. Enter the function's Supabase URL and the anon key in `config.js` and publish the folder, e.g. through GitHub Pages with your own domain.
+The reading page is a single static page in `web/`: `s.html` (and a copy as `404.html`, so hosts that serve it for unknown addresses also answer `/s/<id>`), `sheet.js` (calculation core for tables and charts, built with `npm run build:web`) and `config.js`.
 
-The edge function is in `backend/functions/share/index.ts`; the service key comes from Supabase automatically:
+1. In Supabase, under **Edge Functions → Deploy a new function → Via Editor**, create a function `share`, name the file `index.ts`, paste `backend/functions/share/index.ts` and deploy. Then switch off **Verify JWT** in its details: visitors have no account, the function checks the link itself. (Or with the CLI: `npx supabase functions deploy share --no-verify-jwt`, if the file is in `supabase/functions/share/`.)
+2. Enter the function's address and the publishable key in `config.js` and publish the folder at the top level of an address.
+3. Set `VITE_SHARE_URL` to that address (in `.env` and as a secret) and build Kauz. Only use an address that belongs to you: whoever owns it can read what is shared. Without it, Kauz offers no public links.
 
-```bash
-npx supabase login
-npx supabase link --project-ref YOUR-PROJECT
-npx supabase functions deploy share --no-verify-jwt
-```
+To try the page without publishing it, serve a copy of `web/` with a filled in `config.js` (`python3 -m http.server`) and open `/s.html?sid=<id>`.
 
-Through the edge function the page only fetches this one page, assembles the content in the browser and shows it read-only. Invalid, expired and deleted links all get the same answer.
+Through the edge function the page only gets the current content of this one page, without anything that was deleted before, assembles the content in the browser and shows it read-only. Invalid, expired and deleted links all get the same answer.
 
 ### Live collaboration (003)
 

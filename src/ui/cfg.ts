@@ -15,4 +15,6 @@ export function setCfg(patch: Partial<Cfg>) {
   localStorage.setItem(KEY, JSON.stringify({ ...getCfg(), ...patch }));
 }
 
-export const SHARE_BASE = 'https://getfude.app/s/';
+/** Where public links lead, e.g. https://example.org → https://example.org/s/. Empty if there is no reading page. */
+export const shareBase = (url = '') => (url.trim() ? `${url.trim().replace(/\/+$/, '')}/s/` : '');
+export const SHARE_BASE = shareBase(import.meta.env.VITE_SHARE_URL as string | undefined);
