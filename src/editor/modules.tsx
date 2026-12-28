@@ -1,9 +1,7 @@
-// Gemeinsames für die Module im Dokument (Tabelle, Diagramm): Modul-Leiste rechts,
-// Register aller Tabellen und die „aktive Formel“, damit ein Klick auf eine Zelle ihren Bezug einfügt.
-import { useEffect, useMemo, useState, type ReactNode, useLayoutEffect, useRef } from 'react';
+// Gemeinsames für die Module im Dokument (Tabelle, Diagramm): Modul-Leiste rechts und die „aktive Formel“, damit ein Klick auf eine Zelle ihren Bezug einfügt.
+import { useEffect, useState, type ReactNode, useLayoutEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
-import { calc, parseGrid, type Calc, type Grid, type Registry } from './sheetEngine';
 
 // ── aktive Formel ─────────────────────────────────────────────────────────
 
@@ -50,50 +48,6 @@ export function trackFx(e: Editor, el: HTMLInputElement, owner: string | null, i
   const raw = el.value;
   if (raw.trim().startsWith('=')) setActiveFx(e, { el, owner, raw, caret: el.selectionStart ?? raw.length, insert });
   else if (getActiveFx(e)?.el === el) setActiveFx(e, null);
-}
-
-// ── Register der Tabellen ─────────────────────────────────────────────────
-
-const gridCache = new WeakMap<object, string>();
-const gridCache2 = new Map<string, Grid>();
-
-/** Alle Tabellen im Dokument (Name → Rechenkern). Ohne Namen in der Formel: die erste Tabelle. */
-export function useRegistry(editor: Editor): { reg: Registry; names: string[] } {
-  const raw = useEditorState({
-    editor,
-    selector: ({ editor: e }) => {
-      // Tabellen stehen immer auf oberster Ebene: nur dort suchen, und pro Dokumentstand nur einmal
-      const doc = e.state.doc;
-      const hit = gridCache.get(doc);
-      if (hit != null) return hit;
-      const out: string[] = [];
-      doc.forEach((n) => {
-        if (n.type.name === 'sheet') out.push(n.attrs.grid as string);
-      });
-      const s = out.join('\u0000');
-      gridCache.set(doc, s);
-      return s;
-    }
-  });
-  return useMemo(() => {
-    const calcs: Calc[] = [];
-    const by = new Map<string, Calc>();
-    // jede Tabelle rechnet mit dem Register, damit Bezüge zwischen Tabellen gehen
-    const reg: Registry = { byName: (nm?: string) => (nm ? by.get(nm.toLowerCase()) : calcs[0]) ?? null };
-    for (const s of raw ? raw.split('\u0000') : []) {
-      let g = gridCache2.get(s);
-      if (!g) {
-        g = parseGrid(s) ?? undefined;
-        if (!g) continue;
-        if (gridCache2.size > 200) gridCache2.clear();
-        gridCache2.set(s, g);
-      }
-      const c = calc(g, reg);
-      calcs.push(c);
-      by.set(c.name.toLowerCase(), c);
-    }
-    return { reg, names: calcs.map((c) => c.name) };
-  }, [raw]);
 }
 
 // ── Modul-Leiste ──────────────────────────────────────────────────────────

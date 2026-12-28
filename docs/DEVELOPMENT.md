@@ -52,7 +52,8 @@ Search runs locally (FTS5). Each device builds the search text itself from the Y
 1. Create a new project on [supabase.com](https://supabase.com) (the free tier is enough).
 2. In the **SQL Editor**, paste the content of `backend/supabase.sql` (only for a new project; for a move from phase 0 see [below](#from-phase-0-to-phase-1-migration-001)). First replace the password for `powersync_role` and make a note of it. Then **Run**. After that, run the files in `backend/migrations/` from `002_team.sql` onwards, in order.
 3. For testing, switch off **Confirm email** under **Authentication → Sign In / Providers → Email**. Otherwise every test account has to be confirmed by mail.
-4. Copy the **Project URL** and the **anon public key** from **Project Settings → API**.
+4. Under **Authentication → URL Configuration → Redirect URLs**, add `kauz://reset`. Otherwise the link in the email for a new password doesn't lead back to Kauz.
+5. Copy the **Project URL** and the **anon public key** from **Project Settings → API**.
 
 ### 2. PowerSync
 
@@ -133,7 +134,7 @@ The **debug panel** shows the connection status, the upload queue, the time of t
 
 - The PowerSync Tauri SDK is **alpha**. Breaking changes are possible.
 - All pages are synced completely. Loading pages on demand comes later.
-- If the server rejects an upload (4xx, e.g. because of RLS), the change is dropped so the queue doesn't get stuck. This is written to the log.
+- If the server refuses an upload for good (e.g. because of RLS), the change leaves the queue so it doesn't get stuck. Kauz keeps it on the device and offers to save the text as a page of its own.
 
 ## Still open
 
@@ -197,6 +198,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `011_trust_devices.sql` | Marking devices as trusted in the settings | – |
 | `012_contributors_presence.sql` | Contributors and team presence (optional) | yes, then restart Kauz |
 | `013_comment_guard.sql` | Protects other people's comments. Changes no data, needs no app update. | – |
+| `014_page_rules.sql` | Rules for pages, teams and devices in one place. Older versions of the app keep working. | – |
 
 ### Public links
 
@@ -248,6 +250,15 @@ Without this migration everything works as before. With it, Kauz remembers who w
 ### Comments (013)
 
 Text and anchor of a comment can only be changed by its author; anyone who may comment can still mark it as done.
+
+### Rules for pages, teams and devices (014)
+
+- Text, tasks, comments, links and shares always belong to the workspace of their page and move along with it.
+- Only the owner takes a page to another workspace. Whoever leaves a team hands over their pages there to a manager.
+- Creating and deleting needs an approved session as well.
+- Whether the trash empties itself after 30 days is a setting of the workspace.
+
+After running it, trusted devices may ask for the second factor once more. The SQL Editor tells you if public links had to be switched off; just create them again.
 
 ### Status address (for WUNK or other monitoring)
 

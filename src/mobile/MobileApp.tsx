@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AuthorsChip, CreatedChip, DeadlineChip } from '../ui/DocChrome';
+import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
 import { PeoplePicker, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
 import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
-import { createPage, endMeeting, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
+import { createPage, endMeeting, MAY_FILE, MY_ROLE, reopenMeeting, restorePage, search, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
 import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
@@ -54,11 +54,7 @@ export function MobileApp({ ctx }: { ctx: Ctx }) {
   return (
     <div className="m-app">
       {route.name === 'page' ? (
-        route.kind === 'proto' ? (
-          <MProto key={route.id} id={route.id} ctx={ctx} />
-        ) : (
-          <MDoc key={route.id} id={route.id} ctx={ctx} />
-        )
+        <MPage key={route.id} id={route.id} kind={route.kind} ctx={ctx} />
       ) : (
         <MShell
           ctx={ctx}
@@ -373,7 +369,7 @@ function MFolders({ ctx }: { ctx: Ctx }) {
     `SELECT count(*) AS n FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ?`,
     [ctx.userId]
   );
-  const [trash] = useWatch<{ n: number }>('SELECT count(*) AS n FROM pages WHERE trash_at IS NOT NULL', []);
+  const [trash] = useWatch<{ n: number }>(`SELECT count(*) AS n FROM pages p WHERE trash_at IS NOT NULL AND ${MAY_FILE}`, [ctx.userId]);
   const Row = ({ to, name, n, ink, ic }: { to: string; name: string; n: number; ink: string; ic: React.ReactNode }) => (
     <button className="m-tap m-fo" onClick={() => go(to)} style={{ color: ink }}>
       <span style={{ flex: 'none', display: 'flex', color: ink }}>
@@ -416,12 +412,12 @@ function MFolders({ ctx }: { ctx: Ctx }) {
 }
 
 function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
-  const sql =
+  const list =
     id === 'trash'
-      ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 1 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NOT NULL ORDER BY p.trash_at DESC'
+      ? `p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`
       : id === 'shared'
-        ? 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ? ORDER BY p.updated_at DESC'
-        : 'SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, 0 AS gone FROM pages p LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id WHERE p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC';
+        ? 'p.trash_at IS NULL AND coalesce(w.owner_id, p.id) <> ? ORDER BY p.updated_at DESC'
+        : 'p.folder_id = ? AND p.trash_at IS NULL ORDER BY p.updated_at DESC';
   const pages = useWatch<{
     id: string;
     kind: PageKind;
@@ -430,7 +426,14 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
     owner_id: string;
     owner_name: string | null;
     gone: number;
-  }>(sql, id === 'trash' ? [] : id === 'shared' ? [ctx.userId] : [id]);
+    may_file: number;
+  }>(
+    `SELECT p.id, p.kind, p.title, p.updated_at, p.owner_id, m.name AS owner_name, p.trash_at IS NOT NULL AS gone, ${MAY_FILE} AS may_file
+     FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
+     LEFT JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.user_id = p.owner_id
+     WHERE ${list}`,
+    [ctx.userId, id === 'trash' || id === 'shared' ? ctx.userId : id]
+  );
   const KN = { doc: 'Dokument', proto: 'Protokoll' } as const;
   return (
     <div style={{ marginTop: 8 }}>
@@ -464,21 +467,23 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
               Zurückholen
             </button>
           ) : (
-            <button
-              className="m-tap m-trash"
-              aria-label="In den Papierkorb"
-              onClick={async () => {
-                await trashPage(p.id);
-                toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
-                  label: 'Rückgängig',
-                  run: () => restorePage(p.id)
-                });
-              }}
-            >
-              <svg {...sv(1.7, 18)}>
-                <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
-              </svg>
-            </button>
+            !!p.may_file && (
+              <button
+                className="m-tap m-trash"
+                aria-label="In den Papierkorb"
+                onClick={async () => {
+                  await trashPage(p.id);
+                  toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
+                    label: 'Rückgängig',
+                    run: () => restorePage(p.id)
+                  });
+                }}
+              >
+                <svg {...sv(1.7, 18)}>
+                  <path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" />
+                </svg>
+              </button>
+            )
           )}
         </div>
       ))}
@@ -724,12 +729,35 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
   );
 }
 
+/** Opens a page as soon as it is there. A link can point to a deleted page or be faster than the sync. */
+function MPage({ id, kind, ctx }: { id: string; kind: PageKind; ctx: Ctx }) {
+  const [page] = useWatch<{ id: string }>('SELECT id FROM pages WHERE id = ?', [id]);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 1500);
+    return () => clearTimeout(t);
+  }, []);
+  if (page) return kind === 'proto' ? <MProto id={id} ctx={ctx} /> : <MDoc id={id} ctx={ctx} />;
+  return (
+    <>
+      <header className="m-prhdr">
+        <a className="m-tap m-back" href="#/" aria-label="Zurück zur Startseite">
+          <svg {...sv(1.8)}>
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </a>
+      </header>
+      {waited && (
+        <p className="empty" style={{ margin: '12px 16px' }}>
+          Diese Seite gibt es nicht oder sie ist noch nicht synchronisiert.
+        </p>
+      )}
+    </>
+  );
+}
+
 // ── Dokument: Leseansicht wie das PDF, zoombar ────────────────────────────
 
-/** Meine Rolle für eine Seite: im Bereich, sonst über eine Einzelfreigabe (wie am Rechner). Erwartet 2× userId. */
-const ROLE_SQL = `coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
-                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?))`;
-const roleLabel = (r: string) => (r === 'owner' ? 'Inhaber' : r === 'reader' ? 'kann lesen' : r === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten');
 
 const PAGE_W = 794; // A4 bei 96 dpi, wie der PDF-Export
 
@@ -749,7 +777,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
   }>(
     `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, p.created_at, p.owner_id,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n,
-            ${ROLE_SQL} AS my_role,
+            ${MY_ROLE} AS my_role,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
     [ctx.userId, ctx.userId, ctx.userId, id]
@@ -1174,7 +1202,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     in_ws: number;
   }>(
     `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id,
-            ${ROLE_SQL} AS my_role,
+            ${MY_ROLE} AS my_role,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?`,
     [ctx.userId, ctx.userId, ctx.userId, id]
@@ -1227,6 +1255,10 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
   const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const nameOf = (uid: string) => assigneeName(uid, everyone, ctx.userId);
   const savePeople = (next: string[]) => doc?.getMap<string[]>('meta').set('people', next);
+  const reopen = (ended: number) => {
+    pause.skip(ended);
+    reopenMeeting(id);
+  };
 
   return (
     <div className="m-pr">
@@ -1266,23 +1298,26 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
               <div onClick={() => setMore(false)} aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 25 }} />
               <div className="m-dock" data-side="down" role="dialog" aria-label="Protokoll" style={{ right: 0, top: 46, left: 'auto', width: 260 }}>
                 <p className="m-dock-h">Protokoll</p>
-                <button
-                  className="m-tap m-menu"
-                  onClick={async () => {
-                    setMore(false);
-                    const docId = await protoToDoc({
-                      lines,
-                      title: row.title,
-                      protoId: id,
-                      folderId: row.folder_id,
-                      workspaceId: row.workspace_id,
-                      userId: ctx.userId
-                    });
-                    go(href.page('doc', docId));
-                  }}
-                >
-                  Als Dokument ausarbeiten
-                </button>
+                {!noEdit && (
+                  <button
+                    className="m-tap m-menu"
+                    onClick={async () => {
+                      setMore(false);
+                      const docId = await protoToDoc({
+                        lines,
+                        members,
+                        title: row.title,
+                        protoId: id,
+                        folderId: row.in_ws ? row.folder_id : null,
+                        workspaceId: row.in_ws ? row.workspace_id : ctx.workspaceId,
+                        userId: ctx.userId
+                      });
+                      go(href.page('doc', docId));
+                    }}
+                  >
+                    Als Dokument ausarbeiten
+                  </button>
+                )}
                 {!readOnly && (
                   <button
                     className="m-tap m-menu"
@@ -1300,11 +1335,23 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                     className="m-tap m-menu"
                     onClick={() => {
                       setMore(false);
+                      const ended = Date.now();
                       endMeeting(id);
-                      toast('Besprechung beendet.');
+                      toast('Besprechung beendet.', { label: 'Rückgängig', run: () => reopen(ended) });
                     }}
                   >
                     Besprechung beenden
+                  </button>
+                )}
+                {row.ended_at && !row.trash_at && !noEdit && (
+                  <button
+                    className="m-tap m-menu"
+                    onClick={() => {
+                      setMore(false);
+                      reopen(ts(row.ended_at));
+                    }}
+                  >
+                    Wieder öffnen
                   </button>
                 )}
                 <button
@@ -1396,7 +1443,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
         {!readOnly && (
           <div className="m-recwrap">
-            <Dictate wide phone autoStart={auto} onText={(t) => api.current?.append(t)} />
+            <Dictate wide phone autoStart={auto} pageId={id} userId={ctx.userId} editorRef={api} />
           </div>
         )}
         <ProtoSummary lines={lines} nameOf={nameOf} />
@@ -1404,9 +1451,6 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     </div>
   );
 }
-
-// Aufgaben direkt abhaken (wird von FeedRow über inboxItems benutzt)
-void setTaskDone;
 
 /** PDF speichern mit Rückmeldung. Kurz warten, damit Blatt oder Menü vorher zu sind. */
 function exportPdf(title: string) {

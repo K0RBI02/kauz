@@ -14,11 +14,13 @@ import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { rid } from '../lib/ids';
-import { createPage, saveUpdate, syncTasks } from '../lib/pages';
+import { changePage, createPage, saveUpdate } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
+import { useUndo } from './undo';
 import { isGuest, useKnownPeople } from '../ui/protoPeople';
-import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions } from '../ui/mention';
+import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions, TYPED_MENTION } from '../ui/mention';
+import { useTaskSync, withNewIds } from './taskSync';
 
 /*
  * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
@@ -94,6 +96,10 @@ const Line = Node.create<{ members: () => Member[] }>({
         if (empty && node.content.size === 0 && node.attrs.kind !== 'note') {
           return this.editor.commands.updateAttributes('line', { kind: 'note', done: false });
         }
+        // At the start of a line there is a new one above, a task or decision stays what it is
+        if (empty && node.content.size > 0 && $from.parentOffset === 0) {
+          return this.editor.commands.insertContentAt($from.before(), { type: 'line', attrs: { id: rid(), t: nowIso() } }, { updateSelection: false });
+        }
         return this.editor
           .chain()
           .splitBlock({ keepMarks: false })
@@ -117,7 +123,7 @@ const Line = Node.create<{ members: () => Member[] }>({
     // „@Name “ irgendwo in der Zeile: Aufgabe für diese Person. Am Zeilenanfang wird der Name
     // zum Chip vor dem Text (wie im Prototyp), mitten im Satz bleibt er als „@Name“ stehen.
     const mention = new InputRule({
-      find: /(?:^|\s)@([\p{L}\d._-]{2,})\s$/u,
+      find: TYPED_MENTION,
       handler: ({ state, match, range }) => {
         const $pos = state.doc.resolve(range.from);
         if ($pos.parent.type.name !== 'line') return null;
@@ -138,6 +144,7 @@ const Line = Node.create<{ members: () => Member[] }>({
     // Jede Zeile braucht eine eindeutige ID und eine Uhrzeit (auch nach Einfügen/Teilen).
     return [
       new Plugin({
+        props: { transformPasted: withNewIds },
         appendTransaction: (trs, _old, state) => {
           if (!trs.some((tr) => tr.docChanged && !tr.getMeta(ySyncPluginKey))) return null;
           const seen = new Set<string>();
@@ -274,7 +281,7 @@ export function linesOf(doc: { forEach: (f: (n: any) => void) => void }): LineIn
 }
 
 /** Aus den Zeilen eines Protokolls ein Dokument bauen: Beschlüsse, Aufgaben, Notizen. */
-export function buildDocJSON(lines: LineInfo[]): JSONContent {
+export function buildDocJSON(lines: LineInfo[], members: Member[]): JSONContent {
   const filled = lines.filter((l) => l.text.trim());
   const para = (l: LineInfo): JSONContent => ({ type: 'paragraph', content: l.content.length ? l.content : undefined });
   const h = (text: string): JSONContent => ({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
@@ -288,7 +295,15 @@ export function buildDocJSON(lines: LineInfo[]): JSONContent {
   if (tasks.length) {
     content.push(h('Aufgaben'), {
       type: 'taskList',
-      content: tasks.map((l) => ({ type: 'taskItem', attrs: { checked: l.done }, content: [para(l)] }))
+      content: tasks.map((l) => {
+        // The task itself stays in the minutes, an item without `cid` is not a second one.
+        // Guests and "alle" are no accounts, their names go into the text.
+        const who = members.some((m) => m.user_id === l.assignee) ? l.assignee : null;
+        const name = l.assignee === ALL ? ALL : l.assignee && isGuest(l.assignee) ? l.assignee.slice(5) : null;
+        const text = para(l);
+        if (name && !l.text.includes('@')) text.content = [{ type: 'text', text: `@${name} ` }, ...l.content];
+        return { type: 'taskItem', attrs: { checked: l.done, who }, content: [text] };
+      })
     });
   }
   if (notes.length) content.push(h('Notizen'), ...notes.map(para));
@@ -296,25 +311,60 @@ export function buildDocJSON(lines: LineInfo[]): JSONContent {
   return { type: 'doc', content };
 }
 
-/** „Als Dokument ausarbeiten“: legt ein Dokument mit Verweis auf das Protokoll an. */
-export async function protoToDoc(opts: {
+type ToDoc = {
   lines: LineInfo[];
+  members: Member[];
   title: string;
   protoId: string;
   folderId: string | null;
   workspaceId: string;
   userId: string;
-}) {
+};
+const making = new Map<string, Promise<string>>();
+
+/** „Als Dokument ausarbeiten“: legt ein Dokument mit Verweis auf das Protokoll an. A double click still makes only one. */
+export function protoToDoc(opts: ToDoc): Promise<string> {
+  const running = making.get(opts.protoId) ?? createDoc(opts).finally(() => making.delete(opts.protoId));
+  making.set(opts.protoId, running);
+  return running;
+}
+
+async function createDoc(opts: ToDoc) {
   const id = await createPage(opts.workspaceId, opts.userId, 'doc', {
     title: opts.title || 'Protokoll ausgearbeitet',
     folderId: opts.folderId,
     fromPageId: opts.protoId
   });
-  const ydoc = prosemirrorJSONToYDoc(docSchema(), buildDocJSON(opts.lines), 'default');
+  const ydoc = prosemirrorJSONToYDoc(docSchema(), buildDocJSON(opts.lines, opts.members), 'default');
   await saveUpdate(id, opts.workspaceId, opts.userId, Y.encodeStateAsUpdate(ydoc));
   ydoc.destroy();
   return id;
 }
+
+// ── Diktat ─────────────────────────────────────────────────────────────────
+
+const spokenLines = (text: string) =>
+  text
+    .split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t: nowIso(), done: false }, content: [{ type: 'text', text: x }] }));
+
+/** Like `append` of the editor, for minutes that are not open any more. */
+export const addSpoken = (pageId: string, userId: string, text: string) =>
+  changePage(pageId, userId, (doc) => {
+    const all = doc.getXmlFragment('default');
+    const last = all.toArray().pop();
+    if (last instanceof Y.XmlElement && last.nodeName === 'line' && last.toArray().every((c) => !(c as Y.XmlText).length)) all.delete(all.length - 1);
+    all.push(
+      spokenLines(text).map(({ attrs, content }) => {
+        const line = new Y.XmlElement('line');
+        for (const [name, value] of Object.entries(attrs)) line.setAttribute(name, value as string);
+        line.insert(0, [new Y.XmlText(content[0].text)]);
+        return line;
+      })
+    );
+  });
 
 // ── Editor ─────────────────────────────────────────────────────────────────
 
@@ -355,7 +405,7 @@ function LoadedProto({
   onLines?: (l: LineInfo[]) => void;
   editorRef?: React.MutableRefObject<ProtoApi | null>;
 }) {
-  const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saveTasks = useTaskSync({ pageId, workspaceId, userId });
   // Wer sich mit „@“ zuweisen lässt: Mitglieder, alle bekannten Personen und die Gäste aus „Dabei“
   const known = useKnownPeople(userId);
   const [guests, setGuests] = useState<string[]>([]);
@@ -405,21 +455,15 @@ function LoadedProto({
       },
       onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
       onUpdate: ({ editor, transaction }) => {
-        const lines = linesOf(editor.state.doc);
-        onLines?.(lines);
+        onLines?.(linesOf(editor.state.doc));
         // Aufgaben-Tabelle nur bei eigenen Änderungen abgleichen, nicht bei eingehenden
-        if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;
-        clearTimeout(taskTimer.current);
-        taskTimer.current = setTimeout(() => {
-          const items = lines.filter((l) => l.kind === 'task' && l.id).map((l) => ({ id: l.id, text: l.text.trim(), done: l.done, assignee: l.assignee }));
-          syncTasks(pageId, workspaceId, userId, items).catch((e) => console.error('Aufgaben abgleichen', e));
-        }, 800);
+        if (!transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) saveTasks(editor);
       }
     },
     [ydoc, readOnly]
   );
 
-  useEffect(() => () => clearTimeout(taskTimer.current), []);
+  useUndo(editor);
 
   // „@…“ vor dem Cursor erkennen und die Auswahl am Cursor zeigen
   useEffect(() => {
@@ -471,9 +515,7 @@ function LoadedProto({
           append: (text: string) => {
             const doc = editor.state.doc;
             const last = doc.lastChild;
-            const t = nowIso();
-            const parts = text.split(/(?<=[.!?])\s+(?=[A-ZÄÖÜ])/).map((x) => x.trim()).filter(Boolean);
-            const nodes = parts.map((p) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t, done: false }, content: [{ type: 'text', text: p }] }));
+            const nodes = spokenLines(text);
             if (!nodes.length) return;
             const emptyLast = last && last.type.name === 'line' && last.content.size === 0;
             const at = emptyLast ? { from: doc.content.size - last.nodeSize, to: doc.content.size } : doc.content.size;

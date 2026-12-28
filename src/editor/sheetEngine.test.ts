@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  arith,
   calc,
   type Calc,
   deleteCol,
@@ -15,6 +14,7 @@ import {
   num,
   type Registry,
   renameRefs,
+  shiftNamedRefs,
   sortCol
 } from './sheetEngine';
 
@@ -65,16 +65,24 @@ describe('reading numbers', () => {
 });
 
 describe('calculator', () => {
+  const value = (src: string) => calc(table([['=' + src]])).evalCell(0, 2);
+
   it.each([
     ['2+3*4', 14],
     ['(2+3)*4', 20],
     ['2^3', 8],
     ['-2^2', 4],
     ['10/4', 2.5],
-    ['2--3', 5]
-  ])('%s', (src, value) => expect(arith(src)).toBe(value));
+    ['2--3', 5],
+    ['100/10%', 1000],
+    ['1.000*2', 2000],
+    ['1.234,5+1', 1235.5],
+    ['0.125*8', 1],
+    ['MAX(0;(5-2)*2)', 6],
+    ['SUMME (1;2)', 3]
+  ])('%s', (src, result) => expect(value(src)).toBe(result));
 
-  it.each(['1/0', '2+', '(1', 'alert(1)', ''])('rejects "%s"', (src) => expect(arith(src)).toBeNaN());
+  it.each(['1/0', '2+', '(1', 'alert(1)', '', '12.05.2026'])('rejects "%s"', (src) => expect(value(src)).toBeNaN());
 });
 
 describe('formulas', () => {
@@ -106,8 +114,21 @@ describe('WENN', () => {
     ['=WENN(B4="text";1;2)', '1'],
     ['=WENN(B3=0;"leer";"voll")', 'leer'],
     ['=WENN(A2>=10;WENN(B2<>4;1;2);3)+1', '3'],
-    ['=WENN(A2>;1;2)', '#FEHLER']
+    ['=WENN(A2>;1;2)', '#FEHLER'],
+    ['=WENN(1=1;"ja";1)*2', '#FEHLER'],
+    ['=WENN(1=1;B3;1)', ''],
+    ['=WENN(1=1;B3;1)+1', '1']
   ])('%s shows %s', (formula, text) => expect(show(formula)).toBe(text));
+
+  it('tells an empty cell from a zero', () => {
+    const c = calc(table([['', '=WENN(A2="";"leer";"voll")', '=WENN(A2=0;"null";"nein")'], ['0', '=WENN(A3="";"leer";"voll")', '=WENN(A3=0;"null";"nein")']]));
+    expect([c.display(1, 2), c.display(2, 2)]).toEqual(['leer', 'null']);
+    expect([c.display(1, 3), c.display(2, 3)]).toEqual(['voll', 'null']);
+  });
+
+  it('compares text taken over from another cell', () => {
+    expect(calc(table([['O2', '=A2', '=WENN(B2="O2";1;2)']])).display(2, 2)).toBe('1');
+  });
 
   it('counts text results as 0 in sums and skips them elsewhere', () => {
     const c = calc(table([['=WENN(1=1;"ja";1)', '=SUMME(A2:A3)', '=ANZAHL(A2:A3)'], ['5', '', '']]));
@@ -130,6 +151,25 @@ describe('totals row', () => {
     const c = calc(table([['Miete', '100'], ['Strom', '50']]));
     expect(c.display(1, c.footRow)).toBe('150');
   });
+
+  const total = (...cells: string[]) => {
+    const c = calc(table(cells.map((v) => ['x', v])));
+    return c.display(1, c.footRow);
+  };
+
+  it('leaves out dates and text', () => {
+    expect(total('12.05.2026', '13.05.2026')).toBe('');
+    expect(total('3 Stück kaputt', 'ok')).toBe('');
+    expect(total('08150', '7')).toBe('7');
+    expect(total('-', '4')).toBe('4');
+    expect(total('', '')).toBe('0');
+  });
+
+  it('adds quantities with the same unit only', () => {
+    expect(total('3 Stück', '5 Stück')).toBe('8');
+    expect(total('200 m²', '1.060,5 m²')).toBe('1.260,5');
+    expect(total('3 Stück', '5 kg')).toBe('');
+  });
 });
 
 describe('chains and circular references', () => {
@@ -142,6 +182,11 @@ describe('chains and circular references', () => {
     const c = calc(table([['=B2', '=A2'], ['=A3+1', '1']]));
     expect(c.display(0, 2)).toBe('#FEHLER');
     expect(c.display(0, 3)).toBe('#FEHLER');
+  });
+
+  it('reports circles in conditions', () => {
+    const c = calc(table([['=WENN(B2>1;1;2)', '=WENN(A2>1;1;2)']]));
+    expect(c.display(0, 2)).toBe('#FEHLER');
   });
 
   it('reports circles across tables', () => {
@@ -194,5 +239,14 @@ describe('references follow edits', () => {
     const c = calc(out);
     expect(col(out, 0)).toEqual(['1', '2', '3', '']);
     expect([2, 3, 4, 5].map((r) => c.display(1, r))).toEqual(['2', '4', '6', '0']);
+  });
+
+  it('sort moves a range within a row, a range across rows stays', () => {
+    const g = table([['3', '30', '=SUMME(A2:B2)'], ['1', '10', '=SUMME(A3:B3)'], ['2', '20', '=SUMME(A2:A4)']]);
+    const [out, shift] = sortCol(g, 0, 1);
+    const c = calc(out);
+    expect([2, 3, 4].map((r) => c.display(2, r))).toEqual(['11', '6', '33']);
+    // A chart that points at the first row keeps pointing at the same data
+    expect(shiftNamedRefs('=SUMME(Tabelle1!A2:B2)', 'Tabelle1', shift)).toBe('=SUMME(Tabelle1!A4:B4)');
   });
 });

@@ -10,7 +10,14 @@ import { PeoplePicker, isGuest, personName, useKnownPeople } from './protoPeople
  * Pause der Besprechungsuhr. Steht im Protokoll selbst (Yjs-meta), damit sie auf allen Geräten gilt:
  * `pausedAt` = seit wann pausiert (ms), `pausedMs` = Summe der früheren Pausen.
  */
-export type ProtoPause = { pausedAt: number | null; pausedMs: number; pause: () => void; resume: () => void };
+export type ProtoPause = {
+  pausedAt: number | null;
+  pausedMs: number;
+  pause: () => void;
+  resume: () => void;
+  /** Counts the time since `from` as a break, for a meeting that is opened again. */
+  skip: (from: number) => void;
+};
 
 export function useProtoPause(ydoc: Y.Doc | null): ProtoPause {
   const [st, setSt] = useState<{ pausedAt: number | null; pausedMs: number }>({ pausedAt: null, pausedMs: 0 });
@@ -37,6 +44,10 @@ export function useProtoPause(ydoc: Y.Doc | null): ProtoPause {
         m.set('pausedMs', ((m.get('pausedMs') as number | undefined) ?? 0) + Math.max(0, Date.now() - at));
         m.set('pausedAt', null);
       });
+    },
+    skip: (from) => {
+      const m = meta();
+      if (m && !m.get('pausedAt')) m.set('pausedMs', ((m.get('pausedMs') as number | undefined) ?? 0) + Math.max(0, Date.now() - from));
     }
   };
 }
@@ -62,16 +73,16 @@ export const openSince = (start: string) => {
 export function Clock({ start, end, pause }: { start: string; end: string | null; pause?: ProtoPause }) {
   const [now, setNow] = useState(Date.now());
   const paused = !end && !!pause?.pausedAt;
-  const long = !end && Date.now() - Date.parse(start) > LONG_OPEN * 1000;
+  const s = protoElapsed(start, end, paused ? pause!.pausedAt! : now, pause);
+  const stale = !end && s >= LONG_OPEN;
   useEffect(() => {
     if (end || paused) return;
+    setNow(Date.now());
     // lange offen: keine Sekunden-Uhr mehr nötig
-    const t = setInterval(() => setNow(Date.now()), long ? 60000 : 1000);
+    const t = setInterval(() => setNow(Date.now()), stale ? 60000 : 1000);
     return () => clearInterval(t);
-  }, [end, paused, long]);
-  const s = protoElapsed(start, end, paused ? pause!.pausedAt! : now, pause);
+  }, [end, paused, stale]);
   const p = (n: number) => String(n).padStart(2, '0');
-  const stale = !end && s >= LONG_OPEN;
   return (
     <span className="pr-clock2" style={{ color: end || paused ? '#716D67' : '#55524E' }} title="Laufzeit der Besprechung">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" style={{ marginRight: 4 }}>

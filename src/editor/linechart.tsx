@@ -6,8 +6,9 @@ import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { linesFromGrid, niceStep } from './moduleData';
 import { footnoteText } from './footnotes';
-import { de, fxNum, fxText, parseGrid, rid } from './sheetEngine';
-import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useCtxMenu, useEditable, useRegistry, type MenuIcon, type MenuItem } from './modules';
+import { de, fxNum, fxText, rid } from './sheetEngine';
+import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useCtxMenu, useEditable, type MenuIcon, type MenuItem } from './modules';
+import { tableByName, useRegistry } from './tables';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -48,14 +49,7 @@ function parse(s: unknown): LSpec {
 
 /** Graph-Daten aus einer Tabelle (siehe linesFromGrid). */
 function fromTable(editor: Editor, name: string, byRow = false): { points: string[]; lines: Line[]; rowsK: string[] } | null {
-  let g: ReturnType<typeof parseGrid> = null;
-  editor.state.doc.forEach((n) => {
-    if (!g && n.type.name === 'sheet') {
-      const x = parseGrid(n.attrs.grid as string);
-      if (x && x.name.toLowerCase() === name.toLowerCase()) g = x;
-    }
-  });
-  const G = g as ReturnType<typeof parseGrid>;
+  const G = tableByName(editor, name);
   return G ? linesFromGrid(G, byRow, COLORS.length) : null;
 }
 

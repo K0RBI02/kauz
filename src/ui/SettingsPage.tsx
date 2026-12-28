@@ -31,6 +31,7 @@ import {
 } from '../lib/team';
 import { deviceName, forgetTrustHere, supabase, trustThisDevice } from '../lib/sync';
 import { ensureNotify, isAndroid, isApp, isDesktopApp } from '../lib/system';
+import { AUTO_TRASH, deviceSetting, setAutoTrash } from '../lib/trash';
 import { invoke } from '@tauri-apps/api/core';
 import { RequestRow, useRequests } from './requests';
 import { getCfg, setCfg } from './cfg';
@@ -75,7 +76,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
           {cur === 'devices' && <Devices ctx={ctx} />}
           {cur === 'app' && <AppTab />}
           {cur === 'links' && <Links />}
-          {cur === 'data' && <Data />}
+          {cur === 'data' && <Data ctx={ctx} />}
         </section>
         <nav className="set-nav" aria-label="Bereiche der Einstellungen">
           {TABS.map(([id, label]) => (
@@ -792,6 +793,8 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
           </form>
         )}
 
+        {owner && <AutoTrash workspaceId={team.id} hint="Was länger als 30 Tage drin liegt, wird für alle endgültig gelöscht" />}
+
         <div className="set-row2">
           <span className="set-lbl">
             <span className="set-l">{owner ? 'Team verlassen oder löschen' : 'Team verlassen'}</span>
@@ -1057,8 +1060,24 @@ function Links() {
 
 // ── Daten ─────────────────────────────────────────────────────────────────
 
-function Data() {
-  const [cfg, set] = useState(getCfg());
+function AutoTrash({ workspaceId, hint }: { workspaceId: string; hint: string }) {
+  const [, redraw] = useState(0);
+  const [row] = useWatch<{ auto: number }>(`SELECT ${AUTO_TRASH} AS auto FROM workspaces w WHERE w.id = ?`, [deviceSetting(), workspaceId]);
+  const on = !!(row?.auto ?? 1);
+  return (
+    <Row label="Papierkorb automatisch leeren" hint={hint}>
+      <button
+        className="k-sw"
+        role="switch"
+        aria-checked={on}
+        aria-label="Papierkorb automatisch leeren"
+        onClick={() => setAutoTrash(workspaceId, !on).then(() => redraw((n) => n + 1))}
+      />
+    </Row>
+  );
+}
+
+function Data({ ctx }: { ctx: Ctx }) {
   const [exp, setExp] = useState<'idle' | 'busy' | 'done'>('idle');
   const exportAll = async () => {
     if (exp === 'busy') return;
@@ -1097,18 +1116,7 @@ function Data() {
             {exp === 'busy' ? 'Exportiere …' : exp === 'done' ? 'Exportiert ✓' : 'Exportieren'}
           </button>
         </Row>
-        <Row label="Papierkorb automatisch leeren" hint="Was länger als 30 Tage drin liegt, wird endgültig gelöscht">
-          <button
-            className="k-sw"
-            role="switch"
-            aria-checked={cfg.autoTrash}
-            aria-label="Papierkorb automatisch leeren"
-            onClick={() => {
-              setCfg({ autoTrash: !cfg.autoTrash });
-              set(getCfg());
-            }}
-          />
-        </Row>
+        <AutoTrash workspaceId={ctx.workspaceId} hint="Was länger als 30 Tage drin liegt, wird endgültig gelöscht" />
       </div>
     </>
   );

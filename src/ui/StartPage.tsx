@@ -1,14 +1,13 @@
 import { SettingsBody } from './SettingsPage';
 import { previewFromUpdates } from '../lib/indexer';
-import { AUTHOR_NAME } from '../lib/names';
 import { Wordmark } from '../components/Wordmark';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db';
 import {
   createFolder,
   createPage,
   deleteFolder,
-  emptyTrash,
+  MAY_FILE,
   purgePage,
   renameFolder,
   restorePage,
@@ -18,8 +17,9 @@ import {
   type SearchHit
 } from '../lib/pages';
 import { signOut } from '../lib/sync';
+import { AUTO_TRASH, deviceSetting, emptyTrash } from '../lib/trash';
 import { IcArrow, IcCheck, IcClock, IcDoc, IcDone, IcFolder, IcInbox, IcMore, IcPlus, IcProto, IcSearch, IcTeam, IcTrash, KindIcon } from './icons';
-import { ago, dateLine, due, go, greeting, href, Pop, toast, usePop, useWatch, type Route, useScrollLine } from './hooks';
+import { ago, dateLine, due, go, greeting, href, Pop, toast, ts, usePop, useWatch, type Route, useScrollLine } from './hooks';
 
 type PageRow = {
   id: string;
@@ -34,18 +34,8 @@ type PageRow = {
   owner_name: string | null;
   ws_owner: string | null;
 };
-type Mention = {
-  id: string;
-  body: string;
-  author_id: string;
-  author_name: string;
-  created_at: string;
-  page_id: string;
-  kind: PageKind;
-  title: string;
-};
 type Active = { id: string; name: string | null; page_id: string; team: number };
-type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string };
+type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number };
 type FolderRow = {
   id: string;
   name: string;
@@ -54,26 +44,15 @@ type FolderRow = {
   /** Grundordner eines Bereichs: weder umbenennen noch auflösen */
   fixed: number;
   ws_name: string | null;
+  my_role: string | null;
   n: number;
 };
-type TaskRow = {
-  id: string;
-  text: string;
-  page_id: string;
-  kind: PageKind;
-  title: string;
-  due: string | null;
-  assignee_id: string | null;
-  created_by: string | null;
-  by_name: string | null;
-};
-
 import type { Ctx } from './platform';
 import { initial, tone } from './people';
 import { useOnline, type Online } from '../lib/presence';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
-import { inboxItems } from './inbox';
+import { inboxItems, useInboxData } from './inbox';
 import { RequestRow, useRequests, type Req } from './requests';
 
 const KIND_LABEL: Record<PageKind, string> = {
@@ -99,36 +78,23 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     `SELECT f.id, f.name, f.workspace_id, CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team, w.name AS ws_name,
             -- Grundordner (beim Anlegen von Team bzw. eigenem Bereich entstanden: „Privat“, Teamordner)
             CASE WHEN f.id = (SELECT o.id FROM folders o WHERE o.workspace_id = f.workspace_id ORDER BY o.created_at, o.id LIMIT 1) THEN 1 ELSE 0 END AS fixed,
+            (SELECT m.role FROM workspace_members m WHERE m.workspace_id = f.workspace_id AND m.user_id = ?) AS my_role,
             (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      ORDER BY team, w.name, f.pos, f.name`,
-    []
+    [userId]
   );
   const teams = useWatch<{ id: string; name: string; role: string }>(
     `SELECT w.id, w.name, m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
      WHERE w.kind = 'team' AND m.user_id = ? ORDER BY w.name`,
     [userId]
   );
-  const trash = useWatch<TrashRow>('SELECT id, kind, title, trash_at FROM pages WHERE trash_at IS NOT NULL ORDER BY trash_at DESC', []);
-  const tasks = useWatch<TaskRow>(
-    `SELECT t.id, t.text, t.page_id, p.kind, p.title, t.due, t.assignee_id, t.created_by, m.name AS by_name
-     FROM tasks t JOIN pages p ON p.id = t.page_id
-     LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
-     WHERE t.done = 0 AND p.trash_at IS NULL
-       AND (t.assignee_id = ? OR (t.assignee_id IS NULL AND (t.created_by = ? OR lower(t.text) LIKE '%@alle%')))
-     ORDER BY t.due IS NULL, t.due, t.created_at`,
-    [userId, userId]
+  const trash = useWatch<TrashRow>(
+    `SELECT p.id, p.kind, p.title, p.trash_at, ${AUTO_TRASH} AS auto FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
+     WHERE p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`,
+    [deviceSetting(), userId]
   );
-
-  const first = (ctx.name || '').split(/\s/)[0].toLowerCase();
-  const mentions = useWatch<Mention>(
-    `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
-     FROM comments c JOIN pages p ON p.id = c.page_id
-     WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
-       AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')
-     ORDER BY c.created_at DESC LIMIT 20`,
-    [userId, first ? `%@${first}%` : '%@\u0000%']
-  );
+  const inbox = useInboxData(userId, ctx.name);
   // „gerade aktiv“: wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
   const [since, setSince] = useState(() => new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16));
   useEffect(() => {
@@ -156,7 +122,8 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   );
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
-  const feed = inboxItems(pages, tasks, mentions, open, userId);
+  const { mentions } = inbox;
+  const feed = inboxItems(inbox.pages, inbox.tasks, mentions, open, userId);
   const rq = useRequests(userId);
   const feedN = feed.reduce((n, g) => n + g.items.length, 0) + rq.items.length;
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>
@@ -207,13 +174,14 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                 {route.pane === 'shared' && <SharedPane pages={pages.filter((p) => p.ws_owner && p.ws_owner !== userId)} onOpen={open} />}
                 {route.pane === 'folder' && (
                   <FolderPane
+                    key={route.id}
                     folder={folders.find((f) => f.id === route.id)}
                     pages={pages.filter((p) => p.folder_id === route.id)}
                     onOpen={open}
                     onNew={(kind) => newPage(kind, route.id)}
                   />
                 )}
-                {route.pane === 'trash' && <TrashPane rows={trash} />}
+                {route.pane === 'trash' && <TrashPane rows={trash} userId={userId} />}
               </section>
 
               <nav className="areas" aria-label="Bereiche">
@@ -750,25 +718,26 @@ function FolderPane({
 }) {
   const [renamingRaw, setRenaming] = useState(() => location.hash.endsWith('?rename'));
   // Grundordner („Privat“, Teamordner) gehören zum Bereich: nicht umbenennen, nicht auflösen
-  const renaming = renamingRaw && !folder?.fixed;
-  const [draft, setDraft] = useState('');
+  const canEdit = folder?.my_role !== 'viewer';
+  const renaming = renamingRaw && canEdit && !folder?.fixed;
+  const [draft, setDraft] = useState<string | null>(null);
   const menu = usePop();
   const add = usePop();
 
-  useEffect(() => {
-    if (folder) setDraft(folder.name);
-  }, [folder?.id, folder?.name]);
   useEffect(() => {
     if (location.hash.endsWith('?rename')) history.replaceState(null, '', location.hash.replace('?rename', ''));
   }, []);
 
   if (!folder) return <p className="empty">Diesen Ordner gibt es nicht mehr.</p>;
 
-  const commit = () => {
+  const close = () => {
     setRenaming(false);
-    const n = draft.trim();
+    setDraft(null);
+  };
+  const commit = () => {
+    const n = draft?.trim();
     if (n && n !== folder.name) renameFolder(folder.id, n);
-    else setDraft(folder.name);
+    close();
   };
 
   return (
@@ -777,44 +746,43 @@ function FolderPane({
         {renaming ? (
           <input
             autoFocus
-            value={draft}
+            value={draft ?? folder.name}
             onChange={(e) => setDraft(e.target.value)}
             onFocus={(e) => e.target.select()}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') commit();
-              if (e.key === 'Escape') {
-                setDraft(folder.name);
-                setRenaming(false);
-              }
+              if (e.key === 'Escape') close();
             }}
             aria-label="Ordnername"
           />
         ) : (
           <h2
             className="serif"
-            onDoubleClick={folder.fixed ? undefined : () => setRenaming(true)}
-            title={folder.fixed ? undefined : 'Doppelklick zum Umbenennen'}
+            onDoubleClick={folder.fixed || !canEdit ? undefined : () => setRenaming(true)}
+            title={folder.fixed || !canEdit ? undefined : 'Doppelklick zum Umbenennen'}
           >
             {folder.name || 'Ohne Namen'}
           </h2>
         )}
         <span style={{ fontSize: 13, color: 'var(--faint)' }}>{folder.team ? 'Team' : 'privat'}</span>
         <span style={{ flex: 1 }} />
-        <div style={{ position: 'relative', alignSelf: 'center' }}>
-          <button className="btn" onClick={add.toggle} aria-haspopup="menu">
-            <IcPlus /> Neue Seite
-          </button>
-          <Pop state={add} label="Neue Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 200 }}>
-            <button className="item" onClick={() => (add.close(), onNew('doc'))}>
-              <IcDoc size={16} /> Dokument
+        {canEdit && (
+          <div style={{ position: 'relative', alignSelf: 'center' }}>
+            <button className="btn" onClick={add.toggle} aria-haspopup="menu">
+              <IcPlus /> Neue Seite
             </button>
-            <button className="item" onClick={() => (add.close(), onNew('proto'))}>
-              <IcProto size={16} /> Protokoll
-            </button>
-          </Pop>
-        </div>
-        {!folder.fixed && (
+            <Pop state={add} label="Neue Seite" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 200 }}>
+              <button className="item" onClick={() => (add.close(), onNew('doc'))}>
+                <IcDoc size={16} /> Dokument
+              </button>
+              <button className="item" onClick={() => (add.close(), onNew('proto'))}>
+                <IcProto size={16} /> Protokoll
+              </button>
+            </Pop>
+          </div>
+        )}
+        {canEdit && !folder.fixed && (
           <div style={{ position: 'relative', alignSelf: 'center' }}>
             <button className="btn icon" onClick={menu.toggle} aria-label="Ordner-Aktionen" aria-haspopup="menu">
               <IcMore />
@@ -852,24 +820,26 @@ function FolderPane({
                 </span>
               </span>
             </button>
-            <button
-              className="btn icon danger hover-only"
-              style={{ width: 30, height: 30, color: 'var(--mute-2)' }}
-              title="In den Papierkorb"
-              aria-label={`„${p.title}“ in den Papierkorb`}
-              onClick={async () => {
-                await trashPage(p.id);
-                toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
-                  label: 'Rückgängig',
-                  run: () => restorePage(p.id)
-                });
-              }}
-            >
-              <IcTrash />
-            </button>
+            {canEdit && (
+              <button
+                className="btn icon danger hover-only"
+                style={{ width: 30, height: 30, color: 'var(--mute-2)' }}
+                title="In den Papierkorb"
+                aria-label={`„${p.title}“ in den Papierkorb`}
+                onClick={async () => {
+                  await trashPage(p.id);
+                  toast(`„${p.title || 'Ohne Titel'}“ liegt im Papierkorb.`, {
+                    label: 'Rückgängig',
+                    run: () => restorePage(p.id)
+                  });
+                }}
+              >
+                <IcTrash />
+              </button>
+            )}
           </div>
         ))}
-        {!pages.length && <p className="empty">Noch leer. Mit „Neue Seite“ legst du hier die erste an.</p>}
+        {!pages.length && <p className="empty">{canEdit ? 'Noch leer. Mit „Neue Seite“ legst du hier die erste an.' : 'Noch leer.'}</p>}
       </div>
     </>
   );
@@ -877,7 +847,7 @@ function FolderPane({
 
 // ── Papierkorb ─────────────────────────────────────────────────────────────
 
-function TrashPane({ rows }: { rows: TrashRow[] }) {
+function TrashPane({ rows, userId }: { rows: TrashRow[]; userId: string }) {
   const [armed, setArmed] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const arm = (id: string) => {
@@ -886,7 +856,7 @@ function TrashPane({ rows }: { rows: TrashRow[] }) {
     timer.current = setTimeout(() => setArmed(null), 4000);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
-  const days = useMemo(() => (iso: string) => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(iso)) / 864e5)), []);
+  const days = (at: string) => Math.max(0, 30 - Math.floor((Date.now() - ts(at)) / 864e5));
 
   return (
     <>
@@ -900,7 +870,7 @@ function TrashPane({ rows }: { rows: TrashRow[] }) {
             onClick={async () => {
               if (armed !== '*') return arm('*');
               setArmed(null);
-              const n = await emptyTrash();
+              const n = await emptyTrash(userId);
               toast(n === 1 ? '1 Seite endgültig gelöscht.' : `${n} Seiten endgültig gelöscht.`);
             }}
           >
@@ -919,7 +889,8 @@ function TrashPane({ rows }: { rows: TrashRow[] }) {
                 {p.title || 'Ohne Titel'}
               </span>
               <span className="m">
-                Gelöscht {ago(p.trash_at)} · noch {days(p.trash_at)} Tage
+                Gelöscht {ago(p.trash_at)}
+                {!!p.auto && ` · noch ${days(p.trash_at)} ${days(p.trash_at) === 1 ? 'Tag' : 'Tage'}`}
               </span>
             </span>
             <button className="btn" style={{ height: 32, fontSize: 13 }} onClick={() => restorePage(p.id)}>

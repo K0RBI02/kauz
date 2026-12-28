@@ -6,6 +6,48 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
+Running your own server? Run `backend/migrations/014_page_rules.sql`, add `kauz://reset` to the redirect URLs in Supabase and publish the `web/` folder again. Older versions of the app keep working.
+
+### Added
+
+- "Forgot password": the link in the email opens Kauz, where you choose a new password.
+- If the server refuses a change, Kauz says so and offers to save your text as a page of its own. Until now it was gone without a word.
+- An ended meeting can be opened again.
+
+### Changed
+
+- Only the owner of a page can move it to another team or out of a team, and Kauz asks before. Pages of someone who leaves a team go to a manager.
+- Signing out only affects this device. Kauz asks before if something has not been uploaded yet.
+- Whether the trash empties itself after 30 days is now a setting of the team, no longer of each device.
+- The share menu shows the roles in a team, changing them is only possible in the team settings.
+- The total row of a table leaves out dates and text.
+- Tasks appear in the inbox of the person right away, also with a later date.
+
+### Fixed
+
+- Tables: several people can work in the same table without overwriting each other.
+- Tables: percentages, thousands separators, brackets inside functions and empty cells are calculated correctly, and row totals stay right after sorting.
+- Tables: wide ones fit on the page in print and PDF, without an empty source below them. Pages with tables take up much less space.
+- Charts: "show in table" finds the right table.
+- Undo takes back the last change of the document, also right after deleting a row or a table.
+- Title and sources are saved if you leave the page right after typing.
+- Comments stay with their paragraph when its text changes. If the paragraph is deleted, they are listed at the top of the page. A started reply stays with its comment.
+- Checklists: web addresses stay complete, and names with accents or hyphens are recognized after the @.
+- Dictation on a PC: the text arrives however long writing it down takes, also if you have left the page. Long dictations no longer stop after ten minutes.
+- Dictation on the phone goes on after the first sentence.
+- Meeting minutes: Enter at the start of a task keeps the task, Enter in the title moves on to the text.
+- Working out minutes as a document keeps who does what, and a double click no longer creates two documents.
+- Inbox: finished tasks stay finished, copied tasks are saved on both pages, and mentions of names starting with Ä, Ö or Ü arrive.
+- Public links without a time limit no longer expire at midnight.
+- The public page shows links, underlined and highlighted text and the alignment.
+- Kauz starts without a connection even after a long break, and syncs again by itself as soon as there is one.
+- Changes made offline arrive even if the page was moved to a team in the meantime.
+- Pages shared with single people no longer grow while they are open.
+- Search still finds the text of a page after it was renamed on another device.
+- "Trust this device" also works after a code from the authenticator app, and signing out a device ends its trust.
+- New folders can be named right away, and people who can only read no longer see "New page".
+- Phone: a link to a page that no longer exists says so instead of showing a blank screen, and tasks show the folder of their page.
+
 ## [0.2.0] - 2026-12-28
 
 The first version with a changelog. The features are the same as in test build 0.1.105.

@@ -6,16 +6,16 @@ import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
-import { addComment, endMeeting, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
+import { blocksOf, blockText, domOf } from '../editor/commentAnchor';
+import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, reopenMeeting, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
-import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
+import { ago, go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
 import { initial, tone } from './people';
 import type * as Y from 'yjs';
 import {
-  anchorOf,
   AuthorsChip,
   CommentLayer,
   CreatedChip,
@@ -34,6 +34,7 @@ type Row = {
   workspace_id: string;
   ws_kind: string | null;
   my_role: string | null;
+  may_file: number;
   kind: PageKind;
   title: string;
   owner_id: string;
@@ -56,8 +57,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   usePresencePage(id);
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
-            coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
-                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?)) AS my_role,
+            ${MY_ROLE} AS my_role, ${MAY_FILE} AS may_file,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
             p.deadline, p.deadline_done, p.ended_at, p.trash_at, p.created_at, p.updated_at
@@ -66,7 +66,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      LEFT JOIN pages s ON s.id = p.from_page_id
      LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.id = ?`,
-    [userId, userId, id]
+    [userId, userId, userId, id]
   );
   const members = useWatch<Member>(
     `SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?
@@ -132,14 +132,20 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const ws = row.workspace_id;
   const back = row.folder_id ? href.folder(row.folder_id) : href.start();
 
+  const reopen = (ended: number) => {
+    pause.skip(ended);
+    reopenMeeting(row.id);
+  };
   const banners = (
     <>
       {row.trash_at && (
         <div className="banner">
           <IcTrash /> Diese Seite liegt im Papierkorb und ist nur lesbar.
-          <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => restorePage(row.id)}>
-            Wiederherstellen
-          </button>
+          {!!row.may_file && (
+            <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => restorePage(row.id)}>
+              Wiederherstellen
+            </button>
+          )}
         </div>
       )}
       {viewer && !row.trash_at && row.kind !== 'doc' && (
@@ -148,6 +154,11 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       {row.ended_at && !row.trash_at && (
         <div className="banner">
           <IcDone /> Besprechung beendet {ago(row.ended_at)}. Das Protokoll ist nur noch lesbar.
+          {!viewer && (
+            <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => reopen(ts(row.ended_at))}>
+              Wieder öffnen
+            </button>
+          )}
         </div>
       )}
     </>
@@ -160,15 +171,12 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
     const isOwner = row.owner_id === userId;
     const startComment = () => {
       if (!editor) return;
-      const { $from } = editor.state.selection;
-      const pos = $from.depth > 0 ? $from.before(1) : 0;
-      const el = editor.view.nodeDOM(pos) as HTMLElement | null;
-      const a = el && el.nodeType === 1 ? anchorOf(el) : '';
-      if (!a) {
-        toast('Klick erst in einen Absatz, dann auf „Kommentieren“.');
-        return;
-      }
-      setCompose(a);
+      // Typing in a table does not move the selection of the editor
+      const field = document.activeElement?.closest('.kbody > *');
+      const blocks = blocksOf(editor);
+      const block = blocks.find((b) => field && domOf(editor, b) === field) ?? blocks[editor.state.selection.$from.index(0)];
+      if (block && blockText(editor, block)) setCompose(block.id);
+      else toast('Klick erst in einen Absatz, dann auf „Kommentieren“.');
     };
     return (
       <>
@@ -180,7 +188,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               </svg>
             </a>
             <span className="kcrumb">
-              <FolderCrumb page={row} ctx={ctx} canEdit={canEdit} />
+              <FolderCrumb page={row} ctx={ctx} canEdit={canEdit && !!row.may_file} />
               <span aria-hidden="true">/</span>
               <span className="kcrumb-t">{row.title || 'Ohne Titel'}</span>
             </span>
@@ -210,7 +218,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             onClick={(e) => {
               if (effMode !== 'comment' || !editor) return;
               const t = (e.target as HTMLElement).closest('.kbody > *');
-              if (t && t.parentElement === editor.view.dom) setCompose(anchorOf(t));
+              const block = blocksOf(editor).find((b) => domOf(editor, b) === t);
+              if (block && blockText(editor, block)) setCompose(block.id);
             }}
           >
             {effMode !== 'read' && (
@@ -263,10 +272,12 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const startDoc = async () => {
     const nid = await protoToDoc({
       lines,
+      members,
       title: row.title,
       protoId: row.id,
-      folderId: row.folder_id,
-      workspaceId: row.workspace_id,
+      // With a share of just this page the document goes into the private area
+      folderId: row.may_file ? row.folder_id : null,
+      workspaceId: row.may_file ? row.workspace_id : ctx.workspaceId,
       userId
     });
     go(href.page('doc', nid));
@@ -282,7 +293,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             </svg>
           </a>
           <span className="kcrumb" style={{ fontSize: 14, gap: 6 }}>
-            <FolderCrumb page={row} ctx={ctx} canEdit={!viewer && !row.trash_at} />
+            <FolderCrumb page={row} ctx={ctx} canEdit={!row.trash_at && !!row.may_file} />
             <span aria-hidden="true" style={{ color: '#B5B1AB' }}>
               /
             </span>
@@ -322,8 +333,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   aria-label="Besprechung beenden"
                   title="Besprechung beenden"
                   onClick={() => {
+                    const ended = Date.now();
                     endMeeting(row.id);
-                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.');
+                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.', { label: 'Rückgängig', run: () => reopen(ended) });
                   }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -375,7 +387,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             <div className="pr-line pr-dict">
               <span className="pr-time" aria-hidden="true" />
               <span className="pr-mark" aria-hidden="true" />
-              <Dictate onText={(t) => protoApi.current?.append(t)} />
+              <Dictate pageId={id} userId={userId} editorRef={protoApi} />
             </div>
           )}
           <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />
@@ -475,8 +487,8 @@ function Hdr({
           <IcBack size={16} />
         </a>
         {crumb}
-        <span className={`save${sync.kind === 'off' ? ' off' : ''}`} title={sync.label}>
-          {sync.kind === 'off' ? <IcCloudOff /> : sync.kind === 'sync' ? <IcSync /> : <IcDone size={13} />}
+        <span className={`save${sync.kind === 'off' || sync.kind === 'err' ? ' off' : ''}`} title={sync.label}>
+          {sync.kind === 'off' || sync.kind === 'err' ? <IcCloudOff /> : sync.kind === 'sync' ? <IcSync /> : <IcDone size={13} />}
           {sync.label}
         </span>
       </div>
@@ -489,6 +501,10 @@ function Hdr({
 function Title({ id, title, readOnly, kind }: { id: string; title: string; readOnly: boolean; kind: PageKind }) {
   const ref = useRef<HTMLHeadingElement>(null);
   const editing = useRef(false);
+  const saved = useRef(title);
+  saved.current = title;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   useEffect(() => {
     if (ref.current && !editing.current && ref.current.textContent !== title) ref.current.textContent = title;
@@ -507,10 +523,11 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const commit = () => {
-    editing.current = false;
-    const t = (ref.current?.textContent ?? '').replace(/\s+/g, ' ').trim();
-    if (t !== title) renamePage(id, t);
+  const save = () => {
+    clearTimeout(timer.current);
+    if (!ref.current) return;
+    const t = (ref.current.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (t !== saved.current) renamePage(id, t);
   };
 
   return (
@@ -522,7 +539,14 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
       data-ph={kind === 'proto' ? 'Titel der Besprechung' : 'Titel'}
       spellCheck
       onFocus={() => (editing.current = true)}
-      onBlur={commit}
+      onInput={() => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(save, 800);
+      }}
+      onBlur={() => {
+        editing.current = false;
+        save();
+      }}
       onPaste={(e) => {
         e.preventDefault();
         document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
@@ -531,7 +555,7 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
         if (e.key === 'Enter') {
           e.preventDefault();
           ref.current?.blur();
-          (document.querySelector('.kbody') as HTMLElement | null)?.focus();
+          (document.querySelector('.kbody, .pr-lines') as HTMLElement | null)?.focus();
         }
         if (e.key === 'Escape') ref.current?.blur();
       }}

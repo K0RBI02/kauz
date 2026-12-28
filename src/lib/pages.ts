@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import { db, ftsAvailable, now, uuid } from './db';
 import { nid } from './ids';
+import { squash } from './squash';
 
 export type PageKind = 'doc' | 'proto';
 
@@ -176,6 +177,12 @@ export async function deleteFolder(id: string) {
 
 // ── Seiten ─────────────────────────────────────────────────────────────────
 
+/** SQL value: meine Rolle für die Seite p, im Bereich, sonst über eine Einzelfreigabe. Erwartet 2× userId. */
+export const MY_ROLE = `coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
+                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?))`;
+/** SQL condition: may I move, trash and restore page p? Not with a share of a single page. Expects my user ID. */
+export const MAY_FILE = `EXISTS (SELECT 1 FROM workspace_members me WHERE me.workspace_id = p.workspace_id AND me.user_id = ? AND me.role <> 'viewer')`;
+
 /** Erster Ordner eines Arbeitsbereichs (im eigenen Bereich „Privat"). */
 async function defaultFolder(workspaceId: string): Promise<string | null> {
   const f = await db.getOptional<{ id: string }>('SELECT id FROM folders WHERE workspace_id = ? ORDER BY pos, created_at LIMIT 1', [workspaceId]);
@@ -220,27 +227,16 @@ export async function renamePage(id: string, title: string) {
   await db.execute('UPDATE pages SET title = ?, updated_at = ? WHERE id = ?', [title, now(), id]);
 }
 
-/**
- * In einen Ordner verschieben. Liegt der Ordner in einem anderen Workspace (privat ↔ Team),
- * zieht die Seite mit allem Inhalt dorthin um. Ohne Ordner landet sie im privaten Workspace.
- */
-export async function movePage(id: string, folderId: string | null, personalWorkspaceId: string) {
-  const target = folderId ? (await db.get<{ workspace_id: string }>('SELECT workspace_id FROM folders WHERE id = ?', [folderId])).workspace_id : null;
+/** In einen Ordner verschieben. In einen anderen Workspace zieht die Seite mit allem Inhalt um, das darf nur ihr Eigentümer. */
+export async function movePage(id: string, workspaceId: string, folderId: string | null) {
   await db.writeTransaction(async (tx) => {
     const page = await tx.get<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [id]);
-    const ws = target ?? (folderId === null ? ((await isTeam(tx, page.workspace_id)) ? personalWorkspaceId : page.workspace_id) : page.workspace_id);
-    await tx.execute('UPDATE pages SET folder_id = ?, workspace_id = ? WHERE id = ?', [folderId, ws, id]);
-    if (ws !== page.workspace_id) {
-      for (const table of ['page_updates', 'tasks', 'shares', 'comments']) {
-        await tx.execute(`UPDATE ${table} SET workspace_id = ? WHERE page_id = ?`, [ws, id]);
-      }
+    await tx.execute('UPDATE pages SET folder_id = ?, workspace_id = ? WHERE id = ?', [folderId, workspaceId, id]);
+    if (workspaceId === page.workspace_id) return;
+    for (const table of ['page_updates', 'tasks', 'shares', 'comments']) {
+      await tx.execute(`UPDATE ${table} SET workspace_id = ? WHERE page_id = ?`, [workspaceId, id]);
     }
   });
-}
-
-async function isTeam(tx: { get: <T>(sql: string, p?: unknown[]) => Promise<T> }, ws: string) {
-  const w = await tx.get<{ kind: string | null }>('SELECT kind FROM workspaces WHERE id = ?', [ws]);
-  return w.kind === 'team';
 }
 
 /** Erstelldatum ändern (nur Inhaber*in). Die Uhrzeit bleibt erhalten. */
@@ -258,6 +254,10 @@ export async function setDeadline(id: string, deadline: string | null, done = fa
 /** Besprechung beenden: Das Protokoll ist danach nur noch lesbar. */
 export async function endMeeting(id: string) {
   await db.execute('UPDATE pages SET ended_at = ? WHERE id = ?', [now(), id]);
+}
+
+export async function reopenMeeting(id: string) {
+  await db.execute('UPDATE pages SET ended_at = NULL WHERE id = ?', [id]);
 }
 
 /** In den Papierkorb. Endgültig gelöscht wird nur über `purgePage`. */
@@ -280,14 +280,6 @@ export async function purgePage(id: string) {
     await tx.execute('DELETE FROM page_updates WHERE page_id = ?', [id]);
     await tx.execute('DELETE FROM pages WHERE id = ?', [id]);
   });
-}
-
-/** Papierkorb leeren; mit `olderThanDays` nur Seiten, die schon so lange drin liegen. */
-export async function emptyTrash(olderThanDays?: number) {
-  const cutoff = olderThanDays === undefined ? now() : new Date(Date.now() - olderThanDays * 864e5).toISOString();
-  const rows = await db.getAll<{ id: string }>('SELECT id FROM pages WHERE trash_at IS NOT NULL AND trash_at <= ?', [cutoff]);
-  for (const r of rows) await purgePage(r.id);
-  return rows.length;
 }
 
 // ── Suche ──────────────────────────────────────────────────────────────────
@@ -319,71 +311,6 @@ export async function search(input: string): Promise<SearchHit[]> {
      WHERE title LIKE ? AND trash_at IS NULL LIMIT 50`,
     [`%${q}%`]
   );
-}
-
-// ── Aufgaben ───────────────────────────────────────────────────────────────
-
-export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null; due?: string | null };
-
-/**
- * Gleicht die Aufgaben-Tabelle mit den Checklisten-Punkten eines Protokolls ab.
- * Die ID eines Punkts ist seine 16-stellige ID im Dokument.
- */
-export async function syncTasks(pageId: string, workspaceId: string, userId: string, items: TaskItem[]) {
-  // Nur echte Konten als Zuständige speichern; Gäste und „alle“ bleiben ohne
-  const isUser = (a: string | null | undefined) => !!a && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a);
-  // „alle“ als Chip: in der Aufgabe als „@alle“ vermerken, damit sie im Eingang aller landet
-  items = items.map((i) => ({
-    ...i,
-    text: i.assignee === 'alle' && !/@alle\b/i.test(i.text) ? `@alle ${i.text}` : i.text,
-    assignee: isUser(i.assignee) ? i.assignee : null
-  }));
-  const rows = await db.getAll<{ id: string; text: string; done: number; assignee_id: string | null; due: string | null }>(
-    'SELECT id, text, done, assignee_id, due FROM tasks WHERE page_id = ?',
-    [pageId]
-  );
-  const have = new Map(rows.map((r) => [r.id, r]));
-  const keep = new Set(items.map((i) => i.id));
-  const t = now();
-  const changes = items.filter((i) => {
-    const r = have.get(i.id);
-    return (
-      !r ||
-      r.text !== i.text ||
-      !!r.done !== i.done ||
-      (r.assignee_id ?? null) !== (i.assignee ?? null) ||
-      (i.due !== undefined && (r.due ?? null) !== (i.due ?? null))
-    );
-  });
-  const gone = rows.filter((r) => !keep.has(r.id));
-  if (!changes.length && !gone.length) return;
-  await db.writeTransaction(async (tx) => {
-    for (const i of changes) {
-      if (have.has(i.id)) {
-        await tx.execute('UPDATE tasks SET text = ?, done = ?, assignee_id = ?, due = coalesce(?, due), updated_at = ? WHERE id = ?', [
-          i.text,
-          i.done ? 1 : 0,
-          i.assignee ?? null,
-          i.due === undefined ? null : i.due,
-          t,
-          i.id
-        ]);
-        if (i.due === null) await tx.execute('UPDATE tasks SET due = NULL WHERE id = ?', [i.id]);
-      } else {
-        await tx.execute(
-          `INSERT INTO tasks (id, page_id, workspace_id, text, done, assignee_id, due, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [i.id, pageId, workspaceId, i.text, i.done ? 1 : 0, i.assignee ?? null, i.due ?? null, userId, t, t]
-        );
-      }
-    }
-    for (const r of gone) await tx.execute('DELETE FROM tasks WHERE id = ?', [r.id]);
-  });
-}
-
-/** Aufgabe im Eingang abhaken (auch ohne das Protokoll zu öffnen). */
-export async function setTaskDone(id: string, done: boolean) {
-  await db.execute('UPDATE tasks SET done = ?, updated_at = ? WHERE id = ?', [done ? 1 : 0, now(), id]);
 }
 
 // ── Teil-Links ─────────────────────────────────────────────────────────────
@@ -495,6 +422,23 @@ export async function saveUpdate(pageId: string, workspaceId: string, userId: st
   return id;
 }
 
+/** Changes the content of a page that is not open. If it is open after all, the change shows up there. */
+export async function changePage(pageId: string, userId: string, change: (doc: Y.Doc) => void) {
+  const page = await db.getOptional<{ workspace_id: string }>('SELECT workspace_id FROM pages WHERE id = ?', [pageId]);
+  if (!page) return;
+  const rows = await db.getAll<{ data: string }>('SELECT data FROM page_updates WHERE page_id = ?', [pageId]);
+  const doc = new Y.Doc();
+  const updates: Uint8Array[] = [];
+  try {
+    for (const r of rows) Y.applyUpdate(doc, fromBase64(r.data));
+    doc.on('update', (u: Uint8Array) => updates.push(u));
+    doc.transact(() => change(doc));
+  } finally {
+    doc.destroy();
+  }
+  for (const u of updates) await saveUpdate(pageId, page.workspace_id, userId, u);
+}
+
 /** Beteiligung höchstens alle zehn Minuten neu schreiben, sonst Upload bei jedem Tippen. */
 async function noteContributor(pageId: string, workspaceId: string, userId: string, t: string) {
   const { hasTeamExtras } = await import('./features');
@@ -514,27 +458,46 @@ async function noteContributor(pageId: string, workspaceId: string, userId: stri
 }
 
 /**
- * Führt alle Updates einer Seite zu einem zusammen. Sicher bei parallelen Geräten:
- * gelöscht werden nur die Zeilen, die im neuen Update enthalten sind.
+ * Merges the own updates of a page into one, without everything that was overwritten since. Safe with several devices:
+ * only rows that are part of the new one get deleted. Other people's rows stay, they show who worked on the page.
  */
-export async function compactPage(pageId: string, workspaceId: string, userId: string, onId?: (id: string) => void) {
-  // Nur die eigenen Änderungen zusammenführen. So bleibt erkennbar, wer sonst noch
-  // an der Seite mitgeschrieben hat (Beteiligte), auch ohne Migration 012.
-  const rows = await db.getAll<{ id: string; data: string }>(
-    'SELECT id, data FROM page_updates WHERE page_id = ? AND (created_by = ? OR created_by IS NULL)',
-    [pageId, userId]
+export async function compactPage(pageId: string, userId: string, onId?: (id: string) => void): Promise<number> {
+  if (!(await mayCompact(pageId, userId))) return 0;
+  const rows = await db.getAll<{ id: string; workspace_id: string; data: string; created_by: string | null }>(
+    'SELECT id, workspace_id, data, created_by FROM page_updates WHERE page_id = ?',
+    [pageId]
   );
-  if (rows.length < 2) return 0;
-  const merged = Y.mergeUpdates(rows.map((r) => fromBase64(r.data)));
+  const isOwn = (r: { created_by: string | null }) => !r.created_by || r.created_by === userId;
+  const own = rows.filter(isOwn);
+  const bytes = (list: typeof rows) => list.map((r) => fromBase64(r.data));
+  const merged = own.length ? squash(bytes(own), bytes(rows.filter((r) => !isOwn(r)))) : null;
+  if (!merged) return 0;
   const nid = uuid();
   onId?.(nid);
   await db.writeTransaction(async (tx) => {
     await tx.execute(
       `INSERT INTO page_updates (id, page_id, workspace_id, data, created_by, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [nid, pageId, workspaceId, toBase64(merged), userId, now()]
+      [nid, pageId, own[0].workspace_id, toBase64(merged), userId, now()]
     );
-    for (const r of rows) await tx.execute('DELETE FROM page_updates WHERE id = ?', [r.id]);
+    for (const r of own) await tx.execute('DELETE FROM page_updates WHERE id = ?', [r.id]);
   });
-  return rows.length;
+  return own.length;
+}
+
+/**
+ * On a page that is only shared with single people, a server before migration 014 refuses to delete rows. Every run
+ * would leave another full copy behind.
+ */
+async function mayCompact(pageId: string, userId: string): Promise<boolean> {
+  const inWorkspace = await db.getOptional(
+    `SELECT 1 FROM pages p JOIN workspace_members m ON m.workspace_id = p.workspace_id
+     WHERE p.id = ? AND m.user_id = ? AND m.role <> 'viewer'`,
+    [pageId, userId]
+  );
+  if (inWorkspace) return true;
+  const shared = await db.getOptional("SELECT 1 FROM page_members WHERE page_id = ? AND user_id = ? AND role = 'editor'", [pageId, userId]);
+  if (!shared) return false;
+  const { serverSchema } = await import('./features');
+  return (await serverSchema()) >= 14;
 }

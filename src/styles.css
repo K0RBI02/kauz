@@ -758,6 +758,56 @@ nav.areas {
   cursor: pointer;
 }
 
+/* Rejects.tsx */
+.krej {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 49;
+  width: 440px;
+  max-width: calc(100% - 32px);
+  background: #f2f3f1;
+  border: 1px solid #dbdad5;
+  border-radius: 16px;
+  box-shadow: 0 18px 50px rgba(31, 30, 29, 0.18);
+  padding: 16px;
+}
+.krej-h {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f1e1d;
+}
+.krej-t {
+  margin: 0 0 2px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b6863;
+  overflow-wrap: anywhere;
+}
+.krej-b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.krej-n {
+  margin-right: auto;
+  font-size: 13px;
+  color: #6b6863;
+}
+.ksave[data-bad] {
+  color: var(--danger);
+}
+@media print {
+  .krej {
+    display: none !important;
+  }
+}
+
 /* ── Seite (Dokument / Protokoll) ───────────────────────────────────────── */
 
 .pg-hdr {
@@ -960,6 +1010,12 @@ nav.areas {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.login-p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mute);
 }
 .field {
   height: 44px;
@@ -4261,6 +4317,13 @@ thead .kresize:hover::after {
   pointer-events: none;
   caret-color: transparent;
 }
+.kcell-t {
+  display: block;
+  line-height: 1.35;
+}
+.kro .kcell-t {
+  pointer-events: auto;
+}
 
 /* Diagramm */
 .kfig {
@@ -6142,18 +6205,27 @@ body.chrome .st-hdr {
   .kgrid table {
     width: 100% !important;
     table-layout: auto !important;
-    font-size: 9.5pt !important;
+    /* small enough for everything that cannot wrap, see printSize in sheet.tsx */
+    font-size: var(--print, 9.5pt) !important;
+    zoom: 1 !important;
   }
   .kgrid th,
   .kgrid td {
     width: auto !important;
+    padding: 0 !important;
   }
-  .kgrid .kcell {
-    overflow: visible !important;
-    text-overflow: clip !important;
-    /* Eingabefelder so breit wie ihr Inhalt, damit nichts abgeschnitten wird */
-    field-sizing: content;
-    min-width: 100% !important;
+  .kgrid tr {
+    break-inside: avoid;
+  }
+  .kgrid input.kcell,
+  .kqin:placeholder-shown {
+    display: none !important;
+  }
+  .kgrid .kcell-t {
+    padding: 0.5em !important;
+  }
+  .kgrid .kcell-t.khead {
+    font-size: 0.86em;
   }
   /* Überschrift mit ihrer Unterzeile und dem ersten Absatz zusammenhalten */
   .kbody h2 + p,
@@ -6525,6 +6597,28 @@ input.kdiv-name::placeholder {
 .kparts-ok:disabled {
   opacity: 0.4;
 }
+/* lib/ask.ts */
+.kask-back {
+  z-index: 200;
+}
+.kask {
+  width: 360px;
+}
+.kask-t {
+  margin: 0 4px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b6863;
+}
+.kask .kparts-btns {
+  flex-wrap: wrap;
+}
+.kparts-no.danger {
+  color: #b3261e;
+}
+.kparts-no.danger:hover {
+  background: #fbe4e1;
+}
 @media print {
   .kparts-back {
     display: none !important;
@@ -6804,12 +6898,6 @@ input.kdiv-name::placeholder {
 .mpage .kgrid td {
   width: auto !important;
 }
-.mpage .kgrid .kcell {
-  overflow: visible !important;
-  text-overflow: clip !important;
-  field-sizing: content;
-  min-width: 100% !important;
-}
 .mpage .react-renderer,
 .mpage [data-chart] {
   max-width: 100%;
@@ -6819,12 +6907,15 @@ input.kdiv-name::placeholder {
    das Blatt passen statt rechts hinauszuragen */
 .mpage .kgrid table {
   max-width: 100%;
-  font-size: 12.5px !important;
+  font-size: min(12.5px, var(--print, 12.5px)) !important;
 }
 .mpage .kgrid .kcell {
-  font-size: 12.5px !important;
-  padding-left: 6px !important;
-  padding-right: 6px !important;
+  padding-left: 0.5em !important;
+  padding-right: 0.5em !important;
+}
+.mpage .kgrid td,
+.mpage .kgrid th {
+  padding: 2px 0 !important;
 }
 .mpage .kgrid td,
 .mpage .kgrid th {

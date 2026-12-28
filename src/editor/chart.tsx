@@ -6,8 +6,9 @@ import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import { barsFromGrid } from './moduleData';
 import { footnoteText } from './footnotes';
-import { colIdx, de, isTextCol, fxNum, fxText, LET, parseGrid, pct, refScan, rid, type Registry } from './sheetEngine';
-import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, useRegistry, type MenuItem } from './modules';
+import { colIdx, de, isTextCol, fxNum, fxText, LET, pct, refScan, rid, type Registry } from './sheetEngine';
+import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, type MenuItem } from './modules';
+import { tableByName, tables, useRegistry } from './tables';
 import { flashRow, Note } from './sheet';
 
 declare module '@tiptap/core' {
@@ -67,12 +68,7 @@ export function parseSpec(s: unknown): Spec | null {
 
 /** Neues Diagramm: gibt es schon eine Tabelle, kommen die Werte aus ihr (umstellbar im Daten-Menü der Leiste). */
 export function defaultSpec(editor: Editor): Spec {
-  let grid: ReturnType<typeof parseGrid> = null;
-  editor.state.doc.descendants((n) => {
-    if (!grid && n.type.name === 'sheet') grid = parseGrid(n.attrs.grid as string);
-    return !grid;
-  });
-  const g = grid as ReturnType<typeof parseGrid>;
+  const g = tables(editor)[0]?.grid;
   if (!g || g.cols.length < 2) return { bars: [blankBar()], scale: 'pct', sort: 'table', legend: true, lg1: 'Wert', lg2: 'Zusatz', note: '' };
   const vc = Math.max(1, g.cols.findIndex((_c, i) => i > 0 && !isTextCol(g, i)));
   return {
@@ -95,15 +91,7 @@ const clamp = (x: number) => Math.max(0, Math.min(100, x));
 
 /** Balken aus einer Tabelle: eine Zeile je Balken, Titel aus Spalte A, Werte aus den gewählten Spalten. */
 function tableBars(editor: Editor, s: Spec): { bars: Bar[]; cols: { ci: number; name: string }[] } | null {
-  let g: ReturnType<typeof parseGrid> = null;
-  editor.state.doc.descendants((n) => {
-    if (g) return false;
-    if (n.type.name === 'sheet') {
-      const x = parseGrid(n.attrs.grid as string);
-      if (x && x.name.toLowerCase() === (s.source ?? '').toLowerCase()) g = x;
-    }
-  });
-  const G = g as ReturnType<typeof parseGrid>;
+  const G = tableByName(editor, s.source ?? '');
   return G ? barsFromGrid(G, s) : null;
 }
 
@@ -286,7 +274,9 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   };
   const showInTable = (fr: NonNullable<(typeof rows0)[number]['fr']>) => {
     flashRow(fr.name, fr.rowK);
-    const el = editor.view.dom.querySelector<HTMLInputElement>(`[data-block="table"] [data-cell="${fr.ri + 2}:0"]`);
+    const table = tables(editor).find((t) => t.grid.name.toLowerCase() === fr.name.toLowerCase());
+    const dom = table && (editor.view.nodeDOM(table.pos) as HTMLElement | null);
+    const el = dom?.querySelector(`[data-cell="${fr.ri + 2}:0"]`);
     if (el) {
       const hd = document.querySelector('.khdr');
       const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;

@@ -1,15 +1,17 @@
 // Bedienelemente der Dokument-Ansicht, 1:1 nach dem Prototyp („Kladde – Dokument E1 v2“).
 import { isApp, printPage, savePdf } from '../lib/system';
+import { askUser } from '../lib/ask';
 import { AUTHOR_NAME } from '../lib/names';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
-import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, setRole, sharePage, type PageInvite } from '../lib/team';
+import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
+import { anchorOf, anchorText, blocksOf, domOf, findBlock, type Block } from '../editor/commentAnchor';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
 import { initial, tone } from './people';
-import { MentionList, mentionName, mentionOptions, type MentionPerson } from './mention';
+import { isMentioned, MentionList, mentionName, mentionOptions, type MentionPerson } from './mention';
 import type { Ctx } from './platform';
 
 // ── kleine Bausteine ───────────────────────────────────────────────────────
@@ -163,13 +165,22 @@ export function SaveState() {
     if (right) ro.observe(right);
     return () => ro.disconnect();
   }, []);
-  const label = s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : 'Offline';
+  const label = s.kind === 'ok' ? 'Gespeichert' : s.kind === 'sync' ? 'Speichert …' : s.kind === 'err' ? 'Nicht gespeichert' : 'Offline';
   return (
     <span
       ref={ref}
       className="ksave"
+      data-bad={s.kind === 'err' || undefined}
       aria-label={label}
-      title={s.kind === 'off' ? 'Keine Verbindung' : s.kind === 'sync' ? 'Wird synchronisiert' : 'Alles gespeichert'}
+      title={
+        s.kind === 'off'
+          ? 'Keine Verbindung'
+          : s.kind === 'sync'
+            ? 'Wird synchronisiert'
+            : s.kind === 'err'
+              ? 'Der Server hat etwas nicht angenommen, siehe Hinweis unten'
+              : 'Alles gespeichert'
+      }
     >
       {s.kind === 'ok' && (
         <svg {...svg()}>
@@ -181,6 +192,12 @@ export function SaveState() {
         <svg className="kspin" {...svg()}>
           <path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3" />
           <path d="M18 3v4h-4M6 21v-4h4" />
+        </svg>
+      )}
+      {s.kind === 'err' && (
+        <svg {...svg()}>
+          <path d="M12 4l9 16H3z" />
+          <path d="M12 10v4M12 17h.01" />
         </svg>
       )}
       {s.kind === 'off' && (
@@ -200,18 +217,39 @@ export function FolderCrumb({
   ctx,
   canEdit
 }: {
-  page: { id: string; title: string; folder: string | null; folder_id: string | null };
+  page: { id: string; title: string; folder: string | null; folder_id: string | null; workspace_id: string; ws_kind: string | null; owner_id: string };
   ctx: Ctx;
   canEdit: boolean;
 }) {
   const pop = usePop();
-  const folders = useWatch<{ id: string; name: string; team: string | null }>(
-    `SELECT f.id, f.name, CASE WHEN w.kind = 'team' THEN w.name END AS team
+  type Folder = { id: string; name: string; ws: string; team: string | null };
+  const all = useWatch<Folder>(
+    `SELECT f.id, f.name, f.workspace_id AS ws, CASE WHEN w.kind = 'team' THEN w.name END AS team
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = ? AND m.role <> 'viewer'
      ORDER BY team IS NOT NULL, team, f.pos, f.name`,
     [ctx.userId]
   );
+  const folders = page.owner_id === ctx.userId ? all : all.filter((f) => f.ws === page.workspace_id);
+  const title = page.title || 'Ohne Titel';
+  const move = async (f: Folder) => {
+    pop.close();
+    if (f.id === page.folder_id) return;
+    const from = [page.workspace_id, page.folder_id] as const;
+    if (f.ws !== page.workspace_id) {
+      const sees = f.team ? `Alle im Team „${f.team}“ können sie dann sehen.` : '';
+      const loses = page.ws_kind === 'team' ? 'Im bisherigen Team ist sie dann nicht mehr zu sehen.' : '';
+      const ok = await askUser({
+        title: `„${title}“ nach „${f.name || 'Ohne Namen'}“ verschieben?`,
+        text: [sees, loses].filter(Boolean).join(' '),
+        cancel: 'Abbrechen',
+        options: [['move', 'Verschieben', 'main']]
+      });
+      if (!ok) return;
+    }
+    await movePage(page.id, f.ws, f.id);
+    toast(`„${title}“ liegt jetzt in „${f.name || 'Ohne Namen'}“.`, { label: 'Rückgängig', run: () => movePage(page.id, ...from) });
+  };
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }}>
       <button className="kl kcrumb-f" onClick={pop.toggle} aria-haspopup="menu" title="Ordner">
@@ -225,7 +263,7 @@ export function FolderCrumb({
             role="menuitemradio"
             aria-checked={page.folder_id === f.id}
             disabled={!canEdit}
-            onClick={() => (pop.close(), movePage(page.id, f.id, ctx.workspaceId))}
+            onClick={() => move(f)}
           >
             <svg {...svg(1.7)}>
               <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
@@ -255,7 +293,7 @@ export function FolderCrumb({
                 pop.close();
                 await trashPage(page.id);
                 go(page.folder_id ? href.folder(page.folder_id) : href.start());
-                toast(`„${page.title || 'Ohne Titel'}“ liegt im Papierkorb.`, { label: 'Rückgängig', run: () => restorePage(page.id) });
+                toast(`„${title}“ liegt im Papierkorb.`, { label: 'Rückgängig', run: () => restorePage(page.id) });
               }}
             >
               <svg {...svg(1.7)}>
@@ -382,7 +420,7 @@ export function ShareMenu({
   const [person, setPerson] = useState('');
   const [copied, setCopied] = useState(false);
   const [renewed, setRenewed] = useState(false);
-  const [mode, setLinkMode] = useState<string>(() => String(getCfg().linkDays ?? '7'));
+  const [mode, setLinkMode] = useState<string>(() => String(getCfg().linkDays || 'never'));
   const vis: 'private' | 'team' | 'public' = share ? 'public' : members.length > 1 || pageMembers.length > 0 ? 'team' : 'private';
   const visHint = { private: 'Privat: nur du', team: 'Geteilt mit Personen oder Gruppen', public: 'Öffentlicher Link ist aktiv' }[vis];
   const me = members.find((m) => m.user_id === ctx.userId);
@@ -626,21 +664,16 @@ export function ShareMenu({
                       <span>{m.name || m.email}</span>
                       <span>{m.email}</span>
                     </span>
-                    {m.role === 'owner' ? (
-                      <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>Inhaber</span>
-                    ) : (
-                      <RoleSelect
-                        value={m.role === 'viewer' || m.role === 'reader' ? m.role : 'editor'}
-                        disabled={!isOwner}
-                        onPick={(v) => setRole(m.id, v as 'editor' | 'viewer')}
-                        label={`Rechte für ${m.name || m.email}`}
-                        opts={[...ROLE_OPTS, ['reader', 'kann lesen']]}
-                      />
-                    )}
+                    <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{roleLabel(m.role)}</span>
                   </div>
                 );
               })}
             </div>
+            {page.ws_kind === 'team' && me?.role === 'owner' && others.length > 0 && (
+              <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
+                Diese Rechte gelten im ganzen Team. Ändern kannst du sie unter <a href="#/settings/team">Einstellungen → Team</a>.
+              </p>
+            )}
             {(isOwner || teamEditor) && (pageMembers.length > 0 || invites.length > 0) && (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <p className="kshh">Nur diese Seite</p>
@@ -1149,13 +1182,8 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
 
 type Cm = { id: string; anchor: string | null; body: string; author_id: string; author_name: string; created_at: string; resolved_at: string | null };
 
-/** Anker eines Absatzes: sein Textanfang. Robust genug, solange niemand den Anfang umschreibt. */
-export const anchorOf = (el: Element) => (el.textContent ?? '').trim().slice(0, 60);
-
-function blockFor(editor: Editor, anchor: string): HTMLElement | null {
-  const kids = Array.from(editor.view.dom.children) as HTMLElement[];
-  return kids.find((k) => anchor && anchorOf(k) === anchor) ?? kids.find((k) => anchor && anchorOf(k).startsWith(anchor.slice(0, 24))) ?? null;
-}
+/** Everything that was said about one block. Without a block the place is gone, but the comments are still open. */
+type Thread = { key: string; block?: Block; list: Cm[] };
 
 export function CommentLayer({
   editor,
@@ -1171,8 +1199,9 @@ export function CommentLayer({
   pageId: string;
   ctx: Ctx;
   people?: { user_id: string; name: string; email: string }[];
+  /** ID of the block that gets a new comment */
   compose: string | null;
-  setCompose: (a: string | null) => void;
+  setCompose: (id: string | null) => void;
   onAdd: (body: string, anchor: string) => void;
   onResolve: (id: string) => void;
 }) {
@@ -1182,8 +1211,7 @@ export function CommentLayer({
   );
   const [, bump] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const host = useRef<HTMLDivElement>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!editor) return;
     const r = () => bump((x) => x + 1);
@@ -1196,7 +1224,6 @@ export function CommentLayer({
       clearInterval(t);
     };
   }, [editor]);
-  useEffect(() => setDraft(''), [compose]);
   // Immer nur eine Karte offen; Klick daneben schließt sie (wie im Prototyp)
   useEffect(() => {
     if (compose) setOpen((o) => (o === compose ? o : null));
@@ -1213,30 +1240,35 @@ export function CommentLayer({
     return () => document.removeEventListener('mousedown', down, true);
   }, [open, compose, setCompose]);
 
-  const groups = useMemo(() => {
-    const g = new Map<string, Cm[]>();
-    rows.filter((r) => r.anchor).forEach((r) => g.set(r.anchor!, [...(g.get(r.anchor!) ?? []), r]));
-    if (compose && !g.has(compose)) g.set(compose, []);
-    return g;
-  }, [rows, compose]);
-
   if (!editor) return null;
-  const base = host.current?.getBoundingClientRect().top ?? 0;
-  const items = Array.from(groups.entries())
-    .map(([a, list]) => {
-      const el = blockFor(editor, a);
-      return el ? { a, list, top: el.getBoundingClientRect().top - base } : null;
-    })
-    .filter(Boolean) as { a: string; list: Cm[]; top: number }[];
+  const blocks = rows.length || compose ? blocksOf(editor) : [];
+  const threads = new Map<string, Thread>();
+  for (const r of rows) {
+    const block = findBlock(editor, r.anchor ?? '', blocks);
+    const key = block?.id ?? `gone ${r.anchor}`;
+    threads.set(key, { key, block, list: [...(threads.get(key)?.list ?? []), r] });
+  }
+  const fresh = blocks.find((b) => b.id === compose);
+  if (fresh && !threads.has(fresh.id)) threads.set(fresh.id, { key: fresh.id, block: fresh, list: [] });
+  const base = editor.view.dom.closest('.kart')?.getBoundingClientRect().top ?? 0;
+  let gone = 0;
 
   return (
-    <div ref={host} className="kcmlayer knp">
-      {items.map(({ a, list, top }) => {
+    <div className="kcmlayer knp">
+      {Array.from(threads.values(), ({ key: a, block, list }) => {
+        const top = block ? (domOf(editor, block)?.getBoundingClientRect().top ?? base) - base : gone++ * 40;
+        const draft = drafts[a] ?? '';
+        const setDraft = (v: string) => setDrafts((d) => ({ ...d, [a]: v }));
+        const send = () => {
+          onAdd(draft.trim(), block ? anchorOf(editor, block) : (list[0].anchor ?? ''));
+          setDraft('');
+          setCompose(null);
+        };
         const first = list[0];
         const showCard = open === a || compose === a;
         const t = first ? tone(first.author_id, ctx.userId) : tone(ctx.userId, ctx.userId);
         const others = Array.from(new Set(list.slice(1).map((c) => c.author_id))).filter((x) => x !== first?.author_id);
-        const me = list.some((c) => /@(alle|all)\b/i.test(c.body ?? '') || (!!ctx.name && (c.body ?? '').includes('@' + ctx.name.split(/\s/)[0])));
+        const me = list.some((c) => isMentioned(c.body ?? '', ctx.name));
         return (
           <div key={a} style={{ position: 'absolute', right: 22, top, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
             <button
@@ -1260,6 +1292,11 @@ export function CommentLayer({
             })}
             {showCard && (
               <div className="kpop kcmcard" onClick={(e) => e.stopPropagation()}>
+                {!block && (
+                  <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
+                    {anchorText(first.anchor ?? '') ? `Zu „${anchorText(first.anchor!)}“. Diese Stelle gibt es nicht mehr.` : 'Zur ganzen Seite'}
+                  </p>
+                )}
                 {list.map((c, i) => {
                   const ct = tone(c.author_id, ctx.userId);
                   return (
@@ -1283,12 +1320,10 @@ export function CommentLayer({
                   onChange={setDraft}
                   placeholder={first ? 'Antworten … (Enter)' : 'Was würdest du ändern? @ erwähnt jemanden'}
                   onKeyDown={(e) => {
-                    const send = first ? e.key === 'Enter' && !e.shiftKey : e.key === 'Enter' && (e.ctrlKey || e.metaKey);
-                    if (send && draft.trim()) {
+                    const done = first ? e.key === 'Enter' && !e.shiftKey : e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+                    if (done && draft.trim()) {
                       e.preventDefault();
-                      onAdd(draft.trim(), a);
-                      setDraft('');
-                      setCompose(null);
+                      send();
                     }
                     if (e.key === 'Escape') (setCompose(null), setOpen(null));
                   }}
@@ -1312,11 +1347,7 @@ export function CommentLayer({
                   <button
                     className="kd ksmall"
                     disabled={!draft.trim()}
-                    onClick={() => {
-                      onAdd(draft.trim(), a);
-                      setDraft('');
-                      setCompose(null);
-                    }}
+                    onClick={send}
                   >
                     {first ? 'Antworten' : 'Kommentieren'}
                   </button>
@@ -1361,8 +1392,7 @@ export function Dock({
     `SELECT c.id, c.anchor, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.resolved_at FROM comments c WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at DESC`,
     [pageId]
   );
-  const first = (ctx.name || '').split(/\s/)[0];
-  const forMe = rows.filter((r) => r.author_id !== ctx.userId && (/@(alle|all)\b/i.test(r.body ?? '') || (!!first && (r.body ?? '').includes('@' + first))));
+  const forMe = rows.filter((r) => r.author_id !== ctx.userId && isMentioned(r.body ?? '', ctx.name));
   const shown = tab === 'me' ? forMe : rows;
   const canEdit = mode === 'edit';
   const B = ({ label, d, run, extra }: { label: string; d: ReactNode; run: () => void; extra?: string }) => (
@@ -1488,9 +1518,10 @@ export function Dock({
                   className="ki kcmrow"
                   onClick={() => {
                     list.close();
-                    if (!editor || !c.anchor) return;
-                    const el = blockFor(editor, c.anchor);
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    if (!editor) return;
+                    const block = findBlock(editor, c.anchor ?? '');
+                    if (block) domOf(editor, block)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    else window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                 >
                   <span className="kav26" style={{ background: t.bg, color: t.fg }}>
@@ -1606,11 +1637,12 @@ function MentionArea({
   );
 }
 
-
 export const ROLE_OPTS: [string, string, string][] = [
   ['editor', 'kann bearbeiten', 'Lesen, schreiben und ändern'],
   ['viewer', 'kann kommentieren', 'Lesen und Kommentare schreiben']
 ];
+export const roleLabel = (r: string) =>
+  r === 'owner' ? 'Inhaber' : r === 'reader' ? 'kann lesen' : r === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten';
 
 /** Rechte-Auswahl als eigenes kleines Menü (statt der Windows-Auswahlliste). */
 export function RoleSelect({

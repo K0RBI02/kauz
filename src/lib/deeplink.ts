@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
+import { openResetLink } from './reset';
 import { queueAction } from './system';
 
 /** kauz://d/<id>, kauz://p/<id>, kauz://f/<id> → Hash-Route der App. */
@@ -20,6 +21,7 @@ export async function listenDeepLinks(): Promise<() => void> {
           queueAction(a[1] === 'new' ? 'quick-note' : 'record');
           return;
         }
+        if (/^kauz:\/\/\/?reset\b/.test(u.trim())) return openResetLink(u.trim());
         const r = routeOf(u);
         if (r) {
           location.hash = r;

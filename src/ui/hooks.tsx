@@ -65,7 +65,11 @@ export function go(to: string) {
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(location.hash));
   useEffect(() => {
-    const on = () => setRoute(parseRoute(location.hash));
+    const on = () => {
+      // Titles, table names and sources are saved on blur, which doesn't happen if the field just disappears
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      setRoute(parseRoute(location.hash));
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -173,6 +177,8 @@ export function useSyncStatus() {
       clearInterval(t);
     };
   }, []);
+  const [lost] = useWatch<{ n: number }>('SELECT count(*) AS n FROM rejects', []);
+  if (lost?.n) return { kind: 'err' as const, label: 'Nicht alles gespeichert' };
   if (!status.connected) return { kind: 'off' as const, label: 'Offline – wird später abgeglichen' };
   if (queue > 0 || status.dataFlowStatus.uploading) return { kind: 'sync' as const, label: 'Speichert …' };
   return { kind: 'ok' as const, label: 'Gespeichert' };

@@ -10,7 +10,7 @@ type Method = 'device' | 'app' | 'recovery';
  * auf einem angemeldeten Gerät die angezeigte Zahl antippen, Code aus der Authenticator-App
  * oder Wiederherstellungscode. Optional: diesem Gerät 30 Tage vertrauen.
  */
-export function CodeScreen({ session, onOk }: { session: Session; onOk: () => void }) {
+export function CodeScreen({ session }: { session: Session }) {
   const [method, setMethod] = useState<Method>('device');
   const [factor, setFactor] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -20,6 +20,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
   const [busy, setBusy] = useState(false);
   const [val, setVal] = useState('');
   const [typeCode, setTypeCode] = useState(false);
+  const [offline, setOffline] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
 
@@ -37,15 +38,15 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
   const finish = async () => {
     if (done.current) return;
     done.current = true;
-    if (trust) await trustThisDevice(session.user.id).catch(() => undefined);
+    // Approve the session first: after an authenticator code it isn't yet, and without that there is no trust token
     const g = await openSession(session);
     if (g !== 'ok') {
       done.current = false;
       setMsg('Freigegeben, aber der Server antwortet nicht. Versuch es gleich noch einmal.');
       return;
     }
+    if (trust) await trustThisDevice(session.user.id).catch(() => undefined);
     await unlock(session);
-    onOk();
   };
 
   // Stand der Anfrage alle 2,5 Sekunden (bestätigt oder abgelehnt auf einem anderen Gerät)
@@ -53,9 +54,13 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
     let alive = true;
     const poll = async () => {
       const r = await myRequest().catch(() => null);
-      if (!alive || !r) return;
+      if (!alive) return;
+      setOffline(!r);
+      if (!r) return;
       setReq(r);
       if (r.status === 'ok') finish();
+      // There was no connection while signing in, so the server doesn't know about it yet
+      else if (r.status === 'missing' && (await openSession(session)) === 'ok') finish();
     };
     poll();
     const t = setInterval(poll, 2500);
@@ -118,7 +123,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
     } catch {
       // Server ohne 010: alte Variante
       const g = await openSession(session);
-      if (g === 'ok') return void (await unlock(session), onOk());
+      if (g === 'ok') return void (await unlock(session));
       setReq(await myRequest());
     }
   };
@@ -203,7 +208,7 @@ export function CodeScreen({ session, onOk }: { session: Session; onOk: () => vo
                 {req?.num ?? '··'}
               </p>
               <p className="tfa-wait">
-                <span className="tfa-dot" aria-hidden="true" /> Warte auf Bestätigung …
+                <span className="tfa-dot" aria-hidden="true" /> {offline ? 'Keine Verbindung. Zum Bestätigen braucht es Internet.' : 'Warte auf Bestätigung …'}
               </p>
               <button
                 type="button"

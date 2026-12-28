@@ -22,6 +22,8 @@
   h2 { font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 28px; line-height: 1.2; color: var(--ink); margin: 44px 0 12px; }
   h3 { font-size: 17px; font-weight: 600; color: var(--ink); margin: 18px 0 4px; }
   p { margin: 0 0 14px; }
+  main a { color: inherit; text-underline-offset: 2px; overflow-wrap: anywhere; }
+  mark { background: #fcefd3; color: inherit; border-radius: 3px; padding: 0 2px; }
   ul, ol { padding-left: 24px; margin: 8px 0; }
   li p { margin: 0; }
   ul.tasks { list-style: none; padding-left: 2px; }
@@ -93,6 +95,9 @@
   // Werte, die in style="" landen, nur aus erlaubten Formen übernehmen (Inhalt kommt aus dem Dokument)
   const align = (a) => (a === 'left' || a === 'center' || a === 'right' ? a : 'left');
   const color = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? c : '');
+  const textAlign = (a) => (a === 'center' || a === 'right' || a === 'justify' ? ` style="text-align:${a}"` : '');
+  // Only addresses that open something, never one that runs something
+  const address = (href) => { try { const u = new URL(href); return /^(https?|mailto|tel):$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
   const px = (n, d) => (Number.isFinite(+n) && +n > 0 && +n < 2000 ? Math.round(+n) : d);
   // Fußnoten „[^1]“ hochgestellt (nach dem Escapen, damit kein HTML durchrutscht)
   const fn = (html) => html.replace(/\[\^(\d{1,3})\](?!:)/g, '<sup class="fn">$1</sup>');
@@ -114,7 +119,10 @@
       if (a.bold) s = `<strong>${s}</strong>`;
       if (a.italic) s = `<em>${s}</em>`;
       if (a.strike) s = `<s>${s}</s>`;
-      return s;
+      if (a.underline) s = `<u>${s}</u>`;
+      if (a.highlight) s = `<mark>${s}</mark>`;
+      const to = a.link && address(a.link.href);
+      return to ? `<a href="${esc(to)}" target="_blank" rel="noopener noreferrer nofollow">${s}</a>` : s;
     }).join('');
   }
   const kids = (n) => n.toArray().map(node).join('');
@@ -128,19 +136,19 @@
     switch (n.nodeName) {
       case 'paragraph': {
         // Erklärung einer Fußnote: „[^1]: …“ → kleine Zeile mit hochgestellter Nummer
-        const raw = n.toArray().map((k) => (k instanceof Y.XmlText ? k.toString() : '')).join('');
-        const m = /^\[\^(\d{1,3})\]:\s?/.exec(raw);
+        const html = kids(n);
+        const m = /^\[\^(\d{1,3})\]:\s?/.exec(html);
         if (m) {
           const first = !prevDef;
           prevDef = true;
-          return `<p class="fndef${first ? ' first' : ''}"><span><sup class="fn">${m[1]}</sup> ${fn(esc(raw.slice(m[0].length)))}</span></p>`;
+          return `<p class="fndef${first ? ' first' : ''}"><span><sup class="fn">${m[1]}</sup> ${html.slice(m[0].length)}</span></p>`;
         }
         prevDef = false;
-        return `<p>${kids(n) || '<br>'}</p>`;
+        return `<p${textAlign(a.textAlign)}>${html || '<br>'}</p>`;
       }
       case 'divider': return `<div class="divider${a.name ? '' : ' blank'}">${a.name ? `<span>${esc(a.name)}</span>` : ''}</div>`;
       case 'linechart': return linechart(a.spec);
-      case 'heading': return a.level >= 3 ? `<h3>${kids(n)}</h3>` : `<h2>${kids(n)}</h2>`;
+      case 'heading': { const h = a.level >= 3 ? 'h3' : 'h2'; return `<${h}${textAlign(a.textAlign)}>${kids(n)}</${h}>`; }
       case 'bulletList': return `<ul>${kids(n)}</ul>`;
       case 'orderedList': return `<ol>${kids(n)}</ol>`;
       case 'listItem': return `<li>${kids(n)}</li>`;

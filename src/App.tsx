@@ -8,8 +8,10 @@ import { useTeamIds } from './ui/presenceUi';
 import type { Session } from '@supabase/supabase-js';
 import { startIndexer } from './lib/indexer';
 import { configMissing, connect, signOut, startAuthSync, syncInfo, type Gate } from './lib/sync';
-import { db } from './lib/db';
-import { emptyTrash, ensureWorkspace } from './lib/pages';
+import { useResetLink } from './lib/reset';
+import { db, whenUpToDate } from './lib/db';
+import { ensureWorkspace } from './lib/pages';
+import { emptyOldTrash } from './lib/trash';
 import { Login } from './components/Login';
 import { CodeScreen } from './components/CodeScreen';
 import { DebugPanel } from './components/DebugPanel';
@@ -18,13 +20,14 @@ import { StartPage } from './ui/StartPage';
 import { PagePage } from './ui/PagePage';
 import { MobileApp } from './mobile/MobileApp';
 import { setKnownNames } from './ui/people';
+import { Rejects } from './ui/Rejects';
 import { go, Toaster, useRoute, useWatch } from './ui/hooks';
 import { isMobile } from './ui/platform';
-import { getCfg } from './ui/cfg';
 
 export function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [gate, setGate] = useState<Gate>('checking');
+  const resetLink = useResetLink();
 
   useEffect(
     () =>
@@ -48,9 +51,9 @@ export function App() {
 
   if (configMissing) return <Center>.env fehlt – siehe docs/DEVELOPMENT.md (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_POWERSYNC_URL).</Center>;
   if (session === undefined) return <Splash />;
-  if (!session) return <Login />;
+  if (!session || resetLink) return <Login resetLink={resetLink} signedIn={session?.user.email ?? null} />;
   if (gate === 'checking') return <Splash />;
-  if (gate === 'code') return <CodeScreen session={session} onOk={() => setGate('ok')} />;
+  if (gate === 'code') return <CodeScreen session={session} />;
   return <Main userId={session.user.id} email={session.user.email ?? ''} />;
 }
 
@@ -77,14 +80,16 @@ function Main({ userId, email }: { userId: string; email: string }) {
   const name = profile?.name || email.split('@')[0] || '';
 
   useEffect(() => {
+    // Papierkorb räumt sich nach 30 Tagen selbst auf
+    // Only with the current state: someone may have restored a page while this device was off
+    const off = whenUpToDate(() => emptyOldTrash(userId).catch((e) => console.warn('Papierkorb aufräumen', e)));
     ensureWorkspace(userId)
       .then((ws) => {
         startIndexer();
         setWorkspaceId(ws);
-        // Papierkorb räumt sich nach 30 Tagen selbst auf
-        if (getCfg().autoTrash) emptyTrash(30).catch((e) => console.warn('Papierkorb aufräumen', e));
       })
       .catch((e) => setWsError(String(e)));
+    return off;
   }, [userId]);
 
   // Strg+Shift+D: Sync-Details · Strg+, Einstellungen
@@ -112,7 +117,13 @@ function Main({ userId, email }: { userId: string; email: string }) {
   if (!workspaceId) return <WaitSync />;
 
   const ctx = { userId, email, name, workspaceId, onDebug: () => setDebug(true) };
-  if (isMobile()) return <MobileApp ctx={ctx} />;
+  if (isMobile())
+    return (
+      <>
+        <MobileApp ctx={ctx} />
+        <Rejects ctx={ctx} />
+      </>
+    );
 
   const pageId = route.name === 'page' ? route.id : null;
   return (
@@ -136,6 +147,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
         </div>
       )}
       <Shortcuts />
+      <Rejects ctx={ctx} />
       <Toaster />
     </>
   );

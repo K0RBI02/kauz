@@ -18,11 +18,23 @@ export function mentionOptions(people: MentionPerson[], me: string, query: strin
   return all.filter((p) => (p.name || p.email).toLowerCase().startsWith(q) || (!!p.email && p.email.toLowerCase().startsWith(q))).slice(0, max);
 }
 
+/** „@Name “ am Ende des bisher Getippten. */
+export const TYPED_MENTION = /(?:^|\s)@([\p{L}\d._-]{2,})\s$/u;
+
 /** Person zu einem fertig getippten „@text“ (für Eingaberegeln); „all“ zählt als „alle“. */
 export function findMention(people: MentionPerson[], query: string): MentionPerson | undefined {
   const q = query.toLowerCase();
   if (q === 'alle' || q === 'all') return ALL_PERSON;
-  return people.find((x) => (x.name || '').toLowerCase().startsWith(q) || x.email.toLowerCase().split('@')[0].startsWith(q));
+  return (
+    people.find((x) => mentionName(x).toLowerCase() === q) ??
+    people.find((x) => (x.name || '').toLowerCase().startsWith(q) || x.email.toLowerCase().split('@')[0].startsWith(q))
+  );
+}
+
+/** Is this person mentioned in the text, or everyone? Not in SQL, because lower() there only knows A to Z. */
+export function isMentioned(text: string, name: string): boolean {
+  const names = [name.split(/\s/)[0], ALL_ID, 'all'].filter(Boolean).map((n) => n.normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(?<![\\p{L}\\d])@(?:${names.join('|')})(?!-?[\\p{L}\\d])`, 'iu').test(text.normalize('NFC'));
 }
 
 /** Die Auswahlliste selbst – eine Optik für alle Stellen. */

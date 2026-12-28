@@ -22,3 +22,19 @@ export function hasTeamExtras(): Promise<boolean> {
   });
   return p;
 }
+
+let schema: Promise<number> | null = null;
+
+/** Number of the last migration, reported from 014 on. 0: older, or not reachable right now. */
+export function serverSchema(): Promise<number> {
+  if (schema) return schema;
+  const p: Promise<number> = Promise.resolve(supabase.rpc('kauz_schema')).then(
+    ({ data, error }) => (error ? 0 : Number(data)),
+    () => 0
+  );
+  schema = p;
+  p.then((n) => {
+    if (!n) setTimeout(() => (schema = null), 60000);
+  });
+  return p;
+}

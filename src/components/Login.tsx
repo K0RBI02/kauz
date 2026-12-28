@@ -1,52 +1,219 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Wordmark } from './Wordmark';
+import { closeReset, confirmReset, finishReset, requestedHere, requestReset, startReset } from '../lib/reset';
 import { supabase } from '../lib/sync';
+import { toast } from '../ui/hooks';
 
-export function Login() {
+/** sent: waiting for the link from the email, new: choosing the new password */
+type Mode = 'in' | 'mail' | 'sent' | 'new';
+
+function explain(e: { message?: string; status?: number } | null | undefined): string {
+  const m = e?.message ?? '';
+  if (/invalid login credentials/i.test(m)) return 'E-Mail oder Passwort stimmt nicht.';
+  if (/not confirmed/i.test(m)) return 'Öffne zuerst den Link in der Bestätigungs-E-Mail.';
+  if (/already registered/i.test(m)) return 'Mit dieser E-Mail gibt es schon ein Konto.';
+  if (/invalid totp/i.test(m)) return 'Der Code aus der Authenticator-App stimmt nicht.';
+  if (/otp_expired|expired|invalid.*(token|link)|(token|link).*invalid/i.test(m))
+    return 'Der Link oder Code stimmt nicht oder ist abgelaufen. Lass dir eine neue E-Mail schicken.';
+  if (/different from the old/i.test(m)) return 'Das ist dein bisheriges Passwort. Nimm ein neues.';
+  if (/password/i.test(m) && /(\d+) characters/.test(m)) return `Das Passwort braucht mindestens ${/(\d+) characters/.exec(m)![1]} Zeichen.`;
+  if (/weak|password should/i.test(m)) return 'Das Passwort ist zu einfach.';
+  if (/email rate limit/i.test(m)) return 'Gerade gehen keine E-Mails mehr raus. Versuch es in einer Stunde noch einmal.';
+  if (e?.status === 429 || /security purposes/i.test(m)) return 'Zu viele Versuche. Warte eine Minute und versuch es noch einmal.';
+  if (/fetch|network|load failed/i.test(m)) return 'Keine Verbindung. Dafür braucht es Internet.';
+  return `Fehler: ${m || 'unbekannt'}`;
+}
+
+function Field({ label, ...rest }: { label: string } & ComponentProps<'input'>) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--mute)' }}>
+      {label}
+      <input className="field" {...rest} />
+    </label>
+  );
+}
+
+/** `signedIn`: email of the account that is signed in, when a link for a new password was opened. */
+export function Login({ resetLink, signedIn }: { resetLink: string | null; signedIn: string | null }) {
+  const [mode, setMode] = useState<Mode>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [proof, setProof] = useState('');
+  const [reset, setReset] = useState<{ email: string; factor: string | null } | null>(null);
+  const [totp, setTotp] = useState('');
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [bad, setBad] = useState(false);
+  const first = useRef<HTMLInputElement>(null);
 
-  const signIn = async () => {
-    setMsg('Melde an …');
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setMsg(error ? `Fehler: ${error.message}` : '');
+  useEffect(() => first.current?.focus(), [mode]);
+
+  const say = (text: string, error = true) => {
+    setMsg(text);
+    setBad(error && !!text);
+  };
+  const step = async (f: () => Promise<string | void>) => {
+    if (busy) return;
+    setBusy(true);
+    say('');
+    try {
+      const m = await f();
+      if (m) say(m, false);
+    } catch (e) {
+      say(explain(e as Error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const show = (next: Mode) => {
+    say('');
+    setPassword('');
+    setProof('');
+    setTotp('');
+    setMode(next);
   };
 
-  const signUp = async () => {
-    setMsg('Registriere …');
-    const { data, error } = await supabase.auth.signUp({ email, password });
-    if (error) setMsg(`Fehler: ${error.message}`);
-    else if (!data.session) setMsg('Konto angelegt – bitte E-Mail bestätigen und dann anmelden.');
-    else setMsg('');
+  const signIn = () =>
+    step(async () => {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+    });
+
+  const signUp = () =>
+    step(async () => {
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      if (error) throw error;
+      if (!data.session) return 'Konto angelegt. Öffne den Link in der E-Mail und melde dich dann an.';
+    });
+
+  const sendMail = () =>
+    step(async () => {
+      await requestReset(email.trim());
+      show('sent');
+    });
+
+  const check = (input: string) =>
+    step(async () => {
+      if (mode === 'in') show('mail'); // where to go on if the link has expired
+      const r = await startReset(input, email.trim());
+      setReset(r);
+      setEmail(r.email);
+      show('new');
+    });
+  useEffect(() => {
+    if (resetLink) check(resetLink);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetLink]);
+
+  const saveNew = () =>
+    step(async () => {
+      const r = reset!;
+      if (r.factor) {
+        await confirmReset(r.factor, totp.trim());
+        setReset({ ...r, factor: null });
+      }
+      await finishReset(password);
+      if (r.email === signedIn || requestedHere(r.email)) {
+        const { error } = await supabase.auth.signInWithPassword({ email: r.email, password });
+        if (!error) return closeReset();
+      }
+      closeReset();
+      show('in');
+      if (signedIn) setTimeout(() => toast('Passwort gespeichert.'), 300);
+      else return 'Passwort gespeichert. Melde dich jetzt damit an.';
+    });
+
+  const back = () => {
+    closeReset();
+    show('in');
   };
 
-  const busy = msg.endsWith('…');
+  const send = mode === 'in' ? signIn : mode === 'mail' ? sendMail : mode === 'sent' ? () => check(proof) : saveNew;
   return (
     <div className="login">
-      <form onSubmit={(e) => (e.preventDefault(), signIn())}>
+      <form onSubmit={(e) => (e.preventDefault(), send())}>
         <Wordmark style={{ fontSize: 34, marginBottom: 14 }} />
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--mute)' }}>
-          E-Mail
-          <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        </label>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--mute)' }}>
-          Passwort
-          <input
-            className="field"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
+        {mode === 'mail' && <p className="login-p">Wir schicken dir eine E-Mail mit einem Link, über den du ein neues Passwort festlegst.</p>}
+        {mode === 'sent' && (
+          <p className="login-p">
+            Wenn es ein Konto mit <b>{email.trim()}</b> gibt, ist die E-Mail unterwegs. Öffne den Link darin auf diesem Gerät, dann geht es hier weiter. Sieh
+            auch im Spam nach.
+          </p>
+        )}
+        {mode === 'new' && (
+          <p className="login-p">
+            Neues Passwort für <b>{reset?.email}</b>
+          </p>
+        )}
+        {(mode === 'in' || mode === 'mail') && (
+          <Field label="E-Mail" ref={first} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+        )}
+        {mode === 'in' && (
+          <Field label="Passwort" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+        )}
+        {mode === 'sent' && (
+          <Field
+            label="Klappt das nicht? Dann füg den Link oder Code aus der E-Mail hier ein."
+            autoComplete="one-time-code"
+            value={proof}
+            onChange={(e) => setProof(e.target.value)}
+            required
           />
-        </label>
+        )}
+        {mode === 'new' && (
+          <>
+            <Field
+              label="Neues Passwort"
+              ref={first}
+              type="password"
+              autoComplete="new-password"
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            {reset?.factor && (
+              <Field
+                label="Code aus der Authenticator-App"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={totp}
+                onChange={(e) => setTotp(e.target.value.replace(/\D/g, ''))}
+                required
+              />
+            )}
+          </>
+        )}
         <button className="btn dark" type="submit" disabled={busy} style={{ height: 44, justifyContent: 'center', marginTop: 8 }}>
-          Anmelden
+          {{ in: 'Anmelden', mail: 'E-Mail schicken', sent: 'Weiter', new: 'Passwort speichern' }[mode]}
         </button>
-        <button className="btn" type="button" disabled={busy} onClick={signUp} style={{ justifyContent: 'center' }}>
-          Konto anlegen
-        </button>
-        {msg && <p className={msg.startsWith('Fehler') ? 'err' : ''} style={{ margin: 0, fontSize: 13 }}>{msg}</p>}
+        {mode === 'in' && (
+          <button className="btn" type="button" disabled={busy} onClick={signUp} style={{ justifyContent: 'center' }}>
+            Konto anlegen
+          </button>
+        )}
+        <div className="tfa-links">
+          {mode === 'in' ? (
+            <button type="button" className="tfa-link" onClick={() => show('mail')}>
+              Passwort vergessen?
+            </button>
+          ) : (
+            <button type="button" className="tfa-link" onClick={back}>
+              {signedIn ? 'Abbrechen' : 'Zurück zur Anmeldung'}
+            </button>
+          )}
+          {mode === 'sent' && (
+            <button type="button" className="tfa-link" disabled={busy} onClick={sendMail}>
+              E-Mail noch einmal schicken
+            </button>
+          )}
+        </div>
+        {msg && (
+          <p className={bad ? 'err' : ''} role={bad ? 'alert' : 'status'} style={{ margin: 0, fontSize: 13 }}>
+            {msg}
+          </p>
+        )}
       </form>
     </div>
   );
