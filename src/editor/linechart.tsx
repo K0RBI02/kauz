@@ -9,7 +9,7 @@ import { footnoteText } from './footnotes';
 import { de, fxNum, fxText, rid } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useCtxMenu, useEditable, type MenuIcon, type MenuItem } from './modules';
 import { tableByName, useRegistry } from './tables';
-import { flashRow, Note } from './sheet';
+import { Note, showRow } from './sheet';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -250,7 +250,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
       ic.push({ label: 'Linie umbenennen', d: IC.pencil, run: () => setEdit({ li, i: -1 }) });
       out.push({ icons: ic });
     }
-    if (i >= 0 && !own && tab) out.push({ label: 'In Tabelle zeigen', run: () => flashRow(spec.source, tab.rowsK[spec.byRow ? Math.max(0, li) : i]) });
+    if (i >= 0 && !own && tab) out.push({ label: 'In Tabelle zeigen', run: () => showRow(editor, spec.source, tab.rowsK[spec.byRow ? Math.max(0, li) : i]) });
     if (li >= 0 && lines[li]) {
       out.push({ sep: true }, { head: lines[li].name || 'Linie' });
       out.push({ swatches: COLORS.map((c, j) => ({ color: c, label: 'Farbe ' + COLNAMES[j], on: lines[li].color === j })), pick: (j) => setColor(li, j) });

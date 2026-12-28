@@ -640,10 +640,18 @@ function firstSheet(editor: Editor) {
   return tableNames(editor)[0] ?? '';
 }
 
-// „In Tabelle zeigen“ aus dem Diagramm: Zeile kurz einfärben
+// „In Tabelle zeigen“ aus dem Diagramm: hinblättern und die Zeile kurz einfärben
 const flashSubs = new Set<() => void>();
 let flashing: { name: string; k: string } | null = null;
-export function flashRow(name: string, k: string) {
+export function showRow(editor: Editor, name: string, k: string) {
+  const table = tables(editor).find((t) => t.grid.name.toLowerCase() === name.toLowerCase());
+  if (!table) return;
+  const dom = editor.view.nodeDOM(table.pos) as HTMLElement | null;
+  const el = dom?.querySelector(`[data-cell="${table.grid.rows.findIndex((r) => r.k === k) + 2}:0"]`);
+  if (el) {
+    const off = (document.querySelector('.khdr')?.getBoundingClientRect().height ?? 64) + 80;
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
+  }
   flashing = { name, k };
   flashSubs.forEach((f) => f());
   setTimeout(() => {

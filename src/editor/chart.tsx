@@ -9,7 +9,7 @@ import { footnoteText } from './footnotes';
 import { colIdx, de, isTextCol, fxNum, fxText, LET, pct, refScan, rid, type Registry } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, type MenuItem } from './modules';
 import { tableByName, tables, useRegistry } from './tables';
-import { flashRow, Note } from './sheet';
+import { Note, showRow } from './sheet';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -150,7 +150,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     const T = m ? reg.byName(m[1]) : null;
     if (!T || !m) return null;
     const r = +m[3];
-    return r >= 2 && r <= T.nR + 1 ? { rowK: T.rowsK[r - 2], name: T.name, ri: r - 2 } : null;
+    return r >= 2 && r <= T.nR + 1 ? { rowK: T.rowsK[r - 2], name: T.name } : null;
   };
 
   const rows0 = spec.bars.map((b, i) => {
@@ -272,17 +272,6 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     save({ bars: [...stored.bars.slice(0, at), b, ...stored.bars.slice(at)] });
     setOpenBar(b.id);
   };
-  const showInTable = (fr: NonNullable<(typeof rows0)[number]['fr']>) => {
-    flashRow(fr.name, fr.rowK);
-    const table = tables(editor).find((t) => t.grid.name.toLowerCase() === fr.name.toLowerCase());
-    const dom = table && (editor.view.nodeDOM(table.pos) as HTMLElement | null);
-    const el = dom?.querySelector(`[data-cell="${fr.ri + 2}:0"]`);
-    if (el) {
-      const hd = document.querySelector('.khdr');
-      const off = (hd ? hd.getBoundingClientRect().height : 64) + 80;
-      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' });
-    }
-  };
   // Rechtsklick: oben Symbole für den Balken, Farbe, dann Skala, Reihenfolge, Legende
   const menuItems = (r: (typeof rows0)[number] | null | undefined): MenuItem[] => {
     const out: MenuItem[] = [];
@@ -298,7 +287,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
         });
       else if (r.fr) {
         const fr = r.fr;
-        out.push({ label: 'In Tabelle zeigen', run: () => showInTable(fr) });
+        out.push({ label: 'In Tabelle zeigen', run: () => showRow(editor, fr.name, fr.rowK) });
       }
       out.push({ swatches: BARCOL.map(([l, c1], i) => ({ color: c1, label: 'Farbe ' + l, on: (r.b.color || 0) === i })), pick: (i) => setBar(r.b.id, { color: i }) });
       out.push({ sep: true });
@@ -389,7 +378,7 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                       if (!editable) return;
                       e.stopPropagation();
                       // aus einer Tabelle: dort zeigen, wo die Werte stehen
-                      if (!own) return r.fr && showInTable(r.fr);
+                      if (!own) return r.fr && showRow(editor, r.fr.name, r.fr.rowK);
                       setOpenBar(openBar === r.b.id ? null : r.b.id);
                     }}
                     style={{
