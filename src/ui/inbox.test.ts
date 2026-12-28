@@ -12,7 +12,7 @@ const inDays = (n: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const inboxOf = async (user: string) => {
-  const tasks = await db.getAll<InTask>(TASKS_SQL, [user, user]);
+  const tasks = await db.getAll<InTask>(TASKS_SQL, [user, user, user, user]);
   return inboxItems([], tasks, [], () => {}, user).map((g) => [g.label, ...g.items.map((i) => i.text)]);
 };
 
@@ -21,6 +21,8 @@ describe('tasks in the inbox', () => {
     await clear();
     await add('folders', { id: 'f', workspace_id: 'w', name: 'Angebote' });
     await add('pages', { id: 'p', workspace_id: 'w', folder_id: 'f', title: 'Müller', kind: 'doc' });
+    await add('workspace_members', { id: 'm1', workspace_id: 'w', user_id: 'anna', role: 'owner' });
+    await add('workspace_members', { id: 'm2', workspace_id: 'w', user_id: 'bert', role: 'viewer' });
   });
   const assign = (id: string, by: string, to: string, due: string | null) =>
     add('tasks', { id, page_id: 'p', workspace_id: 'w', text: id, done: 0, created_by: by, assignee_id: to, due });
@@ -37,8 +39,14 @@ describe('tasks in the inbox', () => {
 
   it('name the folder of their page', async () => {
     await assign('t', 'anna', 'anna', inDays(0));
-    const [task] = await db.getAll<InTask>(TASKS_SQL, ['anna', 'anna']);
+    const [task] = await db.getAll<InTask>(TASKS_SQL, ['anna', 'anna', 'anna', 'anna']);
     expect(inboxItems([], [task], [], () => {}, 'anna')[0].items[0].meta).toBe('Müller · Angebote');
+  });
+
+  it('can only be ticked by people who may edit the page', async () => {
+    await assign('t', 'anna', 'bert', inDays(0));
+    const [task] = await db.getAll<InTask>(TASKS_SQL, ['bert', 'bert', 'bert', 'bert']);
+    expect(inboxItems([], [task], [], () => {}, 'bert')[0].items[0].done).toBeUndefined();
   });
 });
 

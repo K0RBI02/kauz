@@ -6,7 +6,7 @@ import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
-import { addComment, endMeeting, MAY_FILE, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
+import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
 import { ago, go, href, toast, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
@@ -57,8 +57,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   usePresencePage(id);
   const [row] = useWatch<Row>(
     `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
-            coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
-                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?)) AS my_role, ${MAY_FILE} AS may_file,
+            ${MY_ROLE} AS my_role, ${MAY_FILE} AS may_file,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
             p.deadline, p.deadline_done, p.ended_at, p.trash_at, p.created_at, p.updated_at

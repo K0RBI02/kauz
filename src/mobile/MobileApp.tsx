@@ -6,7 +6,7 @@ import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
 import { Dictate } from '../editor/Dictate';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
-import { createPage, endMeeting, MAY_FILE, restorePage, search, setTaskDone, trashPage, type PageKind, type SearchHit } from '../lib/pages';
+import { createPage, endMeeting, MAY_FILE, MY_ROLE, restorePage, search, trashPage, type PageKind, type SearchHit } from '../lib/pages';
 import { signOut } from '../lib/sync';
 import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
@@ -735,9 +735,6 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
 
 // ── Dokument: Leseansicht wie das PDF, zoombar ────────────────────────────
 
-/** Meine Rolle für eine Seite: im Bereich, sonst über eine Einzelfreigabe (wie am Rechner). Erwartet 2× userId. */
-const ROLE_SQL = `coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
-                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?))`;
 
 const PAGE_W = 794; // A4 bei 96 dpi, wie der PDF-Export
 
@@ -757,7 +754,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
   }>(
     `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, p.created_at, p.owner_id,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n,
-            ${ROLE_SQL} AS my_role,
+            ${MY_ROLE} AS my_role,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
     [ctx.userId, ctx.userId, ctx.userId, id]
@@ -1182,7 +1179,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     in_ws: number;
   }>(
     `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id,
-            ${ROLE_SQL} AS my_role,
+            ${MY_ROLE} AS my_role,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?`,
     [ctx.userId, ctx.userId, ctx.userId, id]
@@ -1412,9 +1409,6 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     </div>
   );
 }
-
-// Aufgaben direkt abhaken (wird von FeedRow über inboxItems benutzt)
-void setTaskDone;
 
 /** PDF speichern mit Rückmeldung. Kurz warten, damit Blatt oder Menü vorher zu sind. */
 function exportPdf(title: string) {

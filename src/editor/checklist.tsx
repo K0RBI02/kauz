@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom';
 import { initial, tone } from '../ui/people';
 import { Calendar } from '../ui/DocChrome';
 import { findMention, ALL_ID, TYPED_MENTION } from '../ui/mention';
-import type { TaskItem as SyncItem } from '../lib/pages';
+import { withNewIds } from './taskSync';
 
 export type Person = { user_id: string; name: string; email: string };
 
@@ -113,6 +113,7 @@ export const ChecklistChips = Extension.create({
       new Plugin({
         key,
         props: {
+          transformPasted: withNewIds,
           decorations: (state) => {
             const decos: Decoration[] = [];
             state.doc.descendants((n, pos) => {
@@ -178,17 +179,6 @@ export const ChecklistChips = Extension.create({
     ];
   }
 });
-
-/** Punkte mit Person oder Termin, für die Aufgaben-Tabelle. */
-export function docTasks(doc: PMNode): SyncItem[] {
-  const out: SyncItem[] = [];
-  doc.descendants((n) => {
-    if (n.type.name === 'taskItem' && n.attrs.cid && (n.attrs.who || n.attrs.due))
-      out.push({ id: n.attrs.cid, text: (n.firstChild?.textContent ?? '').trim(), done: !!n.attrs.checked, assignee: n.attrs.who ?? null, due: n.attrs.due ?? null });
-    return true;
-  });
-  return out;
-}
 
 // ── Hover-Knöpfe und Auswahl (Person, Termin) ─────────────────────────────
 

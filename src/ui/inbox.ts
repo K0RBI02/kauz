@@ -2,11 +2,12 @@
 import { useMemo } from 'react';
 import type { PageKind } from '../lib/pages';
 import { AUTHOR_NAME } from '../lib/names';
-import { setDeadline, setTaskDone } from '../lib/pages';
+import { MY_ROLE, setDeadline } from '../lib/pages';
+import { finishTask } from '../lib/tasks';
 import { ago, useWatch } from './hooks';
 import { isMentioned } from './mention';
 
-export type InPage = { id: string; kind: PageKind; title: string; folder: string | null; deadline: string | null; deadline_done: number };
+export type InPage = { id: string; kind: PageKind; title: string; folder: string | null; deadline: string | null; deadline_done: number; may_edit: number };
 export type InTask = {
   id: string;
   text: string;
@@ -18,13 +19,15 @@ export type InTask = {
   assignee_id: string | null;
   created_by: string | null;
   by_name: string | null;
+  may_edit: number;
 };
 export type Mention = { id: string; body: string; author_id: string; author_name: string; created_at: string; page_id: string; kind: PageKind; title: string };
 type PageRow = InPage;
 type TaskRow = InTask;
 
-/** Expects my user ID twice. */
-export const TASKS_SQL = `SELECT t.id, t.text, t.page_id, p.kind, p.title, f.name AS folder, t.due, t.assignee_id, t.created_by, m.name AS by_name
+const MAY_EDIT = `${MY_ROLE} IN ('owner', 'editor') AS may_edit`;
+/** Expects my user ID four times. */
+export const TASKS_SQL = `SELECT t.id, t.text, t.page_id, p.kind, p.title, f.name AS folder, t.due, t.assignee_id, t.created_by, m.name AS by_name, ${MAY_EDIT}
      FROM tasks t JOIN pages p ON p.id = t.page_id
      LEFT JOIN folders f ON f.id = p.folder_id
      LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.created_by
@@ -34,7 +37,7 @@ export const TASKS_SQL = `SELECT t.id, t.text, t.page_id, p.kind, p.title, f.nam
 
 /** Offene Aufgaben (für mich oder von mir ohne Person) und Erwähnungen in Kommentaren. */
 export function useInboxData(userId: string, name: string) {
-  const tasks = useWatch<InTask>(TASKS_SQL, [userId, userId]);
+  const tasks = useWatch<InTask>(TASKS_SQL, [userId, userId, userId, userId]);
   const comments = useWatch<Mention>(
     `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
      FROM comments c JOIN pages p ON p.id = c.page_id
@@ -44,10 +47,10 @@ export function useInboxData(userId: string, name: string) {
   );
   const mentions = useMemo(() => comments.filter((c) => isMentioned(c.body, name)).slice(0, 20), [comments, name]);
   const pages = useWatch<InPage>(
-    `SELECT p.id, p.kind, p.title, f.name AS folder, p.deadline, p.deadline_done
+    `SELECT p.id, p.kind, p.title, f.name AS folder, p.deadline, p.deadline_done, ${MAY_EDIT}
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id
      WHERE p.trash_at IS NULL AND p.deadline IS NOT NULL AND p.deadline_done = 0`,
-    []
+    [userId, userId]
   );
   return { tasks, mentions, pages };
 }
@@ -79,6 +82,14 @@ type Feed = {
 };
 
 export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention[], onOpen: (p: { id: string; kind: PageKind }) => void, userId: string) {
+  const openTask = (t: TaskRow) => ({
+    key: 't' + t.id,
+    text: t.text || 'Aufgabe ohne Text',
+    day: t.due ? daysTo(t.due) : undefined,
+    open: () => onOpen({ id: t.page_id, kind: t.kind }),
+    done: t.may_edit ? () => finishTask(t, userId) : undefined,
+    doneLabel: 'Als erledigt markieren'
+  });
   // Own tasks for later only come up the day before, but someone else's task shows up right away
   const isNew = (t: TaskRow) => !t.due || (daysTo(t.due) > 1 && !!t.created_by && t.created_by !== userId);
   const dated: Feed[] = [
@@ -95,40 +106,27 @@ export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention
           meta: `${p.kind === 'proto' ? 'Ganzes Protokoll' : 'Ganzes Dokument'} · ${p.folder ?? 'Ohne Ordner'}`,
           day: n,
           open: () => onOpen(p),
-          done: () => setDeadline(p.id, p.deadline, true),
+          done: p.may_edit ? () => setDeadline(p.id, p.deadline, true) : undefined,
           doneLabel: 'Als erledigt markieren'
         };
       }),
     ...tasks
       .filter((t) => !isNew(t))
-      .map((t) => {
-        const n = daysTo(t.due!);
-        return {
-          key: 't' + t.id,
-          sort: n,
-          ic: 'check' as const,
-          lead: 'Termin',
-          text: t.text || 'Aufgabe ohne Text',
-          meta: `${t.title || 'Ohne Titel'} · ${t.folder ?? 'Ohne Ordner'}`,
-          day: n,
-          open: () => onOpen({ id: t.page_id, kind: t.kind }),
-          done: () => setTaskDone(t.id, true),
-          doneLabel: 'Als erledigt markieren'
-        };
-      })
+      .map((t) => ({
+        ...openTask(t),
+        sort: daysTo(t.due!),
+        ic: 'check' as const,
+        lead: 'Termin',
+        meta: `${t.title || 'Ohne Titel'} · ${t.folder ?? 'Ohne Ordner'}`
+      }))
   ].filter((x) => x.day! <= 1);
   const fresh: Feed[] = [
     ...tasks.filter(isNew).map((t) => ({
-      key: 't' + t.id,
+      ...openTask(t),
       sort: -2000,
       ic: 'check' as const,
       lead: 'Aufgabe für dich:',
-      text: t.text || 'Aufgabe ohne Text',
-      meta: `${t.title || 'Ohne Titel'} · ${t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : t.kind === 'proto' ? 'aus dem Protokoll' : 'aus dem Dokument'}`,
-      day: t.due ? daysTo(t.due) : undefined,
-      open: () => onOpen({ id: t.page_id, kind: t.kind }),
-      done: () => setTaskDone(t.id, true),
-      doneLabel: 'Als erledigt markieren'
+      meta: `${t.title || 'Ohne Titel'} · ${t.created_by && t.created_by !== userId && t.by_name ? `von ${t.by_name}` : t.kind === 'proto' ? 'aus dem Protokoll' : 'aus dem Dokument'}`
     })),
     ...mentions.map((m) => ({
       key: 'm' + m.id,

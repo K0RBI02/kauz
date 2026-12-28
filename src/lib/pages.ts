@@ -176,6 +176,9 @@ export async function deleteFolder(id: string) {
 
 // ── Seiten ─────────────────────────────────────────────────────────────────
 
+/** SQL value: meine Rolle für die Seite p, im Bereich, sonst über eine Einzelfreigabe. Erwartet 2× userId. */
+export const MY_ROLE = `coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
+                     (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?))`;
 /** SQL condition: may I move, trash and restore page p? Not with a share of a single page. Expects my user ID. */
 export const MAY_FILE = `EXISTS (SELECT 1 FROM workspace_members me WHERE me.workspace_id = p.workspace_id AND me.user_id = ? AND me.role <> 'viewer')`;
 
@@ -303,71 +306,6 @@ export async function search(input: string): Promise<SearchHit[]> {
      WHERE title LIKE ? AND trash_at IS NULL LIMIT 50`,
     [`%${q}%`]
   );
-}
-
-// ── Aufgaben ───────────────────────────────────────────────────────────────
-
-export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null; due?: string | null };
-
-/**
- * Gleicht die Aufgaben-Tabelle mit den Checklisten-Punkten eines Protokolls ab.
- * Die ID eines Punkts ist seine 16-stellige ID im Dokument.
- */
-export async function syncTasks(pageId: string, workspaceId: string, userId: string, items: TaskItem[]) {
-  // Nur echte Konten als Zuständige speichern; Gäste und „alle“ bleiben ohne
-  const isUser = (a: string | null | undefined) => !!a && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a);
-  // „alle“ als Chip: in der Aufgabe als „@alle“ vermerken, damit sie im Eingang aller landet
-  items = items.map((i) => ({
-    ...i,
-    text: i.assignee === 'alle' && !/@alle\b/i.test(i.text) ? `@alle ${i.text}` : i.text,
-    assignee: isUser(i.assignee) ? i.assignee : null
-  }));
-  const rows = await db.getAll<{ id: string; text: string; done: number; assignee_id: string | null; due: string | null }>(
-    'SELECT id, text, done, assignee_id, due FROM tasks WHERE page_id = ?',
-    [pageId]
-  );
-  const have = new Map(rows.map((r) => [r.id, r]));
-  const keep = new Set(items.map((i) => i.id));
-  const t = now();
-  const changes = items.filter((i) => {
-    const r = have.get(i.id);
-    return (
-      !r ||
-      r.text !== i.text ||
-      !!r.done !== i.done ||
-      (r.assignee_id ?? null) !== (i.assignee ?? null) ||
-      (i.due !== undefined && (r.due ?? null) !== (i.due ?? null))
-    );
-  });
-  const gone = rows.filter((r) => !keep.has(r.id));
-  if (!changes.length && !gone.length) return;
-  await db.writeTransaction(async (tx) => {
-    for (const i of changes) {
-      if (have.has(i.id)) {
-        await tx.execute('UPDATE tasks SET text = ?, done = ?, assignee_id = ?, due = coalesce(?, due), updated_at = ? WHERE id = ?', [
-          i.text,
-          i.done ? 1 : 0,
-          i.assignee ?? null,
-          i.due === undefined ? null : i.due,
-          t,
-          i.id
-        ]);
-        if (i.due === null) await tx.execute('UPDATE tasks SET due = NULL WHERE id = ?', [i.id]);
-      } else {
-        await tx.execute(
-          `INSERT INTO tasks (id, page_id, workspace_id, text, done, assignee_id, due, created_by, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [i.id, pageId, workspaceId, i.text, i.done ? 1 : 0, i.assignee ?? null, i.due ?? null, userId, t, t]
-        );
-      }
-    }
-    for (const r of gone) await tx.execute('DELETE FROM tasks WHERE id = ?', [r.id]);
-  });
-}
-
-/** Aufgabe im Eingang abhaken (auch ohne das Protokoll zu öffnen). */
-export async function setTaskDone(id: string, done: boolean) {
-  await db.execute('UPDATE tasks SET done = ?, updated_at = ? WHERE id = ?', [done ? 1 : 0, now(), id]);
 }
 
 // ── Teil-Links ─────────────────────────────────────────────────────────────

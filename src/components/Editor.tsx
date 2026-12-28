@@ -11,8 +11,8 @@ import { usePageDoc, type Props } from '../editor/usePageDoc';
 import { migrateDoc } from '../editor/migrate';
 import { useTableCopies } from '../editor/tables';
 import { useUndo } from '../editor/undo';
-import { ChecklistLayer, docTasks, type Person } from '../editor/checklist';
-import { syncTasks } from '../lib/pages';
+import { ChecklistLayer, type Person } from '../editor/checklist';
+import { useTaskSync } from '../editor/taskSync';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 
 type EProps = Props & { onReady?: (e: TEditor | null) => void; people?: Person[] };
@@ -45,9 +45,7 @@ function LoadedEditor({
   people?: Person[];
   ids: Props;
 }) {
-  const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const idsRef = useRef(ids);
-  idsRef.current = ids;
+  const saveTasks = useTaskSync(ids);
   const editor = useEditor(
     {
       editable: !readOnly,
@@ -55,17 +53,11 @@ function LoadedEditor({
       editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de', 'aria-label': 'Dokumentinhalt' } },
       onUpdate: ({ editor: e, transaction }) => {
         // Checklisten-Punkte mit Person/Termin als Aufgaben ablegen (nur eigene Änderungen)
-        if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;
-        clearTimeout(taskTimer.current);
-        taskTimer.current = setTimeout(() => {
-          const { pageId, workspaceId, userId } = idsRef.current;
-          syncTasks(pageId, workspaceId, userId, docTasks(e.state.doc)).catch((err) => console.error('Aufgaben abgleichen', err));
-        }, 800);
+        if (!transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) saveTasks(e);
       }
     },
     [ydoc]
   );
-  useEffect(() => () => clearTimeout(taskTimer.current), []);
   useTableCopies(editor);
   useUndo(editor);
   useEffect(() => {

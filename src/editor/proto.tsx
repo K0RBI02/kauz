@@ -14,12 +14,13 @@ import { Plugin } from '@tiptap/pm/state';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { rid } from '../lib/ids';
-import { createPage, saveUpdate, syncTasks } from '../lib/pages';
+import { createPage, saveUpdate } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
 import { useUndo } from './undo';
 import { isGuest, useKnownPeople } from '../ui/protoPeople';
 import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions, TYPED_MENTION } from '../ui/mention';
+import { useTaskSync, withNewIds } from './taskSync';
 
 /*
  * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
@@ -139,6 +140,7 @@ const Line = Node.create<{ members: () => Member[] }>({
     // Jede Zeile braucht eine eindeutige ID und eine Uhrzeit (auch nach Einfügen/Teilen).
     return [
       new Plugin({
+        props: { transformPasted: withNewIds },
         appendTransaction: (trs, _old, state) => {
           if (!trs.some((tr) => tr.docChanged && !tr.getMeta(ySyncPluginKey))) return null;
           const seen = new Set<string>();
@@ -356,7 +358,7 @@ function LoadedProto({
   onLines?: (l: LineInfo[]) => void;
   editorRef?: React.MutableRefObject<ProtoApi | null>;
 }) {
-  const taskTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const saveTasks = useTaskSync({ pageId, workspaceId, userId });
   // Wer sich mit „@“ zuweisen lässt: Mitglieder, alle bekannten Personen und die Gäste aus „Dabei“
   const known = useKnownPeople(userId);
   const [guests, setGuests] = useState<string[]>([]);
@@ -406,21 +408,14 @@ function LoadedProto({
       },
       onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
       onUpdate: ({ editor, transaction }) => {
-        const lines = linesOf(editor.state.doc);
-        onLines?.(lines);
+        onLines?.(linesOf(editor.state.doc));
         // Aufgaben-Tabelle nur bei eigenen Änderungen abgleichen, nicht bei eingehenden
-        if (transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) return;
-        clearTimeout(taskTimer.current);
-        taskTimer.current = setTimeout(() => {
-          const items = lines.filter((l) => l.kind === 'task' && l.id).map((l) => ({ id: l.id, text: l.text.trim(), done: l.done, assignee: l.assignee }));
-          syncTasks(pageId, workspaceId, userId, items).catch((e) => console.error('Aufgaben abgleichen', e));
-        }, 800);
+        if (!transaction.getMeta(ySyncPluginKey)?.isChangeOrigin) saveTasks(editor);
       }
     },
     [ydoc, readOnly]
   );
 
-  useEffect(() => () => clearTimeout(taskTimer.current), []);
   useUndo(editor);
 
   // „@…“ vor dem Cursor erkennen und die Auswahl am Cursor zeigen
