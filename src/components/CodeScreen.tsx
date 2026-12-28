@@ -20,6 +20,7 @@ export function CodeScreen({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [val, setVal] = useState('');
   const [typeCode, setTypeCode] = useState(false);
+  const [offline, setOffline] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
 
@@ -52,9 +53,13 @@ export function CodeScreen({ session }: { session: Session }) {
     let alive = true;
     const poll = async () => {
       const r = await myRequest().catch(() => null);
-      if (!alive || !r) return;
+      if (!alive) return;
+      setOffline(!r);
+      if (!r) return;
       setReq(r);
       if (r.status === 'ok') finish();
+      // There was no connection while signing in, so the server doesn't know about it yet
+      else if (r.status === 'missing' && (await openSession(session)) === 'ok') finish();
     };
     poll();
     const t = setInterval(poll, 2500);
@@ -202,7 +207,7 @@ export function CodeScreen({ session }: { session: Session }) {
                 {req?.num ?? '··'}
               </p>
               <p className="tfa-wait">
-                <span className="tfa-dot" aria-hidden="true" /> Warte auf Bestätigung …
+                <span className="tfa-dot" aria-hidden="true" /> {offline ? 'Keine Verbindung. Zum Bestätigen braucht es Internet.' : 'Warte auf Bestätigung …'}
               </p>
               <button
                 type="button"

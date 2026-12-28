@@ -15,8 +15,25 @@ export const configMissing = !SUPABASE_URL || !SUPABASE_ANON_KEY || !POWERSYNC_U
 
 export const supabase = createClient(SUPABASE_URL || 'http://missing', SUPABASE_ANON_KEY || 'missing');
 
+/** Where supabase-js keeps the session. Readable offline, too. */
+const storageKey = () => (supabase.auth as unknown as { storageKey: string }).storageKey;
+
+function storedSession(): Session | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(storageKey()) ?? 'null') as Session | null;
+    return s?.access_token && s.refresh_token && s.user?.id ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+const isFresh = (s: Session) => (s.expires_at ?? 0) * 1000 - Date.now() > 30_000;
+
+let lastPushed = '';
+
 /** Reicht die Supabase-Session an Rust weiter (Token für PowerSync + Uploads). */
 async function pushSession(session: Session | null) {
+  lastPushed = session?.access_token ?? '';
   await invoke('set_session', {
     session: session
       ? {
@@ -50,6 +67,10 @@ function fmtErr(e: unknown) {
   }
 }
 
+/** `paused`: disconnected on purpose in the sync details. */
+let running = false;
+let paused = false;
+
 /** Startet den Sync (läuft in Rust weiter, bis `disconnect` kommt). */
 export async function connect() {
   try {
@@ -57,9 +78,12 @@ export async function connect() {
     syncInfo.step = 'lokale Datenbank öffnen';
     await initDb();
     syncInfo.step = 'mit PowerSync verbinden';
+    paused = false;
+    running = true;
     await invoke('connect', { handle: db.rustHandle });
     syncInfo.step = 'verbunden, warte auf Daten';
   } catch (e) {
+    running = false;
     syncInfo.error = `${syncInfo.step}: ${fmtErr(e)}`;
     throw e;
   }
@@ -67,6 +91,8 @@ export async function connect() {
 
 /** Trennt den Sync – zum Offline-Testen, ohne WLAN auszuschalten. */
 export async function disconnect() {
+  running = false;
+  paused = true;
   await invoke('disconnect', { handle: db.rustHandle });
 }
 
@@ -196,6 +222,7 @@ function show(session: Session | null, gate: Gate) {
 
 /** Nach der Freigabe: Sync starten und offene Einladungen annehmen. */
 async function startSync() {
+  if (running) return;
   syncInfo.step = 'Anmeldung freigegeben';
   await connect().catch((e) => console.error('connect fehlgeschlagen', e));
   supabase.rpc('accept_invites').then(
@@ -212,8 +239,20 @@ export async function unlock(session: Session) {
 }
 
 async function handle(event: AuthChangeEvent, session: Session | null) {
+  if (!session) {
+    // Started offline with an expired token, supabase-js reports no session although it is still stored
+    const kept = event === 'SIGNED_OUT' ? null : storedSession();
+    if (kept) {
+      if (!cur) show(kept, 'code');
+      return;
+    }
+    running = false;
+    await pushSession(null);
+    if (cur) invoke('disconnect', { handle: db.rustHandle }).catch(() => {});
+    return show(null, 'checking');
+  }
+
   await pushSession(session);
-  if (!session) return show(null, 'checking');
   const sid = sessionIdOf(session);
 
   if (!cur || cur.sid !== sid || cur.session.user.id !== session.user.id) {
@@ -228,6 +267,7 @@ async function handle(event: AuthChangeEvent, session: Session | null) {
   const was = cur.gate;
   show(session, was);
   if (was === 'ok') {
+    if (!running && !paused) await startSync();
     if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') recheck();
   } else if (was === 'code' && event !== 'MFA_CHALLENGE_VERIFIED' && (await openSession(session)) === 'ok') await unlock(session);
 }
@@ -248,13 +288,38 @@ export function startAuthSync(onSession: (s: Session | null, gate: Gate) => void
   started = true;
   onChange = onSession;
 
+  // Signed in and approved before: show the pages right away. An expired token is refreshed once there is a connection.
+  const s = storedSession();
+  const sid = sessionIdOf(s);
+  if (s && sid && localStorage.getItem(gateKey(sid)) === 'ok')
+    later(async () => {
+      show(s, 'ok');
+      await pushSession(s);
+      if (isFresh(s)) await startSync();
+    });
+
   supabase.auth.onAuthStateChange((event, session) => {
     // Supabase-Callbacks nicht blockieren (sonst Deadlock im Auth-Client)
     setTimeout(() => later(() => handle(event, session)));
   });
 
   // Rust meldet abgelehnte Tokens → Session erneuern, `onAuthStateChange` reicht sie weiter.
+  let asked = 0;
   listen('kauz://token-invalid', () => {
+    const now = storedSession();
+    if (now && now.access_token !== lastPushed) return void pushSession(now); // refreshed in the meantime
+    if (Date.now() - asked < 20_000) return;
+    asked = Date.now();
     supabase.auth.refreshSession().catch((e) => console.warn('Refresh fehlgeschlagen', e));
   });
+  // Connects as soon as there is a network. supabase-js would wait a whole minute after a failed attempt.
+  const retry = () => {
+    const s = storedSession();
+    if (!s || !cur || running || paused || navigator.onLine === false) return;
+    if (isFresh(s)) return void later(() => handle('TOKEN_REFRESHED', s));
+    (supabase.auth as unknown as { lastRefreshFailure: unknown }).lastRefreshFailure = null;
+    supabase.auth.refreshSession().catch(() => {});
+  };
+  window.addEventListener('online', retry);
+  setInterval(retry, 15_000);
 }

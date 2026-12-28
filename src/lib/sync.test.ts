@@ -83,3 +83,28 @@ describe('coming back to the foreground', () => {
     expect(shown.at(-1)).toBe('code');
   });
 });
+
+describe('starting without a connection', () => {
+  const expired = () => {
+    localStorage.setItem('session', JSON.stringify(session('s1', 'anna', -HOUR)));
+    localStorage.setItem('kauz.gate.s1', 'ok');
+  };
+
+  it('shows the pages with an expired token and connects once there is a new one', async () => {
+    expired();
+    const { shown, report } = await start();
+    expect(shown).toEqual(['ok']);
+    await report('INITIAL_SESSION', null);
+    expect(shown).toEqual(['ok']);
+    expect(connects()).toBe(0);
+    await report('TOKEN_REFRESHED', session('s1', 'anna'));
+    expect(connects()).toBe(1);
+  });
+
+  it('still signs out when the server ends the session', async () => {
+    expired();
+    const { shown, report } = await start();
+    await report('SIGNED_OUT', null);
+    expect(shown.at(-1)).toBe('none');
+  });
+});
