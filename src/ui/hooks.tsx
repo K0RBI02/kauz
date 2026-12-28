@@ -65,7 +65,11 @@ export function go(to: string) {
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(location.hash));
   useEffect(() => {
-    const on = () => setRoute(parseRoute(location.hash));
+    const on = () => {
+      // Titles, table names and sources are saved on blur, which doesn't happen if the field just disappears
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      setRoute(parseRoute(location.hash));
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);

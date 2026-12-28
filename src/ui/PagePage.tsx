@@ -491,6 +491,10 @@ function Hdr({
 function Title({ id, title, readOnly, kind }: { id: string; title: string; readOnly: boolean; kind: PageKind }) {
   const ref = useRef<HTMLHeadingElement>(null);
   const editing = useRef(false);
+  const saved = useRef(title);
+  saved.current = title;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   useEffect(() => {
     if (ref.current && !editing.current && ref.current.textContent !== title) ref.current.textContent = title;
@@ -509,10 +513,11 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const commit = () => {
-    editing.current = false;
-    const t = (ref.current?.textContent ?? '').replace(/\s+/g, ' ').trim();
-    if (t !== title) renamePage(id, t);
+  const save = () => {
+    clearTimeout(timer.current);
+    if (!ref.current) return;
+    const t = (ref.current.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (t !== saved.current) renamePage(id, t);
   };
 
   return (
@@ -524,7 +529,14 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
       data-ph={kind === 'proto' ? 'Titel der Besprechung' : 'Titel'}
       spellCheck
       onFocus={() => (editing.current = true)}
-      onBlur={commit}
+      onInput={() => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(save, 800);
+      }}
+      onBlur={() => {
+        editing.current = false;
+        save();
+      }}
       onPaste={(e) => {
         e.preventDefault();
         document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '));
