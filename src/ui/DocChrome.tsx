@@ -2,15 +2,16 @@
 import { isApp, printPage, savePdf } from '../lib/system';
 import { askUser } from '../lib/ask';
 import { AUTHOR_NAME } from '../lib/names';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
+import { anchorOf, anchorText, blocksOf, domOf, findBlock, type Block } from '../editor/commentAnchor';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
 import { initial, tone } from './people';
-import { MentionList, mentionName, mentionOptions, type MentionPerson } from './mention';
+import { isMentioned, MentionList, mentionName, mentionOptions, type MentionPerson } from './mention';
 import type { Ctx } from './platform';
 
 // ── kleine Bausteine ───────────────────────────────────────────────────────
@@ -1181,13 +1182,8 @@ export function Outline({ editor, source }: { editor: Editor | null; source?: { 
 
 type Cm = { id: string; anchor: string | null; body: string; author_id: string; author_name: string; created_at: string; resolved_at: string | null };
 
-/** Anker eines Absatzes: sein Textanfang. Robust genug, solange niemand den Anfang umschreibt. */
-export const anchorOf = (el: Element) => (el.textContent ?? '').trim().slice(0, 60);
-
-function blockFor(editor: Editor, anchor: string): HTMLElement | null {
-  const kids = Array.from(editor.view.dom.children) as HTMLElement[];
-  return kids.find((k) => anchor && anchorOf(k) === anchor) ?? kids.find((k) => anchor && anchorOf(k).startsWith(anchor.slice(0, 24))) ?? null;
-}
+/** Everything that was said about one block. Without a block the place is gone, but the comments are still open. */
+type Thread = { key: string; block?: Block; list: Cm[] };
 
 export function CommentLayer({
   editor,
@@ -1203,8 +1199,9 @@ export function CommentLayer({
   pageId: string;
   ctx: Ctx;
   people?: { user_id: string; name: string; email: string }[];
+  /** ID of the block that gets a new comment */
   compose: string | null;
-  setCompose: (a: string | null) => void;
+  setCompose: (id: string | null) => void;
   onAdd: (body: string, anchor: string) => void;
   onResolve: (id: string) => void;
 }) {
@@ -1214,8 +1211,7 @@ export function CommentLayer({
   );
   const [, bump] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const host = useRef<HTMLDivElement>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!editor) return;
     const r = () => bump((x) => x + 1);
@@ -1228,7 +1224,6 @@ export function CommentLayer({
       clearInterval(t);
     };
   }, [editor]);
-  useEffect(() => setDraft(''), [compose]);
   // Immer nur eine Karte offen; Klick daneben schließt sie (wie im Prototyp)
   useEffect(() => {
     if (compose) setOpen((o) => (o === compose ? o : null));
@@ -1245,30 +1240,35 @@ export function CommentLayer({
     return () => document.removeEventListener('mousedown', down, true);
   }, [open, compose, setCompose]);
 
-  const groups = useMemo(() => {
-    const g = new Map<string, Cm[]>();
-    rows.filter((r) => r.anchor).forEach((r) => g.set(r.anchor!, [...(g.get(r.anchor!) ?? []), r]));
-    if (compose && !g.has(compose)) g.set(compose, []);
-    return g;
-  }, [rows, compose]);
-
   if (!editor) return null;
-  const base = host.current?.getBoundingClientRect().top ?? 0;
-  const items = Array.from(groups.entries())
-    .map(([a, list]) => {
-      const el = blockFor(editor, a);
-      return el ? { a, list, top: el.getBoundingClientRect().top - base } : null;
-    })
-    .filter(Boolean) as { a: string; list: Cm[]; top: number }[];
+  const blocks = rows.length || compose ? blocksOf(editor) : [];
+  const threads = new Map<string, Thread>();
+  for (const r of rows) {
+    const block = findBlock(editor, r.anchor ?? '', blocks);
+    const key = block?.id ?? `gone ${r.anchor}`;
+    threads.set(key, { key, block, list: [...(threads.get(key)?.list ?? []), r] });
+  }
+  const fresh = blocks.find((b) => b.id === compose);
+  if (fresh && !threads.has(fresh.id)) threads.set(fresh.id, { key: fresh.id, block: fresh, list: [] });
+  const base = editor.view.dom.closest('.kart')?.getBoundingClientRect().top ?? 0;
+  let gone = 0;
 
   return (
-    <div ref={host} className="kcmlayer knp">
-      {items.map(({ a, list, top }) => {
+    <div className="kcmlayer knp">
+      {Array.from(threads.values(), ({ key: a, block, list }) => {
+        const top = block ? (domOf(editor, block)?.getBoundingClientRect().top ?? base) - base : gone++ * 40;
+        const draft = drafts[a] ?? '';
+        const setDraft = (v: string) => setDrafts((d) => ({ ...d, [a]: v }));
+        const send = () => {
+          onAdd(draft.trim(), block ? anchorOf(editor, block) : (list[0].anchor ?? ''));
+          setDraft('');
+          setCompose(null);
+        };
         const first = list[0];
         const showCard = open === a || compose === a;
         const t = first ? tone(first.author_id, ctx.userId) : tone(ctx.userId, ctx.userId);
         const others = Array.from(new Set(list.slice(1).map((c) => c.author_id))).filter((x) => x !== first?.author_id);
-        const me = list.some((c) => /@(alle|all)\b/i.test(c.body ?? '') || (!!ctx.name && (c.body ?? '').includes('@' + ctx.name.split(/\s/)[0])));
+        const me = list.some((c) => isMentioned(c.body ?? '', ctx.name));
         return (
           <div key={a} style={{ position: 'absolute', right: 22, top, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
             <button
@@ -1292,6 +1292,11 @@ export function CommentLayer({
             })}
             {showCard && (
               <div className="kpop kcmcard" onClick={(e) => e.stopPropagation()}>
+                {!block && (
+                  <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
+                    {anchorText(first.anchor ?? '') ? `Zu „${anchorText(first.anchor!)}“. Diese Stelle gibt es nicht mehr.` : 'Zur ganzen Seite'}
+                  </p>
+                )}
                 {list.map((c, i) => {
                   const ct = tone(c.author_id, ctx.userId);
                   return (
@@ -1315,12 +1320,10 @@ export function CommentLayer({
                   onChange={setDraft}
                   placeholder={first ? 'Antworten … (Enter)' : 'Was würdest du ändern? @ erwähnt jemanden'}
                   onKeyDown={(e) => {
-                    const send = first ? e.key === 'Enter' && !e.shiftKey : e.key === 'Enter' && (e.ctrlKey || e.metaKey);
-                    if (send && draft.trim()) {
+                    const done = first ? e.key === 'Enter' && !e.shiftKey : e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+                    if (done && draft.trim()) {
                       e.preventDefault();
-                      onAdd(draft.trim(), a);
-                      setDraft('');
-                      setCompose(null);
+                      send();
                     }
                     if (e.key === 'Escape') (setCompose(null), setOpen(null));
                   }}
@@ -1344,11 +1347,7 @@ export function CommentLayer({
                   <button
                     className="kd ksmall"
                     disabled={!draft.trim()}
-                    onClick={() => {
-                      onAdd(draft.trim(), a);
-                      setDraft('');
-                      setCompose(null);
-                    }}
+                    onClick={send}
                   >
                     {first ? 'Antworten' : 'Kommentieren'}
                   </button>
@@ -1393,8 +1392,7 @@ export function Dock({
     `SELECT c.id, c.anchor, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.resolved_at FROM comments c WHERE page_id = ? AND resolved_at IS NULL ORDER BY created_at DESC`,
     [pageId]
   );
-  const first = (ctx.name || '').split(/\s/)[0];
-  const forMe = rows.filter((r) => r.author_id !== ctx.userId && (/@(alle|all)\b/i.test(r.body ?? '') || (!!first && (r.body ?? '').includes('@' + first))));
+  const forMe = rows.filter((r) => r.author_id !== ctx.userId && isMentioned(r.body ?? '', ctx.name));
   const shown = tab === 'me' ? forMe : rows;
   const canEdit = mode === 'edit';
   const B = ({ label, d, run, extra }: { label: string; d: ReactNode; run: () => void; extra?: string }) => (
@@ -1520,9 +1518,10 @@ export function Dock({
                   className="ki kcmrow"
                   onClick={() => {
                     list.close();
-                    if (!editor || !c.anchor) return;
-                    const el = blockFor(editor, c.anchor);
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    if (!editor) return;
+                    const block = findBlock(editor, c.anchor ?? '');
+                    if (block) domOf(editor, block)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    else window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                 >
                   <span className="kav26" style={{ background: t.bg, color: t.fg }}>

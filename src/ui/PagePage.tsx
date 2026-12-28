@@ -6,6 +6,7 @@ import type { Editor as TEditor } from '@tiptap/react';
 import { Editor } from '../components/Editor';
 import { ProtoEditor, protoToDoc, type LineInfo, type Member, type ProtoApi } from '../editor/proto';
 import { Dictate } from '../editor/Dictate';
+import { blocksOf, blockText, domOf } from '../editor/commentAnchor';
 import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, reopenMeeting, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
 import { ago, go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
@@ -15,7 +16,6 @@ import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause 
 import { initial, tone } from './people';
 import type * as Y from 'yjs';
 import {
-  anchorOf,
   AuthorsChip,
   CommentLayer,
   CreatedChip,
@@ -171,15 +171,12 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
     const isOwner = row.owner_id === userId;
     const startComment = () => {
       if (!editor) return;
-      const { $from } = editor.state.selection;
-      const pos = $from.depth > 0 ? $from.before(1) : 0;
-      const el = editor.view.nodeDOM(pos) as HTMLElement | null;
-      const a = el && el.nodeType === 1 ? anchorOf(el) : '';
-      if (!a) {
-        toast('Klick erst in einen Absatz, dann auf „Kommentieren“.');
-        return;
-      }
-      setCompose(a);
+      // Typing in a table does not move the selection of the editor
+      const field = document.activeElement?.closest('.kbody > *');
+      const blocks = blocksOf(editor);
+      const block = blocks.find((b) => field && domOf(editor, b) === field) ?? blocks[editor.state.selection.$from.index(0)];
+      if (block && blockText(editor, block)) setCompose(block.id);
+      else toast('Klick erst in einen Absatz, dann auf „Kommentieren“.');
     };
     return (
       <>
@@ -221,7 +218,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             onClick={(e) => {
               if (effMode !== 'comment' || !editor) return;
               const t = (e.target as HTMLElement).closest('.kbody > *');
-              if (t && t.parentElement === editor.view.dom) setCompose(anchorOf(t));
+              const block = blocksOf(editor).find((b) => domOf(editor, b) === t);
+              if (block && blockText(editor, block)) setCompose(block.id);
             }}
           >
             {effMode !== 'read' && (
