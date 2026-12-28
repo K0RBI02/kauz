@@ -217,6 +217,73 @@ function parseGrid(s) {
 		return null;
 	}
 }
+/** Index der passenden schließenden Klammer (Text in Anführungszeichen zählt nicht), -1 wenn keine. */
+function closeParen(s, open) {
+	let d = 0;
+	let q = false;
+	for (let i = open; i < s.length; i++) {
+		const ch = s[i];
+		if (ch === "\"") q = !q;
+		else if (!q && ch === "(") d++;
+		else if (!q && ch === ")" && --d === 0) return i;
+	}
+	return -1;
+}
+/** An einem Zeichen auf oberster Ebene teilen (nicht in Klammern, nicht in Anführungszeichen). */
+function splitTop(s, sep) {
+	const out = [];
+	let d = 0;
+	let q = false;
+	let cur = "";
+	for (const ch of s) {
+		if (ch === "\"") q = !q;
+		else if (!q && ch === "(") d++;
+		else if (!q && ch === ")") d--;
+		if (ch === sep && !q && d === 0) {
+			out.push(cur);
+			cur = "";
+		} else cur += ch;
+	}
+	out.push(cur);
+	return out;
+}
+/** Vergleich auf oberster Ebene finden: >=, <=, <>, >, <, = */
+function splitCmp(s) {
+	let d = 0;
+	let q = false;
+	for (let i = 0; i < s.length; i++) {
+		const ch = s[i];
+		if (ch === "\"") q = !q;
+		else if (!q && ch === "(") d++;
+		else if (!q && ch === ")") d--;
+		else if (!q && d === 0 && (ch === "<" || ch === ">" || ch === "=")) {
+			const two = s.slice(i, i + 2);
+			const op = two === ">=" || two === "<=" || two === "<>" ? two : ch;
+			return [
+				s.slice(0, i),
+				op,
+				s.slice(i + op.length)
+			];
+		}
+	}
+	return null;
+}
+/** letzter Aufruf „WENN(“ außerhalb von Anführungszeichen – das ist immer ein innerster */
+function lastWenn(s) {
+	let q = false;
+	let at = -1;
+	for (let i = 0; i < s.length; i++) if (s[i] === "\"") q = !q;
+	else if (!q && /^WENN\(/i.test(s.slice(i, i + 5)) && !/[A-Za-z0-9_ÄÖÜäöüß]/.test(s[i - 1] ?? "")) at = i;
+	return at;
+}
+const hasWenn = (s) => lastWenn(s) >= 0;
+/**
+* Kreisbezüge erkennen statt die Tiefe zu begrenzen: welche Zellen (über alle Tabellen) gerade
+* berechnet werden. Trifft eine Rechnung wieder auf eine davon, ist es ein Kreis → #FEHLER.
+*/
+const visiting = /* @__PURE__ */ new Set();
+/** nur gegen einen Überlauf des Aufrufstapels bei extrem langen Ketten */
+const MAX_CHAIN = 1500;
 /** ext: die anderen Tabellen im Dokument, für Bezüge wie „=Anbieter!B3“ */
 function calc(g, ext) {
 	const nR = g.rows.length;
@@ -238,16 +305,127 @@ function calc(g, ext) {
 		}
 		return "";
 	};
+	const memo = /* @__PURE__ */ new Map();
+	let warmed = false;
+	const warm = (depth) => {
+		warmed = true;
+		for (let row = 2; row <= footRow; row++) for (let ci = 0; ci < g.cols.length; ci++) if (rawAt(ci, row).trim().startsWith("=")) evalCell(ci, row, depth);
+	};
 	const evalCell = (ci, row, depth = 0) => {
 		const raw = rawAt(ci, row).trim();
 		if (!raw.startsWith("=")) return num(raw);
-		if (depth > 10) return NaN;
-		if (/["&]/.test(raw)) return 0;
-		return evalExpr(raw.slice(1), depth);
+		if (!warmed && nR > 8 && visiting.size === 0) warm(depth);
+		const k = row * 64 + ci;
+		const hit = memo.get(k);
+		if (hit !== void 0) return hit;
+		const key = g.name + "\0" + k;
+		if (visiting.has(key) || depth > MAX_CHAIN) return NaN;
+		visiting.add(key);
+		let v;
+		try {
+			let body = raw.slice(1);
+			if (hasWenn(body)) {
+				const r = resolveWenn(body, depth);
+				body = r ?? "";
+				if (r == null) v = NaN;
+				else if (/^\s*"[^"]*"\s*$/.test(r)) v = 0;
+				else v = /["&]/.test(r) ? 0 : evalExpr(r, depth);
+			} else v = /["&]/.test(raw) ? 0 : evalExpr(body, depth);
+		} catch (e) {
+			if (!(e instanceof RangeError)) throw e;
+			v = NaN;
+		} finally {
+			visiting.delete(key);
+		}
+		memo.set(k, v);
+		return v;
 	};
+	/** Wert für Vergleiche: Zahl, wo es eine ist, sonst der Text (ohne Fußnoten-Zeichen). */
+	const valueAt = (ci, row) => {
+		const raw = rawAt(ci, row).trim();
+		if (!raw.startsWith("=")) {
+			if (!raw) return "";
+			return looksNum(raw) ? num(raw) : raw.replace(FN, "").trim();
+		}
+		let body = raw.slice(1);
+		if (hasWenn(body)) {
+			const r = resolveWenn(body, 0);
+			if (r == null) return NaN;
+			const lit = /^\s*"([^"]*)"\s*$/.exec(r);
+			if (lit) return lit[1];
+			body = r;
+		}
+		if (/["&]/.test(body)) return display(ci, row);
+		return evalCell(ci, row);
+	};
+	/**
+	* Alle WENN(Bedingung; dann; sonst) von innen nach außen auflösen. Ergebnis ist der Rest der Formel,
+	* in dem jedes WENN durch seine Zahl „(…)“ oder seinen Text „"…"“ ersetzt ist; null bei Fehler.
+	*/
+	function resolveWenn(body0, depth) {
+		let body = noStrayEq(body0);
+		for (let guard = 0; guard < 100; guard++) {
+			const at = lastWenn(body);
+			if (at < 0) return body;
+			const open = at + 4;
+			const close = closeParen(body, open);
+			if (close < 0) return null;
+			const args = splitTop(body.slice(open + 1, close), ";");
+			if (args.length < 2 || args.length > 3) return null;
+			const cond = evalCond(args[0], depth);
+			if (cond == null) return null;
+			const v = argValue(cond ? args[1] : args[2] ?? "\"\"", depth);
+			if (typeof v === "number" && Number.isNaN(v)) return null;
+			const out = typeof v === "number" ? `(${js(v)})` : `"${v.replace(/"/g, "")}"`;
+			body = body.slice(0, at) + out + body.slice(close + 1);
+		}
+		return null;
+	}
+	/** Wert eines Arguments: Text in Anführungszeichen, eine Zelle (Zahl oder Text) oder eine Rechnung. */
+	function argValue(t0, depth) {
+		const t = t0.trim();
+		if (!t) return "";
+		const lit = /^"([^"]*)"$/.exec(t);
+		if (lit) return lit[1];
+		const one = new RegExp(`^(?:(${NM})!)?([A-Za-z])(\\d+)$`).exec(t);
+		if (one) {
+			const [, nm, c, r] = one;
+			const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? self : ext?.byName(nm);
+			return T ? T.valueAt(colIdx(c.toUpperCase()), +r) : NaN;
+		}
+		if (/["&]/.test(t)) return textFormula(t) ?? NaN;
+		return evalExpr(t, depth + 1);
+	}
+	/** Bedingung: „A2>3“, „B2="ja"“, „C2<>D2“; ohne Vergleich zählt eine Zahl ungleich 0 als erfüllt. */
+	function evalCond(c, depth) {
+		const parts = splitCmp(c);
+		if (!parts) {
+			const v = argValue(c, depth);
+			if (typeof v === "number") return Number.isNaN(v) ? null : v !== 0;
+			const u = v.trim().toUpperCase();
+			return u === "WAHR" ? true : u === "FALSCH" || u === "" ? false : null;
+		}
+		const [l, op, r] = parts;
+		if (!l.trim() || !r.trim()) return null;
+		let a = argValue(l, depth);
+		let b = argValue(r, depth);
+		if (typeof a === "number" && Number.isNaN(a) || typeof b === "number" && Number.isNaN(b)) return null;
+		if (a === "" && typeof b === "number") a = 0;
+		if (b === "" && typeof a === "number") b = 0;
+		let cmp;
+		if (typeof a === "number" && typeof b === "number") cmp = a === b ? 0 : a < b ? -1 : 1;
+		else cmp = String(a).localeCompare(String(b), "de", { sensitivity: "base" });
+		return op === "=" ? cmp === 0 : op === "<>" ? cmp !== 0 : op === "<" ? cmp < 0 : op === ">" ? cmp > 0 : op === "<=" ? cmp <= 0 : cmp >= 0;
+	}
 	/** Rechenausdruck ohne „=“ auswerten (Bezüge, SUMME/MIN/MAX/MITTELWERT/ANZAHL, Grundrechenarten). */
-	function evalExpr(body, depth = 0) {
-		let ex = noStrayEq(body).toUpperCase();
+	function evalExpr(body0, depth = 0) {
+		let body = noStrayEq(body0);
+		if (hasWenn(body)) {
+			const r = resolveWenn(body, depth);
+			if (r == null || /"/.test(r)) return NaN;
+			body = r;
+		}
+		let ex = body.toUpperCase();
 		let bad = false;
 		const at = (nm, x, y) => {
 			if (!nm || nm.toLowerCase() === g.name.toLowerCase()) return evalCell(x, y, depth + 1);
@@ -265,6 +443,7 @@ function calc(g, ext) {
 				const bare = r.replace(/\s*\[\^\d{1,3}\]/g, "").replace(/[€%\s]/g, "");
 				if (!bare || isNaN(parseFloat(bare.replace(/\./g, "").replace(",", ".")))) return null;
 			}
+			if (!all && r.startsWith("=") && /["&]/.test(r) && typeof (T ?? self).valueAt(x, y) === "string") return null;
 			const v = at(nm, x, y);
 			if (Number.isNaN(v)) {
 				bad = true;
@@ -327,6 +506,14 @@ function calc(g, ext) {
 		if (isF && raw.includes("§BEZUG")) return "#BEZUG";
 		const isFoot = row === footRow;
 		const f = fmtOf(row - 2, ci, isFoot);
+		const wenn = isF && hasWenn(raw);
+		if (wenn) {
+			const r = resolveWenn(raw.trim().slice(1), 0);
+			if (r == null) return "#FEHLER";
+			const lit = /^\s*"([^"]*)"\s*$/.exec(r);
+			if (lit) return lit[1];
+			if (/["&]/.test(r)) return textFormula(r) ?? "#FEHLER";
+		}
 		if (isF) {
 			const one = new RegExp(`^=\\s*(?:(${NM})!)?([A-Za-z])(\\d+)\\s*$`).exec(raw.trim());
 			if (one) {
@@ -336,17 +523,18 @@ function calc(g, ext) {
 				const x = colIdx(c.toUpperCase());
 				const y = +r;
 				if (!(x === ci && y === row && !T)) {
-					if (oneDepth > 8) return "#FEHLER";
-					oneDepth++;
+					const key = "d\0" + g.name + "\0" + (row * 64 + ci);
+					if (visiting.has(key) || visiting.size > MAX_CHAIN) return "#FEHLER";
+					visiting.add(key);
 					try {
 						return (T ?? self).display(x, y);
 					} finally {
-						oneDepth--;
+						visiting.delete(key);
 					}
 				}
 			}
 		}
-		if (isF && /["&]/.test(raw)) {
+		if (isF && !wenn && /["&]/.test(raw)) {
 			const t = textFormula(raw.trim().slice(1));
 			if (t != null) return t;
 		}
@@ -384,12 +572,13 @@ function calc(g, ext) {
 				const [, nm, c, r] = one;
 				const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? self : ext?.byName(nm);
 				if (!T) return "#FEHLER";
-				if (oneDepth > 8) return "#FEHLER";
-				oneDepth++;
+				const key = "t\0" + T.name + "\0" + (+r * 64 + colIdx(c.toUpperCase()));
+				if (visiting.has(key) || visiting.size > MAX_CHAIN) return "#FEHLER";
+				visiting.add(key);
 				try {
 					return T.display(colIdx(c.toUpperCase()), +r);
 				} finally {
-					oneDepth--;
+					visiting.delete(key);
 				}
 			}
 			const v = evalExpr(t);
@@ -404,14 +593,13 @@ function calc(g, ext) {
 		rawAt,
 		evalCell,
 		display,
+		valueAt,
 		fmtOf,
 		alOf,
 		stOf
 	};
 	return self;
 }
-/** Schutz gegen Kreisbezüge bei „=Zelle“-Übernahmen */
-let oneDepth = 0;
 const REFTOK = new RegExp(`(?:(${NM})!)?([A-Za-z])(\\d+|@|#)(?:\\s*:\\s*([A-Za-z])(\\d+|@|#))?`, "g");
 /**
 * Bezüge in einer Formel umschreiben. sel(name) entscheidet, ob ein Bezug (ohne Name: undefined) betroffen ist.
