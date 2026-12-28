@@ -31,6 +31,12 @@ export function findMention(people: MentionPerson[], query: string): MentionPers
   );
 }
 
+/** Is this person mentioned in the text, or everyone? Not in SQL, because lower() there only knows A to Z. */
+export function isMentioned(text: string, name: string): boolean {
+  const names = [name.split(/\s/)[0], ALL_ID].filter(Boolean).map((n) => n.normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(?<![\\p{L}\\d])@(?:${names.join('|')})(?!-?[\\p{L}\\d])`, 'iu').test(text.normalize('NFC'));
+}
+
 /** Die Auswahlliste selbst – eine Optik für alle Stellen. */
 export function MentionList({
   options,

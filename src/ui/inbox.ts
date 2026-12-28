@@ -1,8 +1,10 @@
 // Eingang: was heute und morgen fällig ist, und was neu für dich ist (Startseite und Handy).
+import { useMemo } from 'react';
 import type { PageKind } from '../lib/pages';
 import { AUTHOR_NAME } from '../lib/names';
 import { setDeadline, setTaskDone } from '../lib/pages';
 import { ago, useWatch } from './hooks';
+import { isMentioned } from './mention';
 
 export type InPage = { id: string; kind: PageKind; title: string; folder: string | null; deadline: string | null; deadline_done: number };
 export type InTask = {
@@ -33,15 +35,14 @@ export const TASKS_SQL = `SELECT t.id, t.text, t.page_id, p.kind, p.title, f.nam
 /** Offene Aufgaben (für mich oder von mir ohne Person) und Erwähnungen in Kommentaren. */
 export function useInboxData(userId: string, name: string) {
   const tasks = useWatch<InTask>(TASKS_SQL, [userId, userId]);
-  const first = (name || '').split(/\s/)[0].toLowerCase();
-  const mentions = useWatch<Mention>(
+  const comments = useWatch<Mention>(
     `SELECT c.id, c.body, c.author_id, ${AUTHOR_NAME}, c.created_at, c.page_id, p.kind, p.title
      FROM comments c JOIN pages p ON p.id = c.page_id
-     WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL
-       AND (lower(c.body) LIKE ? OR lower(c.body) LIKE '%@alle%')
-     ORDER BY c.created_at DESC LIMIT 20`,
-    [userId, first ? `%@${first}%` : '%@\u0000%']
+     WHERE c.resolved_at IS NULL AND c.author_id <> ? AND p.trash_at IS NULL AND c.body LIKE '%@%'
+     ORDER BY c.created_at DESC`,
+    [userId]
   );
+  const mentions = useMemo(() => comments.filter((c) => isMentioned(c.body, name)).slice(0, 20), [comments, name]);
   const pages = useWatch<InPage>(
     `SELECT p.id, p.kind, p.title, f.name AS folder, p.deadline, p.deadline_done
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id

@@ -4,7 +4,7 @@ vi.mock('@tauri-apps/api/path', () => ({ appDataDir: () => '' }));
 vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
 import { db } from '../lib/db';
 import { inboxItems, TASKS_SQL, type InTask } from './inbox';
-import { findMention, TYPED_MENTION } from './mention';
+import { findMention, isMentioned, TYPED_MENTION } from './mention';
 import { add, clear } from '../test/rows';
 
 const inDays = (n: number) => {
@@ -30,6 +30,19 @@ describe('tasks in the inbox', () => {
 
 describe('mentions', () => {
   const person = (name: string) => ({ user_id: name, name, email: name + '@x.de' });
+
+  it('reach people whose name starts with an umlaut', () => {
+    expect(isMentioned('Schau mal @Özgür bitte', 'Özgür Kaya')).toBe(true);
+    expect(isMentioned('@ärzte', 'Ärzte Team')).toBe(true);
+    expect(isMentioned('@Alle bitte lesen', 'Anna')).toBe(true);
+  });
+
+  it('do not reach people whose name is only a part of it', () => {
+    expect(isMentioned('@Annalena', 'Anna Berg')).toBe(false);
+    expect(isMentioned('@Anna-Lena', 'Anna Berg')).toBe(false);
+    expect(isMentioned('info@anna.de', 'Anna Berg')).toBe(false);
+    expect(isMentioned('@Anna, bitte', 'Anna Berg')).toBe(true);
+  });
 
   it('are found while typing, also with accents and hyphens', () => {
     const people = [person('Annabell Roth'), person('Anna-Lena Berg'), person('Anna Berg'), person('René Kurz')];
