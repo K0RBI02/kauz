@@ -617,7 +617,6 @@ function mapRefs(raw, sh, sel) {
 			const n1 = /^\d+$/.test(r1) ? +r1 : NaN;
 			const n2 = r2 && /^\d+$/.test(r2) ? +r2 : NaN;
 			if (c2) {
-				if (sh.range === "keep") return m;
 				if (sh.range && !isNaN(n1) && !isNaN(n2)) return pre + sh.range(c1.toUpperCase(), n1, c2.toUpperCase(), n2);
 				const a = isNaN(n1) ? c1.toUpperCase() + r1 : sh.cell(c1.toUpperCase(), n1);
 				const b = isNaN(n2) ? c2.toUpperCase() + r2 : sh.cell(c2.toUpperCase(), n2);
@@ -709,7 +708,8 @@ function deleteCol(G, at) {
 }
 /**
 * Nach einer Spalte sortieren. Bezüge auf Datenzeilen wandern mit ihrer Zeile mit (in dieser Tabelle
-* und – über die zurückgegebene Verschiebung – in anderen Modulen); Bereiche bleiben stehen.
+* und – über die zurückgegebene Verschiebung – in anderen Modulen), auch Bereiche innerhalb einer Zeile
+* wie „=SUMME(B2:D2)“. Bereiche über mehrere Zeilen („B2:B9“) bleiben stehen.
 * ext: die anderen Tabellen, damit auch Formeln mit Bezügen dorthin richtig sortiert werden.
 */
 function sortCol(G, ci, dir, ext) {
@@ -732,9 +732,10 @@ function sortCol(G, ci, dir, ext) {
 	});
 	const newPos = /* @__PURE__ */ new Map();
 	keyed.forEach((k, j) => newPos.set(k.i + 2, j + 2));
+	const at = (r) => newPos.get(r) ?? r;
 	const sh = {
-		cell: (c, r) => c + (newPos.get(r) ?? r),
-		range: "keep"
+		cell: (c, r) => c + at(r),
+		range: (c1, r1, c2, r2) => r1 === r2 ? `${c1}${at(r1)}:${c2}${at(r2)}` : `${c1}${r1}:${c2}${r2}`
 	};
 	G.rows = keyed.map((k) => k.r);
 	mapAll(G, sh);

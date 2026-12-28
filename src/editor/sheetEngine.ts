@@ -635,11 +635,11 @@ export function calc(g: Grid, ext?: Registry): Calc {
 
 /**
  * Verschiebung von Bezügen. cell: neuer Text für „C3“ (oder BAD_REF, wenn die Zelle weg ist).
- * range: neuer Text für „B2:B5“; 'keep' lässt Bereiche stehen, ohne range werden beide Enden einzeln verschoben.
+ * range: neuer Text für „B2:B5“; ohne range werden beide Enden einzeln verschoben.
  */
 export type Shift = {
   cell: (c: string, r: number) => string;
-  range?: ((c1: string, r1: number, c2: string, r2: number) => string) | 'keep';
+  range?: (c1: string, r1: number, c2: string, r2: number) => string;
 };
 /** frühere Bezeichnung, für bestehende Aufrufer */
 export type RefMap = Shift;
@@ -665,7 +665,6 @@ export function mapRefs(raw: string, sh: Shift, sel: (nm: string | undefined) =>
         const n1 = /^\d+$/.test(r1) ? +r1 : NaN;
         const n2 = r2 && /^\d+$/.test(r2) ? +r2 : NaN;
         if (c2) {
-          if (sh.range === 'keep') return m;
           if (sh.range && !isNaN(n1) && !isNaN(n2)) return pre + sh.range(c1.toUpperCase(), n1, c2.toUpperCase(), n2);
           const a = isNaN(n1) ? c1.toUpperCase() + r1 : sh.cell(c1.toUpperCase(), n1);
           const b = isNaN(n2) ? c2.toUpperCase() + r2 : sh.cell(c2.toUpperCase(), n2);
@@ -754,7 +753,8 @@ export function deleteCol(G: Grid, at: number): [Grid, Shift] | null {
 }
 /**
  * Nach einer Spalte sortieren. Bezüge auf Datenzeilen wandern mit ihrer Zeile mit (in dieser Tabelle
- * und – über die zurückgegebene Verschiebung – in anderen Modulen); Bereiche bleiben stehen.
+ * und – über die zurückgegebene Verschiebung – in anderen Modulen), auch Bereiche innerhalb einer Zeile
+ * wie „=SUMME(B2:D2)“. Bereiche über mehrere Zeilen („B2:B9“) bleiben stehen.
  * ext: die anderen Tabellen, damit auch Formeln mit Bezügen dorthin richtig sortiert werden.
  */
 export function sortCol(G: Grid, ci: number, dir: 1 | -1, ext?: Registry): [Grid, Shift] {
@@ -774,7 +774,8 @@ export function sortCol(G: Grid, ci: number, dir: 1 | -1, ext?: Registry): [Grid
   });
   const newPos = new Map<number, number>();
   keyed.forEach((k, j) => newPos.set(k.i + 2, j + 2));
-  const sh: Shift = { cell: (c, r) => c + (newPos.get(r) ?? r), range: 'keep' };
+  const at = (r: number) => newPos.get(r) ?? r;
+  const sh: Shift = { cell: (c, r) => c + at(r), range: (c1, r1, c2, r2) => (r1 === r2 ? `${c1}${at(r1)}:${c2}${at(r2)}` : `${c1}${r1}:${c2}${r2}`) };
   G.rows = keyed.map((k) => k.r);
   mapAll(G, sh);
   return [G, sh];

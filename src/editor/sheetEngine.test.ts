@@ -15,6 +15,7 @@ import {
   num,
   type Registry,
   renameRefs,
+  shiftNamedRefs,
   sortCol
 } from './sheetEngine';
 
@@ -194,5 +195,14 @@ describe('references follow edits', () => {
     const c = calc(out);
     expect(col(out, 0)).toEqual(['1', '2', '3', '']);
     expect([2, 3, 4, 5].map((r) => c.display(1, r))).toEqual(['2', '4', '6', '0']);
+  });
+
+  it('sort moves a range within a row, a range across rows stays', () => {
+    const g = table([['3', '30', '=SUMME(A2:B2)'], ['1', '10', '=SUMME(A3:B3)'], ['2', '20', '=SUMME(A2:A4)']]);
+    const [out, shift] = sortCol(g, 0, 1);
+    const c = calc(out);
+    expect([2, 3, 4].map((r) => c.display(2, r))).toEqual(['11', '6', '33']);
+    // A chart that points at the first row keeps pointing at the same data
+    expect(shiftNamedRefs('=SUMME(Tabelle1!A2:B2)', 'Tabelle1', shift)).toBe('=SUMME(Tabelle1!A4:B4)');
   });
 });
