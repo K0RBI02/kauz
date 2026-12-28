@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  arith,
   calc,
   type Calc,
   deleteCol,
@@ -66,16 +65,24 @@ describe('reading numbers', () => {
 });
 
 describe('calculator', () => {
+  const value = (src: string) => calc(table([['=' + src]])).evalCell(0, 2);
+
   it.each([
     ['2+3*4', 14],
     ['(2+3)*4', 20],
     ['2^3', 8],
     ['-2^2', 4],
     ['10/4', 2.5],
-    ['2--3', 5]
-  ])('%s', (src, value) => expect(arith(src)).toBe(value));
+    ['2--3', 5],
+    ['100/10%', 1000],
+    ['1.000*2', 2000],
+    ['1.234,5+1', 1235.5],
+    ['0.125*8', 1],
+    ['MAX(0;(5-2)*2)', 6],
+    ['SUMME (1;2)', 3]
+  ])('%s', (src, result) => expect(value(src)).toBe(result));
 
-  it.each(['1/0', '2+', '(1', 'alert(1)', ''])('rejects "%s"', (src) => expect(arith(src)).toBeNaN());
+  it.each(['1/0', '2+', '(1', 'alert(1)', '', '12.05.2026'])('rejects "%s"', (src) => expect(value(src)).toBeNaN());
 });
 
 describe('formulas', () => {
@@ -107,8 +114,21 @@ describe('WENN', () => {
     ['=WENN(B4="text";1;2)', '1'],
     ['=WENN(B3=0;"leer";"voll")', 'leer'],
     ['=WENN(A2>=10;WENN(B2<>4;1;2);3)+1', '3'],
-    ['=WENN(A2>;1;2)', '#FEHLER']
+    ['=WENN(A2>;1;2)', '#FEHLER'],
+    ['=WENN(1=1;"ja";1)*2', '#FEHLER'],
+    ['=WENN(1=1;B3;1)', ''],
+    ['=WENN(1=1;B3;1)+1', '1']
   ])('%s shows %s', (formula, text) => expect(show(formula)).toBe(text));
+
+  it('tells an empty cell from a zero', () => {
+    const c = calc(table([['', '=WENN(A2="";"leer";"voll")', '=WENN(A2=0;"null";"nein")'], ['0', '=WENN(A3="";"leer";"voll")', '=WENN(A3=0;"null";"nein")']]));
+    expect([c.display(1, 2), c.display(2, 2)]).toEqual(['leer', 'null']);
+    expect([c.display(1, 3), c.display(2, 3)]).toEqual(['voll', 'null']);
+  });
+
+  it('compares text taken over from another cell', () => {
+    expect(calc(table([['O2', '=A2', '=WENN(B2="O2";1;2)']])).display(2, 2)).toBe('1');
+  });
 
   it('counts text results as 0 in sums and skips them elsewhere', () => {
     const c = calc(table([['=WENN(1=1;"ja";1)', '=SUMME(A2:A3)', '=ANZAHL(A2:A3)'], ['5', '', '']]));
@@ -143,6 +163,11 @@ describe('chains and circular references', () => {
     const c = calc(table([['=B2', '=A2'], ['=A3+1', '1']]));
     expect(c.display(0, 2)).toBe('#FEHLER');
     expect(c.display(0, 3)).toBe('#FEHLER');
+  });
+
+  it('reports circles in conditions', () => {
+    const c = calc(table([['=WENN(B2>1;1;2)', '=WENN(A2>1;1;2)']]));
+    expect(c.display(0, 2)).toBe('#FEHLER');
   });
 
   it('reports circles across tables', () => {

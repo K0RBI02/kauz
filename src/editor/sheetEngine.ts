@@ -18,14 +18,14 @@ export type Grid = {
   note?: string;
 };
 
-/** Spalte mit Text statt Zahlen: „Text“ ist seit dem gemeinsamen Format „123 / Abc“ kein eigener Modus mehr,
- *  daher am Inhalt erkennen (ein Wert ohne Zahl und keiner mit Zahl → Textspalte). */
 /** Sieht der Eintrag wie eine Zahl aus? („1.060“, „-62,5 %“, „3,5 €“) – „1&1“, „O2“ oder „08150“ sind Text. */
 export const looksNum = (raw: string) => {
   const v = raw.replace(FN, '').replace(/€/g, '').trim();
   return /^[-+]?(0|[1-9]\d{0,2}(\.\d{3})+|[1-9]\d*)(,\d+)?\s*%?$/.test(v) || /^[-+]?0?,\d+\s*%?$/.test(v);
 };
 
+/** Spalte mit Text statt Zahlen: „Text“ ist seit dem gemeinsamen Format „123 / Abc“ kein eigener Modus mehr,
+ *  daher am Inhalt erkennen (ein Wert ohne Zahl und keiner mit Zahl → Textspalte). */
 export function isTextCol(G: Grid, ci: number): boolean {
   if (G.cols[ci]?.fmt === 'text') return true;
   let txt = false;
@@ -38,95 +38,11 @@ export function isTextCol(G: Grid, ci: number): boolean {
   return txt;
 }
 
-/** „=A1/24+=B2“: ein weiteres „=“ hinter einem Rechenzeichen ist ein Tippfehler und wird ignoriert
- *  (nicht in Anführungszeichen, damit Text wie "a=b" bleibt). */
-export const noStrayEq = (body: string) => {
-  let out = '';
-  let q = false;
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i];
-    if (ch === '"') q = !q;
-    if (!q && ch === '=') {
-      const prev = out.trimEnd().slice(-1);
-      if (prev === '' || '+-*/(;&'.includes(prev)) continue;
-    }
-    out += ch;
-  }
-  return out;
-};
-
 /** Manche Tastaturen (z. B. Linux mit deutscher Belegung) machen aus „^“ + „1“ gleich „¹“.
  *  Für Fußnoten „[^1]“ die hochgestellten Ziffern hinter „[“ wieder in „^1“ zurückverwandeln. */
 const SUPD = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 export const unSup = (t: string) => [...t].map((ch) => (SUPD.includes(ch) ? String(SUPD.indexOf(ch)) : ch)).join('');
 export const fixFnSup = (v: string) => v.replace(/\[\^?([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_m, d: string) => '[^' + unSup(d));
-
-/**
- * Kleiner Rechner für die fertig eingesetzte Formel (nur Zahlen, + - * / ^, Klammern).
- * Ersetzt das frühere Function(): kein Ausführen von Code, und „^“ geht wie in Excel (links gebunden,
- * Vorzeichen zuerst: -2^2 = 4). Fehler oder Unendlich → NaN.
- */
-export function arith(src: string): number {
-  const t = src.replace(/\s+/g, '');
-  let i = 0;
-  const num1 = (): number => {
-    const m = /^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?/i.exec(t.slice(i));
-    if (!m) throw 0;
-    i += m[0].length;
-    return parseFloat(m[0]);
-  };
-  const primary = (): number => {
-    if (t[i] === '(') {
-      i++;
-      const v = expr();
-      if (t[i] !== ')') throw 0;
-      i++;
-      return v;
-    }
-    return num1();
-  };
-  const unary = (): number => {
-    if (t[i] === '-') return i++, -unary();
-    if (t[i] === '+') return i++, unary();
-    return primary();
-  };
-  const power = (): number => {
-    let v = unary();
-    while (t[i] === '^') {
-      i++;
-      v = Math.pow(v, unary());
-    }
-    return v;
-  };
-  const term = (): number => {
-    let v = power();
-    while (t[i] === '*' || t[i] === '/') {
-      const op = t[i++];
-      const r = power();
-      v = op === '*' ? v * r : v / r;
-    }
-    return v;
-  };
-  const expr = (): number => {
-    let v = term();
-    while (t[i] === '+' || t[i] === '-') {
-      const op = t[i++];
-      const r = term();
-      v = op === '+' ? v + r : v - r;
-    }
-    return v;
-  };
-  try {
-    if (!t) return NaN;
-    const v = expr();
-    return i === t.length && isFinite(v) ? v : NaN;
-  } catch {
-    return NaN;
-  }
-}
-
-/** Zahl als Text für den Rechner, ohne Exponent („1e-7“ würde sonst wie ein Zellbezug „E7“ aussehen). */
-const js = (n: number) => (String(n).includes('e') ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : String(n));
 
 /** Platzhalter für einen Bezug, dessen Zeile oder Spalte gelöscht wurde (Anzeige „#BEZUG“). */
 export const BAD_REF = '§BEZUG';
@@ -212,7 +128,10 @@ export type Calc = {
   footRow: number;
   rowsK: string[];
   rawAt: (ci: number, row: number) => string;
-  evalCell: (ci: number, row: number, depth?: number) => number;
+  /** Typed value of a cell */
+  val: (ci: number, row: number) => Val;
+  /** Number of a cell, NaN for an error. Text from a formula counts as 0. */
+  evalCell: (ci: number, row: number) => number;
   display: (ci: number, row: number) => string;
   /** Wert einer Zelle für Vergleiche (WENN): Zahl oder Text, NaN bei Fehler */
   valueAt: (ci: number, row: number) => number | string;
@@ -221,66 +140,206 @@ export type Calc = {
   stOf: (ri: number, ci: number, isFoot: boolean) => NonNullable<Style> | Record<string, never>;
 };
 
-// ── WENN ──────────────────────────────────────────────────────────────────
+// ── Parsing formulas ──────────────────────────────────────────────────────
 
-/** Index der passenden schließenden Klammer (Text in Anführungszeichen zählt nicht), -1 wenn keine. */
-function closeParen(s: string, open: number): number {
-  let d = 0;
-  let q = false;
-  for (let i = open; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === '"') q = !q;
-    else if (!q && ch === '(') d++;
-    else if (!q && ch === ')' && --d === 0) return i;
-  }
-  return -1;
+type Expr =
+  | { t: 'num'; v: number }
+  | { t: 'str'; v: string }
+  | { t: 'ref'; nm?: string; c: number; r: number }
+  | { t: 'range'; nm?: string; c1: number; r1: number; c2: number; r2: number }
+  | { t: 'neg'; a: Expr }
+  | { t: 'pct'; a: Expr }
+  | { t: 'bin'; op: '*' | '/' | '^'; a: Expr; b: Expr }
+  /** +a −b +c as one node, because "+" joins the parts with a space as soon as one of them is text */
+  | { t: 'sum'; parts: { neg: boolean; x: Expr }[] }
+  | { t: 'cat'; parts: Expr[] }
+  | { t: 'cmp'; op: string; a: Expr; b: Expr }
+  | { t: 'fn'; fn: string; args: (Expr | null)[] };
+
+const FUNCS = ['SUMME', 'MIN', 'MAX', 'MITTELWERT', 'ANZAHL', 'WENN'];
+
+/** Same reading as in a cell: "1.000" is a thousand, "1,5" and "1.5" are one and a half. */
+function formulaNum(t: string): number {
+  if (t.includes(',')) return parseFloat(t.replace(/\./g, '').replace(',', '.'));
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) return parseFloat(t.replace(/\./g, ''));
+  return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
 }
-/** An einem Zeichen auf oberster Ebene teilen (nicht in Klammern, nicht in Anführungszeichen). */
-function splitTop(s: string, sep: string): string[] {
-  const out: string[] = [];
-  let d = 0;
-  let q = false;
-  let cur = '';
-  for (const ch of s) {
-    if (ch === '"') q = !q;
-    else if (!q && ch === '(') d++;
-    else if (!q && ch === ')') d--;
-    if (ch === sep && !q && d === 0) {
-      out.push(cur);
-      cur = '';
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
-/** Vergleich auf oberster Ebene finden: >=, <=, <>, >, <, = */
-function splitCmp(s: string): [string, string, string] | null {
-  let d = 0;
-  let q = false;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === '"') q = !q;
-    else if (!q && ch === '(') d++;
-    else if (!q && ch === ')') d--;
-    else if (!q && d === 0 && (ch === '<' || ch === '>' || ch === '=')) {
-      const two = s.slice(i, i + 2);
-      const op = two === '>=' || two === '<=' || two === '<>' ? two : ch;
-      return [s.slice(0, i), op, s.slice(i + op.length)];
+
+/**
+ * Turns a formula (without the leading "=") into a tree, null for a typo. Precedence as in Excel:
+ * % before sign before ^ before * / before + − before & before comparison, so =100/10% is 1000 and -2^2 is 4.
+ * A stray "=" after an operator ("=A1/24+=B2") is skipped.
+ */
+export function parseFormula(src: string): Expr | null {
+  let i = 0;
+  const ws = () => {
+    while (/\s/.test(src[i] ?? '')) i++;
+  };
+  const eat = (ch: string) => {
+    ws();
+    if (src[i] !== ch) return false;
+    i++;
+    return true;
+  };
+  const NAME = new RegExp(NM, 'y');
+  const word = () => {
+    NAME.lastIndex = i;
+    return NAME.exec(src)?.[0] ?? null;
+  };
+  const cell = (): { c: number; r: number } | null => {
+    const m = /^([A-Za-z])(\d+)(?![A-Za-z0-9_ÄÖÜäöüß!])/.exec(src.slice(i, i + 12));
+    if (!m) return null;
+    i += m[0].length;
+    return { c: colIdx(m[1]), r: +m[2] };
+  };
+  const operand = (): Expr => {
+    ws();
+    while (src[i] === '=') {
+      i++;
+      ws();
     }
+    const ch = src[i];
+    if (ch === undefined) throw 0;
+    if (ch === '(') {
+      i++;
+      const v = compare();
+      if (!eat(')')) throw 0;
+      return v;
+    }
+    if (ch === '"') {
+      const e = src.indexOf('"', i + 1);
+      if (e < 0) throw 0;
+      const v = src.slice(i + 1, e);
+      i = e + 1;
+      return { t: 'str', v };
+    }
+    const n = /^(\d[\d.]*(,\d+)?|,\d+)/.exec(src.slice(i));
+    if (n) {
+      const t = n[0].replace(/\.$/, '');
+      const v = formulaNum(t);
+      if (Number.isNaN(v)) throw 0;
+      i += n[0].length;
+      return { t: 'num', v };
+    }
+    const w = word();
+    if (!w) throw 0;
+    let nm: string | undefined;
+    if (src[i + w.length] === '!') {
+      nm = w;
+      i += w.length + 1;
+    }
+    const a = cell();
+    if (a) {
+      const at = i;
+      ws();
+      if (src[i] === ':') {
+        i++;
+        ws();
+        const b = cell();
+        if (!b) throw 0;
+        return { t: 'range', nm, c1: Math.min(a.c, b.c), r1: Math.min(a.r, b.r), c2: Math.max(a.c, b.c), r2: Math.max(a.r, b.r) };
+      }
+      i = at;
+      return { t: 'ref', nm, ...a };
+    }
+    if (nm) throw 0;
+    i += w.length;
+    const fn = w.toUpperCase();
+    if (fn === 'WAHR' || fn === 'FALSCH') return { t: 'str', v: fn };
+    if (!FUNCS.includes(fn) || !eat('(')) throw 0;
+    const args: (Expr | null)[] = [];
+    if (!eat(')')) {
+      for (;;) {
+        ws();
+        args.push(src[i] === ';' || src[i] === ')' ? null : compare());
+        if (eat(')')) break;
+        if (!eat(';')) throw 0;
+      }
+    }
+    if (fn === 'WENN' && (args.length < 2 || args.length > 3 || !args[0])) throw 0;
+    return { t: 'fn', fn, args };
+  };
+  const percent = (): Expr => {
+    let v = operand();
+    while (eat('%')) v = { t: 'pct', a: v };
+    return v;
+  };
+  const unary = (): Expr => {
+    ws();
+    if (src[i] === '-' || src[i] === '+') {
+      const neg = src[i++] === '-';
+      const a = unary();
+      return neg ? { t: 'neg', a } : a;
+    }
+    return percent();
+  };
+  const power = (): Expr => {
+    let a = unary();
+    while (eat('^')) a = { t: 'bin', op: '^', a, b: unary() };
+    return a;
+  };
+  const term = (): Expr => {
+    let a = power();
+    for (;;) {
+      ws();
+      const op = src[i];
+      if (op !== '*' && op !== '/') return a;
+      i++;
+      a = { t: 'bin', op, a, b: power() };
+    }
+  };
+  const sum = (): Expr => {
+    const parts = [{ neg: false, x: term() }];
+    for (;;) {
+      ws();
+      const op = src[i];
+      if (op !== '+' && op !== '-') return parts.length === 1 ? parts[0].x : { t: 'sum', parts };
+      i++;
+      parts.push({ neg: op === '-', x: term() });
+    }
+  };
+  const cat = (): Expr => {
+    const parts = [sum()];
+    while (eat('&')) parts.push(sum());
+    return parts.length === 1 ? parts[0] : { t: 'cat', parts };
+  };
+  const compare = (): Expr => {
+    const a = cat();
+    ws();
+    const op = /^(>=|<=|<>|>|<|=)/.exec(src.slice(i, i + 2))?.[0];
+    if (!op) return a;
+    i += op.length;
+    return { t: 'cmp', op, a, b: cat() };
+  };
+  try {
+    const e = compare();
+    ws();
+    return i === src.length ? e : null;
+  } catch (e) {
+    if (e === 0) return null;
+    throw e;
   }
-  return null;
 }
-/** letzter Aufruf „WENN(“ außerhalb von Anführungszeichen – das ist immer ein innerster */
-function lastWenn(s: string): number {
-  let q = false;
-  let at = -1;
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '"') q = !q;
-    else if (!q && /^WENN\(/i.test(s.slice(i, i + 5)) && !/[A-Za-z0-9_ÄÖÜäöüß]/.test(s[i - 1] ?? '')) at = i;
+
+/** Every keystroke recalculates all formulas, so keep the trees. */
+const parsed = new Map<string, Expr | null>();
+function formula(src: string): Expr | null {
+  let e = parsed.get(src);
+  if (e === undefined) {
+    if (parsed.size > 4000) parsed.clear();
+    parsed.set(src, (e = parseFormula(src)));
   }
-  return at;
+  return e;
 }
-const hasWenn = (s: string) => lastWenn(s) >= 0;
+
+/**
+ * blank: an empty cell counts as 0 or "" depending on what it meets.
+ * show: how the source cell displays the value, used by =B2 and =B2&" m²".
+ * lit: text created by the formula itself; only then does "+" join text.
+ */
+type Val = { t: 'num'; v: number; show?: string } | { t: 'text'; v: string; show?: string; lit?: boolean } | { t: 'blank'; show?: string } | { t: 'bool'; v: boolean } | { t: 'err' };
+const ERR: Val = { t: 'err' };
+const numVal = (v: number): Val => (Number.isFinite(v) ? { t: 'num', v } : ERR);
 
 /**
  * Kreisbezüge erkennen statt die Tiefe zu begrenzen: welche Zellen (über alle Tabellen) gerade
@@ -312,322 +371,204 @@ export function calc(g: Grid, ext?: Registry): Calc {
     }
     return '';
   };
-  // Ergebnisse je Zelle merken: die Tabelle ändert sich nicht, solange es diese Berechnung gibt
-  const memo = new Map<number, number>();
-  // Einmal von oben nach unten vorrechnen: fortlaufende Ketten (=B2+A3, =B3+A4 …) bleiben so flach,
-  // egal welche Zelle zuerst gefragt wird
+  const memo = new Map<number, Val>();
+  // Calculating top to bottom once keeps running totals (=B2+A3, =B3+A4 …) flat, whichever cell is asked first
   let warmed = false;
-  const warm = (depth: number) => {
+  const warm = () => {
     warmed = true;
-    for (let row = 2; row <= footRow; row++)
-      for (let ci = 0; ci < g.cols.length; ci++) if (rawAt(ci, row).trim().startsWith('=')) evalCell(ci, row, depth);
+    for (let row = 2; row <= footRow; row++) for (let ci = 0; ci < g.cols.length; ci++) if (rawAt(ci, row).trim().startsWith('=')) cellVal(ci, row);
   };
-  const evalCell = (ci: number, row: number, depth = 0): number => {
+
+  function cellVal(ci: number, row: number): Val {
     const raw = rawAt(ci, row).trim();
-    if (!raw.startsWith('=')) return num(raw);
-    // nur ganz oben (nichts in Arbeit): sonst könnte das Vorrechnen fremde Zellen fälschlich als Kreis werten
-    if (!warmed && nR > 8 && visiting.size === 0) warm(depth);
+    if (!raw.startsWith('=')) {
+      if (!raw.replace(FN, '').trim()) return { t: 'blank' };
+      return looksNum(raw) ? { t: 'num', v: num(raw) } : { t: 'text', v: raw.replace(FN, '').trim() };
+    }
+    // Only when nothing else is in progress, otherwise cells of other tables would look circular
+    if (!warmed && nR > 8 && visiting.size === 0) warm();
     const k = row * 64 + ci;
     const hit = memo.get(k);
-    if (hit !== undefined) return hit;
+    if (hit) return hit;
     const key = g.name + '\u0000' + k;
-    // Kreisbezug: diese Zelle wird gerade schon berechnet
-    if (visiting.has(key) || depth > MAX_CHAIN) return NaN;
+    if (visiting.has(key) || visiting.size > MAX_CHAIN) return ERR;
     visiting.add(key);
-    let v: number;
+    let v: Val;
     try {
-      let body = raw.slice(1);
-      if (hasWenn(body)) {
-        const r = resolveWenn(body, depth);
-        body = r ?? '';
-        if (r == null) v = NaN;
-        // WENN mit Text als Ergebnis: zählt in Summen wie Text, also 0
-        else if (/^\s*"[^"]*"\s*$/.test(r)) v = 0;
-        else v = /["&]/.test(r) ? 0 : evalExpr(r, depth);
-      } else {
-        // Textformel (mit "…" oder &): zählt in Summen wie Text, also 0
-        v = /["&]/.test(raw) ? 0 : evalExpr(body, depth);
-      }
+      const e = raw.includes(BAD_REF) ? null : formula(raw.slice(1));
+      v = e ? run(e) : ERR;
     } catch (e) {
-      // extrem lange Kette: Aufrufstapel voll → Fehler in dieser Zelle statt Absturz der Ansicht
+      // Call stack exhausted by an extremely long chain: an error in this cell instead of a crashed view
       if (!(e instanceof RangeError)) throw e;
-      v = NaN;
+      v = ERR;
     } finally {
       visiting.delete(key);
     }
     memo.set(k, v);
     return v;
+  }
+
+  const table = (nm?: string): Calc | null => (!nm || nm.toLowerCase() === g.name.toLowerCase() ? self : (ext?.byName(nm) ?? null));
+
+  /** Lenient for cells: empty and text count as 0, "3 Stück" as 3. Not for text from the formula itself. */
+  const toNum = (v: Val): number => {
+    if (v.t === 'num') return v.v;
+    if (v.t === 'blank') return 0;
+    if (v.t === 'bool') return v.v ? 1 : 0;
+    if (v.t === 'text') return v.lit && !looksNum(v.v) ? NaN : num(v.v);
+    return NaN;
   };
-  /** Wert für Vergleiche: Zahl, wo es eine ist, sonst der Text (ohne Fußnoten-Zeichen). */
-  const valueAt = (ci: number, row: number): number | string => {
-    const raw = rawAt(ci, row).trim();
-    if (!raw.startsWith('=')) {
-      if (!raw) return '';
-      return looksNum(raw) ? num(raw) : raw.replace(FN, '').trim();
-    }
-    let body = raw.slice(1);
-    if (hasWenn(body)) {
-      const r = resolveWenn(body, 0);
-      if (r == null) return NaN;
-      const lit = /^\s*"([^"]*)"\s*$/.exec(r);
-      if (lit) return lit[1];
-      body = r;
-    }
-    if (/["&]/.test(body)) return display(ci, row);
-    return evalCell(ci, row);
+  const toText = (v: Val): string | null => {
+    if (v.t === 'err') return null;
+    if (v.t !== 'bool' && v.show != null) return v.show;
+    return v.t === 'num' ? de(v.v, 2) : v.t === 'text' ? v.v : v.t === 'bool' ? (v.v ? 'WAHR' : 'FALSCH') : '';
   };
-  /**
-   * Alle WENN(Bedingung; dann; sonst) von innen nach außen auflösen. Ergebnis ist der Rest der Formel,
-   * in dem jedes WENN durch seine Zahl „(…)“ oder seinen Text „"…"“ ersetzt ist; null bei Fehler.
-   */
-  function resolveWenn(body0: string, depth: number): string | null {
-    let body = noStrayEq(body0);
-    for (let guard = 0; guard < 100; guard++) {
-      const at = lastWenn(body);
-      if (at < 0) return body;
-      const open = at + 4;
-      const close = closeParen(body, open);
-      if (close < 0) return null;
-      const args = splitTop(body.slice(open + 1, close), ';');
-      if (args.length < 2 || args.length > 3) return null;
-      const cond = evalCond(args[0], depth);
-      if (cond == null) return null;
-      const pick = cond ? args[1] : (args[2] ?? '""');
-      const v = argValue(pick, depth);
-      if (typeof v === 'number' && Number.isNaN(v)) return null;
-      const out = typeof v === 'number' ? `(${js(v)})` : `"${v.replace(/"/g, '')}"`;
-      body = body.slice(0, at) + out + body.slice(close + 1);
-    }
-    return null;
-  }
-  /** Wert eines Arguments: Text in Anführungszeichen, eine Zelle (Zahl oder Text) oder eine Rechnung. */
-  function argValue(t0: string, depth: number): number | string {
-    const t = t0.trim();
-    if (!t) return '';
-    const lit = /^"([^"]*)"$/.exec(t);
-    if (lit) return lit[1];
-    const one = new RegExp(`^(?:(${NM})!)?([A-Za-z])(\\d+)$`).exec(t);
-    if (one) {
-      const [, nm, c, r] = one;
-      const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? self : ext?.byName(nm);
-      return T ? T.valueAt(colIdx(c.toUpperCase()), +r) : NaN;
-    }
-    // schon aufgelöstes inneres WENN mit Text: „"ja"“ steht dann allein da
-    if (/["&]/.test(t)) {
-      const txt = textFormula(t);
-      return txt ?? NaN;
-    }
-    return evalExpr(t, depth + 1);
-  }
-  /** Bedingung: „A2>3“, „B2="ja"“, „C2<>D2“; ohne Vergleich zählt eine Zahl ungleich 0 als erfüllt. */
-  function evalCond(c: string, depth: number): boolean | null {
-    const parts = splitCmp(c);
-    if (!parts) {
-      const v = argValue(c, depth);
-      if (typeof v === 'number') return Number.isNaN(v) ? null : v !== 0;
-      const u = v.trim().toUpperCase();
-      return u === 'WAHR' ? true : u === 'FALSCH' || u === '' ? false : null;
-    }
-    const [l, op, r] = parts;
-    // „B2>“ ohne zweite Seite ist ein Tippfehler, kein Vergleich mit leer
-    if (!l.trim() || !r.trim()) return null;
-    let a = argValue(l, depth);
-    let b = argValue(r, depth);
-    if ((typeof a === 'number' && Number.isNaN(a)) || (typeof b === 'number' && Number.isNaN(b))) return null;
-    // leere Zelle gegen Zahl: wie 0
-    if (a === '' && typeof b === 'number') a = 0;
-    if (b === '' && typeof a === 'number') b = 0;
-    let cmp: number;
-    if (typeof a === 'number' && typeof b === 'number') cmp = a === b ? 0 : a < b ? -1 : 1;
-    else cmp = String(a).localeCompare(String(b), 'de', { sensitivity: 'base' });
-    return op === '=' ? cmp === 0 : op === '<>' ? cmp !== 0 : op === '<' ? cmp < 0 : op === '>' ? cmp > 0 : op === '<=' ? cmp <= 0 : cmp >= 0;
-  }
-  /** Rechenausdruck ohne „=“ auswerten (Bezüge, SUMME/MIN/MAX/MITTELWERT/ANZAHL, Grundrechenarten). */
-  function evalExpr(body0: string, depth = 0): number {
-    let body = noStrayEq(body0);
-    if (hasWenn(body)) {
-      const r = resolveWenn(body, depth);
-      if (r == null || /"/.test(r)) return NaN;
-      body = r;
-    }
-    let ex = body.toUpperCase();
-    let bad = false;
-    // Bezug in diese oder (mit „Name!“) eine andere Tabelle des Dokuments
-    const at = (nm: string | undefined, x: number, y: number) => {
-      if (!nm || nm.toLowerCase() === g.name.toLowerCase()) return evalCell(x, y, depth + 1);
-      const T = ext?.byName(nm);
-      return T ? T.evalCell(x, y, depth + 1) : NaN;
-    };
-    // SUMME, MIN, MAX, MITTELWERT, ANZAHL: Bereiche („B2:B5“, auch „Anbieter!B2:B5“), einzelne Zellen
-    // oder Zahlen, getrennt mit „;“. Außer bei SUMME zählen leere Zellen und Text nicht mit.
-    const cellVal = (nm: string | undefined, x: number, y: number, all: boolean): number | null => {
-      const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? null : ext?.byName(nm);
-      if (nm && !T && nm.toLowerCase() !== g.name.toLowerCase()) {
-        bad = true;
-        return null;
+
+  function run(e: Expr): Val {
+    switch (e.t) {
+      case 'num':
+        return numVal(e.v);
+      case 'str':
+        return { t: 'text', v: e.v, lit: true };
+      case 'ref': {
+        const T = table(e.nm);
+        if (!T) return ERR;
+        const v = T.val(e.c, e.r);
+        return v.t === 'err' || v.t === 'bool' ? v : { ...v, show: T.display(e.c, e.r) };
       }
-      const r = String((T ? T.rawAt(x, y) : rawAt(x, y)) ?? '').trim();
-      if (!all && !r.startsWith('=')) {
-        const bare = r.replace(/\s*\[\^\d{1,3}\]/g, '').replace(/[€%\s]/g, '');
-        if (!bare || isNaN(parseFloat(bare.replace(/\./g, '').replace(',', '.')))) return null;
+      case 'range':
+        return ERR; // only valid inside SUMME and the like
+      case 'neg': {
+        const v = toNum(run(e.a));
+        return numVal(-v);
       }
-      // Formel mit Text als Ergebnis (z. B. WENN(…;"ja";…)) zählt bei MIN, MAX, MITTELWERT, ANZAHL nicht mit
-      if (!all && r.startsWith('=') && /["&]/.test(r) && typeof (T ?? self).valueAt(x, y) === 'string') return null;
-      const v = at(nm, x, y);
-      if (Number.isNaN(v)) {
-        bad = true;
-        return null;
+      case 'pct':
+        return numVal(toNum(run(e.a)) / 100);
+      case 'bin': {
+        const a = toNum(run(e.a));
+        const b = toNum(run(e.b));
+        return numVal(e.op === '*' ? a * b : e.op === '/' ? a / b : Math.pow(a, b));
       }
-      return v || 0;
-    };
-    if (ex.includes(BAD_REF.toUpperCase())) return NaN;
-    // innerste Funktion zuerst, so lange, bis keine mehr übrig ist (auch verschachtelt: SUMME(B2;MAX(C2:C4)))
-    // Inhalt ohne Klammern – außer schon ausgerechneten Ergebnissen innerer Funktionen wie „(9)“
-    const FNRE = /(SUMME|MIN|MAX|MITTELWERT|ANZAHL)\(((?:[^()]|\([-0-9.E]+\))*)\)/g;
-    for (let guard = 0; guard < 50 && FNRE.test(ex); guard++) {
-      FNRE.lastIndex = 0;
-      ex = ex.replace(FNRE, (_m, fn: string, args: string) => {
-      const all = fn === 'SUMME';
-      const vals: number[] = [];
-      for (const part of args.split(';')) {
-        const t = part.trim();
-        if (!t) continue;
-        const rg = new RegExp(`^(?:(${NM})!)?([A-Z])(\\d+)\\s*:\\s*([A-Z])(\\d+)$`).exec(t);
-        const one = new RegExp(`^(?:(${NM})!)?([A-Z])(\\d+)$`).exec(t);
-        if (rg) {
-          const [, nm, c1, r1, c2, r2] = rg;
-          const a = colIdx(c1),
-            b = colIdx(c2);
-          for (let x = Math.min(a, b); x <= Math.max(a, b); x++)
-            for (let y = Math.min(+r1, +r2); y <= Math.max(+r1, +r2); y++) {
-              const v = cellVal(nm, x, y, all);
-              if (v != null) vals.push(v);
-            }
-        } else if (one) {
-          const v = cellVal(one[1], colIdx(one[2]), +one[3], all);
-          if (v != null) vals.push(v);
-        } else if (/^[-+]?[0-9.,]+%?$/.test(t)) {
-          vals.push(num(t));
-        } else {
-          // Rechnung oder Ergebnis einer inneren Funktion: wie eine eigene Formel auswerten
-          const v = evalExpr(t, depth + 1);
-          if (Number.isNaN(v)) bad = true;
-          else vals.push(v);
+      case 'sum': {
+        const vals = e.parts.map((p) => ({ neg: p.neg, v: run(p.x) }));
+        if (vals.some((p) => p.v.t === 'err')) return ERR;
+        if (!vals.some((p) => p.v.t === 'text' && p.v.lit)) return numVal(vals.reduce((x, p) => x + (p.neg ? -1 : 1) * toNum(p.v), 0));
+        // Text involved (=A2+"Telekom"): join the parts with a space, but calculate what hangs on a "−" first
+        const out: string[] = [];
+        for (let i = 0; i < vals.length; i++) {
+          let v = vals[i].v;
+          if (vals[i + 1]?.neg) {
+            let n = toNum(v);
+            while (vals[i + 1]?.neg) n -= toNum(vals[++i].v);
+            v = numVal(n);
+          }
+          const t = toText(v);
+          if (t == null) return ERR;
+          out.push(t);
         }
+        return { t: 'text', v: out.join(' '), lit: true };
       }
-      let r = 0;
-      if (fn === 'SUMME') r = vals.reduce((x, y) => x + y, 0);
-      else if (fn === 'ANZAHL') r = vals.length;
-      else if (!vals.length) r = 0;
-      else if (fn === 'MIN') r = Math.min(...vals);
-      else if (fn === 'MAX') r = Math.max(...vals);
-      else r = vals.reduce((x, y) => x + y, 0) / vals.length;
-      return `(${js(r)})`;
-      });
+      case 'cat': {
+        const out = e.parts.map((p) => toText(run(p)));
+        return out.some((t) => t == null) ? ERR : { t: 'text', v: out.join(''), lit: true };
+      }
+      case 'cmp': {
+        const r = compare(e.op, run(e.a), run(e.b));
+        return r == null ? ERR : { t: 'bool', v: r };
+      }
+      case 'fn':
+        return e.fn === 'WENN' ? runIf(e.args) : aggregate(e.fn, e.args);
     }
-    ex = ex.replace(new RegExp(`(?:(${NM})!)?([A-Z])(\\d+)`, 'g'), (_m, nm, c, r) => {
-      const v = at(nm, colIdx(c), +r);
-      if (Number.isNaN(v)) bad = true;
-      return `(${js(v || 0)})`;
-    });
-    // „10 %“ ist ein Hundertstel: „=B2*10%“
-    ex = ex.replace(/,/g, '.').replace(/%/g, '/100');
-    if (bad || !/^[0-9+\-*/^(). E]*$/.test(ex)) return NaN;
-    return arith(ex);
   }
-  const display = (ci: number, row: number) => {
+
+  function runIf(args: (Expr | null)[]): Val {
+    const c = run(args[0]!);
+    let yes: boolean;
+    if (c.t === 'err') return ERR;
+    if (c.t === 'bool') yes = c.v;
+    else if (c.t === 'num') yes = c.v !== 0;
+    else if (c.t === 'blank') yes = false;
+    else {
+      const u = c.v.trim().toUpperCase();
+      if (u !== 'WAHR' && u !== 'FALSCH' && u !== '') return ERR;
+      yes = u === 'WAHR';
+    }
+    const pick = yes ? args[1] : args[2];
+    if (!pick) return { t: 'text', v: '', lit: true };
+    const v = run(pick);
+    // The result now belongs to this cell: drop the format of the cell it came from
+    if (v.t === 'num') return { t: 'num', v: v.v };
+    if (v.t === 'text') return { t: 'text', v: v.v, lit: true };
+    return v.t === 'blank' ? { t: 'blank' } : v;
+  }
+
+  /** An empty cell equals both 0 and "", a 0 does not equal "". */
+  function compare(op: string, a: Val, b: Val): boolean | null {
+    if (a.t === 'err' || b.t === 'err') return null;
+    const asNum = (v: Val, other: Val): number | null => (v.t === 'num' ? v.v : v.t === 'blank' && other.t !== 'text' ? 0 : null);
+    const asText = (v: Val) => (v.t === 'num' ? String(v.v) : v.t === 'text' ? v.v : (toText(v) ?? ''));
+    const x = asNum(a, b);
+    const y = asNum(b, a);
+    const d = x != null && y != null ? x - y : asText(a).localeCompare(asText(b), 'de', { sensitivity: 'base' });
+    return op === '=' ? d === 0 : op === '<>' ? d !== 0 : op === '<' ? d < 0 : op === '>' ? d > 0 : op === '<=' ? d <= 0 : d >= 0;
+  }
+
+  /** Empty cells do not count, text counts with the number it starts with. */
+  function aggregate(fn: string, args: (Expr | null)[]): Val {
+    const vals: number[] = [];
+    const add = (v: Val): boolean => {
+      if (v.t === 'err') return false;
+      if (v.t === 'num') vals.push(v.v);
+      else if (v.t === 'bool') vals.push(v.v ? 1 : 0);
+      else if (v.t === 'text' && !v.lit && !isNaN(parseFloat(v.v))) vals.push(num(v.v));
+      return true;
+    };
+    for (const a of args) {
+      if (!a) continue;
+      if (a.t === 'range') {
+        const T = table(a.nm);
+        if (!T) return ERR;
+        for (let x = a.c1; x <= a.c2; x++) for (let y = a.r1; y <= Math.min(a.r2, T.footRow); y++) if (!add(T.val(x, y))) return ERR;
+      } else if (!add(run(a))) return ERR;
+    }
+    if (fn === 'ANZAHL') return numVal(vals.length);
+    if (!vals.length) return numVal(0);
+    if (fn === 'MIN') return numVal(vals.reduce((x, y) => Math.min(x, y)));
+    if (fn === 'MAX') return numVal(vals.reduce((x, y) => Math.max(x, y)));
+    const total = vals.reduce((x, y) => x + y, 0);
+    return numVal(fn === 'SUMME' ? total : total / vals.length);
+  }
+
+  const evalCell = (ci: number, row: number): number => {
+    const v = cellVal(ci, row);
+    return v.t === 'text' && rawAt(ci, row).trim().startsWith('=') && v.lit ? 0 : toNum(v);
+  };
+  const valueAt = (ci: number, row: number): number | string => {
+    const v = cellVal(ci, row);
+    return v.t === 'num' ? v.v : v.t === 'text' ? v.v : v.t === 'blank' ? '' : v.t === 'bool' ? (v.v ? 'WAHR' : 'FALSCH') : NaN;
+  };
+
+  const display = (ci: number, row: number): string => {
     const raw = rawAt(ci, row);
     if (row === 1) return raw;
-    const isF = raw.trim().startsWith('=');
-    if (isF && raw.includes(BAD_REF)) return '#BEZUG';
     const isFoot = row === footRow;
     const f = fmtOf(row - 2, ci, isFoot);
-    // WENN: Text als Ergebnis direkt zeigen, sonst wie eine Zahl formatieren
-    const wenn = isF && hasWenn(raw);
-    if (wenn) {
-      const r = resolveWenn(raw.trim().slice(1), 0);
-      if (r == null) return '#FEHLER';
-      const lit = /^\s*"([^"]*)"\s*$/.exec(r);
-      if (lit) return lit[1];
-      if (/["&]/.test(r)) return textFormula(r) ?? '#FEHLER';
+    const show = (n: number) => (f === 'percent' ? pct(n * 100) : f === 'eur' ? eur(n) : de(n, 2));
+    if (raw.trim().startsWith('=')) {
+      if (raw.includes(BAD_REF)) return '#BEZUG';
+      const v = cellVal(ci, row);
+      if (v.t === 'err') return '#FEHLER';
+      // A plain reference (=A3, =Anbieter!B3) shows the cell exactly as it is, including text and format
+      if (v.t !== 'bool' && v.show != null) return v.show;
+      return v.t === 'num' ? show(v.v) : (toText(v) ?? '#FEHLER');
     }
-    // „=A3“ oder „=Anbieter!B3“ allein: die Zelle 1:1 übernehmen (auch Text, mit ihrem Format)
-    if (isF) {
-      const one = new RegExp(`^=\\s*(?:(${NM})!)?([A-Za-z])(\\d+)\\s*$`).exec(raw.trim());
-      if (one) {
-        const [, nm, c, r] = one;
-        const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? null : ext?.byName(nm);
-        if (nm && !T && nm.toLowerCase() !== g.name.toLowerCase()) return '#FEHLER';
-        const x = colIdx(c.toUpperCase());
-        const y = +r;
-        if (!(x === ci && y === row && !T)) {
-          const key = 'd\u0000' + g.name + '\u0000' + (row * 64 + ci);
-          if (visiting.has(key) || visiting.size > MAX_CHAIN) return '#FEHLER';
-          visiting.add(key);
-          try {
-            return (T ?? self).display(x, y);
-          } finally {
-            visiting.delete(key);
-          }
-        }
-      }
-    }
-    // Text zusammensetzen: =A2&" m²", =Anbieter!A2 + "Telekom" (mit „+“ steht ein Leerzeichen dazwischen)
-    if (isF && !wenn && /["&]/.test(raw)) {
-      const t = textFormula(raw.trim().slice(1));
-      if (t != null) return t;
-    }
-    if (f === 'text' && !isF) return raw;
+    if (f === 'text' || !looksNum(raw)) return raw;
     // Zahl mit Fußnote („-100 [^1]“): Zahl formatieren, Fußnote hochgestellt dahinter
-    const marks = isF ? '' : fnMarks(raw);
-    const bare = raw.replace(FN, '').replace(/€/g, '');
-    if (!isF && (bare.trim() === '' || !looksNum(raw))) return raw;
-    const v = evalCell(ci, row);
-    if (isNaN(v)) return isF ? '#FEHLER' : raw;
-    const out = f === 'percent' ? pct(v * 100) : f === 'eur' ? eur(v) : de(v, 2);
+    const marks = fnMarks(raw);
+    const out = show(num(raw));
     return marks ? `${out} ${marks}` : out;
   };
-  /** Teile an & (oder, wenn kein & vorkommt, an +) außerhalb von Anführungszeichen trennen und als Text verbinden. */
-  function textFormula(body0: string): string | null {
-    const body = noStrayEq(body0);
-    const sep = body.includes('&') ? '&' : '+';
-    const parts: string[] = [];
-    let cur = '';
-    let q = false;
-    for (const ch of body) {
-      if (ch === '"') q = !q;
-      if (ch === sep && !q) {
-        parts.push(cur);
-        cur = '';
-      } else cur += ch;
-    }
-    parts.push(cur);
-    if (parts.length < 2 && !/^\s*".*"\s*$/.test(body)) return null;
-    const out = parts.map((p) => {
-      const t = p.trim();
-      const lit = /^"(.*)"$/.exec(t);
-      if (lit) return lit[1];
-      const one = new RegExp(`^(?:(${NM})!)?([A-Za-z])(\\d+)$`).exec(t);
-      if (one) {
-        const [, nm, c, r] = one;
-        const T = !nm || nm.toLowerCase() === g.name.toLowerCase() ? self : ext?.byName(nm);
-        if (!T) return '#FEHLER';
-        const key = 't\u0000' + T.name + '\u0000' + (+r * 64 + colIdx(c.toUpperCase()));
-        if (visiting.has(key) || visiting.size > MAX_CHAIN) return '#FEHLER';
-        visiting.add(key);
-        try {
-          return T.display(colIdx(c.toUpperCase()), +r);
-        } finally {
-          visiting.delete(key);
-        }
-      }
-      // Rechnung in einem Teil: wie eine Formel auswerten
-      const v = evalExpr(t);
-      return isNaN(v) ? '#FEHLER' : de(v, 2);
-    });
-    return out.join(sep === '+' ? ' ' : '');
-  }
-  const self: Calc = { name: g.name, nR, footRow, rowsK: g.rows.map((r) => r.k), rawAt, evalCell, display, valueAt, fmtOf, alOf, stOf };
+  const self: Calc = { name: g.name, nR, footRow, rowsK: g.rows.map((r) => r.k), rawAt, val: cellVal, evalCell, display, valueAt, fmtOf, alOf, stOf };
   return self;
 }
 
