@@ -10,6 +10,7 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { createPortal } from 'react-dom';
 import { initial, tone } from '../ui/people';
 import { Calendar } from '../ui/DocChrome';
+import { findMention, ALL_ID, TYPED_MENTION } from '../ui/mention';
 import type { TaskItem as SyncItem } from '../lib/pages';
 
 export type Person = { user_id: string; name: string; email: string };
@@ -151,8 +152,8 @@ export const ChecklistChips = Extension.create({
               }
             if (itemPos < 0) return false;
             const before = $f.parent.textBetween(0, $f.parentOffset, undefined, '￼') + text;
-            // „//“ → Termin wählen
-            if (before.endsWith('//')) {
+            // „//“ → Termin wählen, but not in the middle of a web address
+            if (/(^|\s)\/\/$/.test(before)) {
               const tr = state.tr.delete(from - 1, from);
               view.dispatch(tr);
               const dom = view.nodeDOM(itemPos) as HTMLElement | null;
@@ -160,12 +161,11 @@ export const ChecklistChips = Extension.create({
               return true;
             }
             // „@Name “ → Person zuweisen
-            const m = /(^|\s)@([A-Za-zÄÖÜäöüß]+)\s$/.exec(before);
+            const m = TYPED_MENTION.exec(before);
             if (m) {
-              const q = m[2].toLowerCase();
-              const p = chkMeta(editor).people.find((x) => (x.name || x.email).split(/[\s@]/)[0].toLowerCase() === q);
-              if (!p) return false;
-              const start = from - (m[2].length + 1);
+              const p = findMention(chkMeta(editor).people, m[1]);
+              if (!p || p.user_id === ALL_ID) return false;
+              const start = from - (m[1].length + 1);
               const tr = state.tr.delete(start, from).setNodeAttribute(itemPos, 'who', p.user_id);
               if (!state.doc.nodeAt(itemPos)?.attrs.cid) tr.setNodeAttribute(itemPos, 'cid', ID());
               view.dispatch(tr);

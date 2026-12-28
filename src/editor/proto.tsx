@@ -19,7 +19,7 @@ import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
 import { useUndo } from './undo';
 import { isGuest, useKnownPeople } from '../ui/protoPeople';
-import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions } from '../ui/mention';
+import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions, TYPED_MENTION } from '../ui/mention';
 
 /*
  * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
@@ -118,7 +118,7 @@ const Line = Node.create<{ members: () => Member[] }>({
     // „@Name “ irgendwo in der Zeile: Aufgabe für diese Person. Am Zeilenanfang wird der Name
     // zum Chip vor dem Text (wie im Prototyp), mitten im Satz bleibt er als „@Name“ stehen.
     const mention = new InputRule({
-      find: /(?:^|\s)@([\p{L}\d._-]{2,})\s$/u,
+      find: TYPED_MENTION,
       handler: ({ state, match, range }) => {
         const $pos = state.doc.resolve(range.from);
         if ($pos.parent.type.name !== 'line') return null;
