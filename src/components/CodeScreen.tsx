@@ -38,13 +38,14 @@ export function CodeScreen({ session }: { session: Session }) {
   const finish = async () => {
     if (done.current) return;
     done.current = true;
-    if (trust) await trustThisDevice(session.user.id).catch(() => undefined);
+    // Approve the session first: after an authenticator code it isn't yet, and without that there is no trust token
     const g = await openSession(session);
     if (g !== 'ok') {
       done.current = false;
       setMsg('Freigegeben, aber der Server antwortet nicht. Versuch es gleich noch einmal.');
       return;
     }
+    if (trust) await trustThisDevice(session.user.id).catch(() => undefined);
     await unlock(session);
   };
 
