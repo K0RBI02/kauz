@@ -151,6 +151,25 @@ describe('totals row', () => {
     const c = calc(table([['Miete', '100'], ['Strom', '50']]));
     expect(c.display(1, c.footRow)).toBe('150');
   });
+
+  const total = (...cells: string[]) => {
+    const c = calc(table(cells.map((v) => ['x', v])));
+    return c.display(1, c.footRow);
+  };
+
+  it('leaves out dates and text', () => {
+    expect(total('12.05.2026', '13.05.2026')).toBe('');
+    expect(total('3 Stück kaputt', 'ok')).toBe('');
+    expect(total('08150', '7')).toBe('7');
+    expect(total('-', '4')).toBe('4');
+    expect(total('', '')).toBe('0');
+  });
+
+  it('adds quantities with the same unit only', () => {
+    expect(total('3 Stück', '5 Stück')).toBe('8');
+    expect(total('200 m²', '1.060,5 m²')).toBe('1.260,5');
+    expect(total('3 Stück', '5 kg')).toBe('');
+  });
 });
 
 describe('chains and circular references', () => {

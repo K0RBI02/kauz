@@ -24,6 +24,16 @@ export const looksNum = (raw: string) => {
   return /^[-+]?(0|[1-9]\d{0,2}(\.\d{3})+|[1-9]\d*)(,\d+)?\s*%?$/.test(v) || /^[-+]?0?,\d+\s*%?$/.test(v);
 };
 
+/** "12.05.2026", "3.4." or "2026-12-28" is a date, not a number with thousands separators. */
+export const looksDate = (raw: string) => /^(\d{1,2}\.\s?\d{1,2}\.\s?(\d{2}|\d{4})?|\d{4}-\d{2}-\d{2})$/.test(raw.replace(FN, '').trim());
+
+/** "3 Stück", "200 m²": a number followed by a unit. */
+function quantity(raw: string): { v: number; unit: string } | null {
+  const m = /^([-+]?[\d.,]+)\s*([A-Za-zÄÖÜäöüß²³µ°/.]{1,12})$/.exec(raw.replace(FN, '').trim());
+  if (!m || !looksNum(m[1]) || !/[A-Za-zÄÖÜäöüßµ°]/.test(m[2])) return null;
+  return { v: num(m[1]), unit: m[2].toLowerCase().replace(/\.$/, '') };
+}
+
 /** Spalte mit Text statt Zahlen: „Text“ ist seit dem gemeinsamen Format „123 / Abc“ kein eigener Modus mehr,
  *  daher am Inhalt erkennen (ein Wert ohne Zahl und keiner mit Zahl → Textspalte). */
 export function isTextCol(G: Grid, ci: number): boolean {
@@ -410,12 +420,12 @@ export function calc(g: Grid, ext?: Registry): Calc {
 
   const table = (nm?: string): Calc | null => (!nm || nm.toLowerCase() === g.name.toLowerCase() ? self : (ext?.byName(nm) ?? null));
 
-  /** Lenient for cells: empty and text count as 0, "3 Stück" as 3. Not for text from the formula itself. */
+  /** Lenient for cells: empty and text count as 0, "3 Stück" as 3. Not for dates and text from the formula itself. */
   const toNum = (v: Val): number => {
     if (v.t === 'num') return v.v;
     if (v.t === 'blank') return 0;
     if (v.t === 'bool') return v.v ? 1 : 0;
-    if (v.t === 'text') return v.lit && !looksNum(v.v) ? NaN : num(v.v);
+    if (v.t === 'text') return v.lit ? (looksNum(v.v) ? num(v.v) : NaN) : looksDate(v.v) ? NaN : num(v.v);
     return NaN;
   };
   const toText = (v: Val): string | null => {
@@ -513,14 +523,24 @@ export function calc(g: Grid, ext?: Registry): Calc {
     return op === '=' ? d === 0 : op === '<>' ? d !== 0 : op === '<' ? d < 0 : op === '>' ? d > 0 : op === '<=' ? d <= 0 : d >= 0;
   }
 
-  /** Empty cells do not count, text counts with the number it starts with. */
+  /**
+   * Empty cells, text and dates do not count. If every quantity in the range has the same unit
+   * ("3 Stück", "5 Stück"), the numbers in front of it do.
+   */
   function aggregate(fn: string, args: (Expr | null)[]): Val {
     const vals: number[] = [];
+    const units: { v: number; unit: string }[] = [];
+    let text = false;
     const add = (v: Val): boolean => {
       if (v.t === 'err') return false;
       if (v.t === 'num') vals.push(v.v);
       else if (v.t === 'bool') vals.push(v.v ? 1 : 0);
-      else if (v.t === 'text' && !v.lit && !isNaN(parseFloat(v.v))) vals.push(num(v.v));
+      else if (v.t === 'text' && !v.lit) {
+        const q = quantity(v.v);
+        if (q) units.push(q);
+        else if (/^[-+]?\d+\.\d{1,2}\s*[%€]?$/.test(v.v.trim())) vals.push(num(v.v));
+        else text = true;
+      }
       return true;
     };
     for (const a of args) {
@@ -531,6 +551,7 @@ export function calc(g: Grid, ext?: Registry): Calc {
         for (let x = a.c1; x <= a.c2; x++) for (let y = a.r1; y <= Math.min(a.r2, T.footRow); y++) if (!add(T.val(x, y))) return ERR;
       } else if (!add(run(a))) return ERR;
     }
+    if (units.length && !text && units.every((u) => u.unit === units[0].unit)) vals.push(...units.map((u) => u.v));
     if (fn === 'ANZAHL') return numVal(vals.length);
     if (!vals.length) return numVal(0);
     if (fn === 'MIN') return numVal(vals.reduce((x, y) => Math.min(x, y)));
@@ -560,6 +581,8 @@ export function calc(g: Grid, ext?: Registry): Calc {
       if (v.t === 'err') return '#FEHLER';
       // A plain reference (=A3, =Anbieter!B3) shows the cell exactly as it is, including text and format
       if (v.t !== 'bool' && v.show != null) return v.show;
+      // No "0" as the total of a column that only holds text
+      if (isFoot && g.foot[ci] == null && v.t === 'num' && v.v === 0 && isTextCol(g, ci)) return '';
       return v.t === 'num' ? show(v.v) : (toText(v) ?? '#FEHLER');
     }
     if (f === 'text' || !looksNum(raw)) return raw;
