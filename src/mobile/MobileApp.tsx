@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AuthorsChip, CreatedChip, DeadlineChip } from '../ui/DocChrome';
+import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
 import { PeoplePicker, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
@@ -729,7 +729,6 @@ function CodeOverlay({ code, onNew, onClose }: { code: { req: Req; code: string;
 /** Meine Rolle für eine Seite: im Bereich, sonst über eine Einzelfreigabe (wie am Rechner). Erwartet 2× userId. */
 const ROLE_SQL = `coalesce((SELECT role FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?),
                      (SELECT role FROM page_members pm WHERE pm.page_id = p.id AND pm.user_id = ?))`;
-const roleLabel = (r: string) => (r === 'owner' ? 'Inhaber' : r === 'reader' ? 'kann lesen' : r === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten');
 
 const PAGE_W = 794; // A4 bei 96 dpi, wie der PDF-Export
 

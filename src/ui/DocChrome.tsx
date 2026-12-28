@@ -4,7 +4,7 @@ import { AUTHOR_NAME } from '../lib/names';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
-import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, setRole, sharePage, type PageInvite } from '../lib/team';
+import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
@@ -641,21 +641,16 @@ export function ShareMenu({
                       <span>{m.name || m.email}</span>
                       <span>{m.email}</span>
                     </span>
-                    {m.role === 'owner' ? (
-                      <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>Inhaber</span>
-                    ) : (
-                      <RoleSelect
-                        value={m.role === 'viewer' || m.role === 'reader' ? m.role : 'editor'}
-                        disabled={!isOwner}
-                        onPick={(v) => setRole(m.id, v as 'editor' | 'viewer')}
-                        label={`Rechte für ${m.name || m.email}`}
-                        opts={[...ROLE_OPTS, ['reader', 'kann lesen']]}
-                      />
-                    )}
+                    <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{roleLabel(m.role)}</span>
                   </div>
                 );
               })}
             </div>
+            {page.ws_kind === 'team' && me?.role === 'owner' && others.length > 0 && (
+              <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
+                Diese Rechte gelten im ganzen Team. Ändern kannst du sie unter <a href="#/settings/team">Einstellungen → Team</a>.
+              </p>
+            )}
             {(isOwner || teamEditor) && (pageMembers.length > 0 || invites.length > 0) && (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <p className="kshh">Nur diese Seite</p>
@@ -1626,6 +1621,8 @@ export const ROLE_OPTS: [string, string, string][] = [
   ['editor', 'kann bearbeiten', 'Lesen, schreiben und ändern'],
   ['viewer', 'kann kommentieren', 'Lesen und Kommentare schreiben']
 ];
+export const roleLabel = (r: string) =>
+  r === 'owner' ? 'Inhaber' : r === 'reader' ? 'kann lesen' : r === 'viewer' ? 'kann kommentieren' : 'kann bearbeiten';
 
 /** Rechte-Auswahl als eigenes kleines Menü (statt der Windows-Auswahlliste). */
 export function RoleSelect({
