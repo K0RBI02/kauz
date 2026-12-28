@@ -145,7 +145,19 @@ The **debug panel** shows the connection status, the upload queue, the time of t
 
 `.github/workflows/release.yml` builds Windows (`.msi`/`.exe`), Linux (`.AppImage`/`.deb`/`.rpm`) and Android (`.apk`) and stores everything as a **draft** under **Releases**. Drafts are not visible to the public.
 
-To start: push a tag (`git tag v0.2.0 && git push --tags`) or use **Actions → Release → Run workflow**.
+To start: push a tag (`git tag v0.2.0 && git push origin v0.2.0`) or use **Actions → Release → Run workflow** for a test build.
+
+### Version numbers
+
+`RELEASE.MAJOR.MINORPATCH`, the patch always has two digits: `0.2.0`, then `0.2.1` (patch 1), `0.2.100` (minor 1), `0.2.254` (minor 2, patch 54). `RELEASE` stays 0 during the beta. When a part goes up, everything behind it starts at 0 again.
+
+The version is set in `package.json` (Tauri reads it from there) and has to be the same in `src-tauri/Cargo.toml`. A release tag must match it, otherwise the build stops. Android's internal version code is separate and counts up with every build.
+
+Test builds of the same version have the same number. If an installer says it is already installed, reinstall it, e.g. `sudo dnf reinstall ./Kauz-*.rpm`.
+
+### Checks
+
+`npm test` runs the tests. On every push, `.github/workflows/ci.yml` builds and tests the frontend and checks that `web/sheet.js` is up to date; `.github/workflows/rust.yml` checks the Rust part when it changes.
 
 Secrets under **Settings → Secrets and variables → Actions**:
 
@@ -244,7 +256,7 @@ Text and anchor of a comment can only be changed by its author; anyone who may c
 ```json
 {
   "service": "kauz", "status": "ok", "ok": true, "checked_at": "…",
-  "app_version": "build-21", "app_released_at": "…",
+  "app_version": "v0.2.0", "app_released_at": "…",
   "database_ok": true, "database_ms": 41, "login_ok": true, "login_ms": 39, "sync_ok": true, "sync_ms": 23,
   "accounts": 2, "teams": 0, "documents": 5, "protocols": 3, "devices": 2, "devices_active_24h": 2, "edits_24h": 181
 }
