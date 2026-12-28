@@ -518,6 +518,7 @@ async function noteContributor(pageId: string, workspaceId: string, userId: stri
  * only rows that are part of the new one get deleted. Other people's rows stay, they show who worked on the page.
  */
 export async function compactPage(pageId: string, userId: string, onId?: (id: string) => void): Promise<number> {
+  if (!(await mayCompact(pageId, userId))) return 0;
   const rows = await db.getAll<{ id: string; workspace_id: string; data: string; created_by: string | null }>(
     'SELECT id, workspace_id, data, created_by FROM page_updates WHERE page_id = ?',
     [pageId]
@@ -538,4 +539,21 @@ export async function compactPage(pageId: string, userId: string, onId?: (id: st
     for (const r of own) await tx.execute('DELETE FROM page_updates WHERE id = ?', [r.id]);
   });
   return own.length;
+}
+
+/**
+ * On a page that is only shared with single people, a server before migration 014 refuses to delete rows. Every run
+ * would leave another full copy behind.
+ */
+async function mayCompact(pageId: string, userId: string): Promise<boolean> {
+  const inWorkspace = await db.getOptional(
+    `SELECT 1 FROM pages p JOIN workspace_members m ON m.workspace_id = p.workspace_id
+     WHERE p.id = ? AND m.user_id = ? AND m.role <> 'viewer'`,
+    [pageId, userId]
+  );
+  if (inWorkspace) return true;
+  const shared = await db.getOptional("SELECT 1 FROM page_members WHERE page_id = ? AND user_id = ? AND role = 'editor'", [pageId, userId]);
+  if (!shared) return false;
+  const { serverSchema } = await import('./features');
+  return (await serverSchema()) >= 14;
 }
