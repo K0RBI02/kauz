@@ -10,7 +10,9 @@ import type { Awareness } from 'y-protocols/awareness';
 import { caretOf } from './live';
 import { initial, tone } from '../ui/people';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type ReactNodeViewProps } from '@tiptap/react';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { rid } from '../lib/ids';
@@ -151,8 +153,11 @@ const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null 
 
   addProseMirrorPlugins() {
     // Jede Zeile braucht eine eindeutige ID und eine Uhrzeit (auch nach Einfügen/Teilen).
+    const { members } = this.options;
     return [
       ownLine(this.options.awareness),
+      // People who are known look the same in the middle of a sentence as at the start of a line
+      new Plugin({ props: { decorations: (state) => DecorationSet.create(state.doc, chipsIn(state.doc, members())) } }),
       new Plugin({
         props: { transformPasted: withNewIds },
         appendTransaction: (trs, _old, state) => {
@@ -178,6 +183,36 @@ const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null 
   }
 });
 
+/** „@Name“ in the text, for people who are known. */
+export function namesIn(text: string, people: Member[]): { from: number; to: number; who: Member }[] {
+  return [...text.matchAll(/(?<![\p{L}\d._-])@([\p{L}\d_-]+)/gu)].flatMap((m) => {
+    const name = m[1].toLowerCase();
+    const who = name === ALL ? ALL_P : people.find((p) => mentionName(p).toLowerCase() === name);
+    return who ? [{ from: m.index, to: m.index + m[0].length, who }] : [];
+  });
+}
+
+function chipsIn(doc: PMNode, people: Member[]): Decoration[] {
+  const out: Decoration[] = [];
+  doc.forEach((line, pos) =>
+    line.forEach((child, offset) => {
+      if (!child.text?.includes('@')) return;
+      for (const { from, to, who } of namesIn(child.text, people)) {
+        const { bg, fg } = toneOf(who.user_id);
+        const at = pos + 1 + offset;
+        out.push(
+          Decoration.inline(at + from, at + to, {
+            class: `kmname${who.user_id === meId ? ' kmme' : ''}`,
+            'data-av': who.user_id === ALL ? '@' : initial(who.name || who.email),
+            style: `--av-bg: ${bg}; --av-fg: ${fg}`
+          })
+        );
+      }
+    })
+  );
+  return out;
+}
+
 const hm = (iso: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -194,6 +229,7 @@ const PH: Record<LineKind, string> = {
 const ALL = ALL_ID;
 const ALL_P = ALL_PERSON;
 const findPerson = findMention;
+const toneOf = (id: string) => (id === ALL ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(id, meId));
 
 function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNodeViewProps) {
   const kind = node.attrs.kind as LineKind;
@@ -244,11 +280,11 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
         )}
       </button>
       <div className="pr-txt-wrap">
-        {kind === 'task' && who && !node.textContent.includes('@') && (
+        {kind === 'task' && who && !namesIn(node.textContent, (extension.options as { members: () => Member[] }).members()).some((n) => n.who.user_id === who.user_id) && (
           <span className={`kmchip${who.user_id === meId ? ' kmme' : ''}`} contentEditable={false} title={`Aufgabe für ${who.name || who.email}`}>
             <span
               className="kmav"
-              style={who.user_id === ALL ? { background: '#E0DFDA', color: '#3F3C39' } : { background: tone(who.user_id, meId).bg, color: tone(who.user_id, meId).fg }}
+              style={{ background: toneOf(who.user_id).bg, color: toneOf(who.user_id).fg }}
             >
               {who.user_id === ALL ? '@' : initial(who.name || who.email)}
             </span>
@@ -434,6 +470,7 @@ function LoadedProto({
   for (const g of guests) pool.push({ user_id: g, name: g.slice(5), email: '' });
   const membersRef = useRef<Member[]>(pool);
   membersRef.current = pool;
+  const names = pool.map((p) => p.user_id + p.name).join();
   const [sug, setSug] = useState<{ from: number; to: number; q: string; x: number; y: number; i: number } | null>(null);
   const sugRef = useRef(sug);
   sugRef.current = sug;
@@ -477,6 +514,10 @@ function LoadedProto({
   );
 
   useUndo(editor);
+  // The names come from the database and can be there later than the lines
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false));
+  }, [editor, names]);
 
   // „@…“ vor dem Cursor erkennen und die Auswahl am Cursor zeigen
   useEffect(() => {
