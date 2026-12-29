@@ -29,8 +29,8 @@ import { useTaskSync, withNewIds } from './taskSync';
  * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
  * Aufgaben-ID), eine Art (Notiz, Beschluss, Aufgabe), die Uhrzeit, zu der sie entstand,
  * und bei Aufgaben „erledigt“.
- *   „! “ am Zeilenanfang  → Beschluss
- *   „[] “ am Zeilenanfang → Aufgabe
+ *   „!“ am Zeilenanfang   → Beschluss
+ *   „[]“ oder „@ “ am Zeilenanfang → Aufgabe, „@Name “ → Aufgabe für die Person
  *   Klick auf das Zeichen links: Notiz → Beschluss → Aufgabe → erledigt → Notiz
  */
 
@@ -148,7 +148,7 @@ const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null 
         state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
       }
     });
-    return [toKind(/^!\s$/, 'decision'), toKind(/^\[\]\s$/, 'task'), mention];
+    return [toKind(/^!$/, 'decision'), toKind(/^\[\]$/, 'task'), toKind(/^@\s$/, 'task'), mention];
   },
 
   addProseMirrorPlugins() {
@@ -159,7 +159,14 @@ const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null 
       // People who are known look the same in the middle of a sentence as at the start of a line
       new Plugin({ props: { decorations: (state) => DecorationSet.create(state.doc, chipsIn(state.doc, members())) } }),
       new Plugin({
-        props: { transformPasted: withNewIds },
+        props: {
+          transformPasted: withNewIds,
+          // „! Text“ with a space works like „!Text“
+          handleTextInput: (view, _from, _to, text) => {
+            const line = view.state.selection.$from.parent;
+            return text === ' ' && line.type.name === 'line' && line.attrs.kind !== 'note' && line.content.size === 0;
+          }
+        },
         appendTransaction: (trs, _old, state) => {
           if (!trs.some((tr) => tr.docChanged && !tr.getMeta(ySyncPluginKey))) return null;
           const seen = new Set<string>();
