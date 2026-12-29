@@ -3740,6 +3740,26 @@ nav.areas {
   word-break: normal;
   pointer-events: none;
 }
+.klive {
+  position: relative;
+  outline: 2px solid var(--klive);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+.klive::after {
+  content: attr(data-live);
+  position: absolute;
+  top: -15px;
+  right: 8px;
+  z-index: 3;
+  padding: 0 6px;
+  border-radius: 4px;
+  font: 600 11px/1.5 var(--sans);
+  color: #F2F3F1;
+  background: var(--klive);
+  white-space: nowrap;
+  pointer-events: none;
+}
 .collaboration-carets__label {
   position: absolute;
   bottom: 100%;
@@ -3761,6 +3781,12 @@ nav.areas {
   .sk-back,
   .collaboration-carets__caret {
     display: none !important;
+  }
+  .klive {
+    outline: none;
+  }
+  .klive::after {
+    display: none;
   }
   .kpage {
     padding: 0;

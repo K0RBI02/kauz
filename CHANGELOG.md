@@ -19,6 +19,10 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - Whoever leaves a company is blocked at once. After 30 days the account is deleted, pages of groups stay and shared ones go to a colleague.
 - In the trash of a group, only its lead deletes pages for good. All others disappear after 30 days.
 
+### Fixed
+
+- When somebody works in a table or chart, the others see a frame with the name around it. Before, the cursor just disappeared.
+
 ## [0.2.101] - 2026-12-28
 
 Safer public links and the new keys of Supabase.

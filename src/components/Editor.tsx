@@ -6,6 +6,7 @@ import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { caretOf } from '../editor/live';
+import { LiveBlocks } from '../editor/liveBlocks';
 import { docExtensions } from '../editor/docSchema';
 import { usePageDoc, type Props } from '../editor/usePageDoc';
 import { migrateDoc } from '../editor/migrate';
@@ -49,7 +50,7 @@ function LoadedEditor({
   const editor = useEditor(
     {
       editable: !readOnly,
-      extensions: [...docExtensions(), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
+      extensions: [...docExtensions(), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness), LiveBlocks.configure({ awareness })],
       editorProps: { attributes: { class: 'kbody', spellcheck: 'true', lang: 'de', 'aria-label': 'Dokumentinhalt' } },
       onUpdate: ({ editor: e, transaction }) => {
         // Checklisten-Punkte mit Person/Termin als Aufgaben ablegen (nur eigene Änderungen)
