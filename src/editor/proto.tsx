@@ -17,6 +17,7 @@ import { rid } from '../lib/ids';
 import { changePage, createPage, saveUpdate } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
+import { lineBelow, othersIn, ownLine } from './ownLine';
 import { useUndo } from './undo';
 import { isGuest, useKnownPeople } from '../ui/protoPeople';
 import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions, TYPED_MENTION } from '../ui/mention';
@@ -51,11 +52,11 @@ const nowIso = () => new Date().toISOString();
 
 const ProtoDocument = Document.extend({ content: 'line+' });
 
-const Line = Node.create<{ members: () => Member[] }>({
+const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null }>({
   name: 'line',
 
   addOptions() {
-    return { members: () => [] };
+    return { members: () => [], awareness: null };
   },
   group: 'block',
   content: 'inline*',
@@ -100,6 +101,11 @@ const Line = Node.create<{ members: () => Member[] }>({
         if (empty && node.content.size > 0 && $from.parentOffset === 0) {
           return this.editor.commands.insertContentAt($from.before(), { type: 'line', attrs: { id: rid(), t: nowIso() } }, { updateSelection: false });
         }
+        // Never cut through a sentence somebody else is still writing
+        if (empty && ($from.parentOffset === node.content.size || othersIn(this.editor.state, this.options.awareness, $from.before(), $from.after()))) {
+          this.editor.view.dispatch(lineBelow(this.editor.state, this.options.awareness, $from.after()));
+          return true;
+        }
         return this.editor
           .chain()
           .splitBlock({ keepMarks: false })
@@ -143,6 +149,7 @@ const Line = Node.create<{ members: () => Member[] }>({
   addProseMirrorPlugins() {
     // Jede Zeile braucht eine eindeutige ID und eine Uhrzeit (auch nach Einfügen/Teilen).
     return [
+      ownLine(this.options.awareness),
       new Plugin({
         props: { transformPasted: withNewIds },
         appendTransaction: (trs, _old, state) => {
@@ -258,8 +265,8 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
   );
 }
 
-export function protoExtensions(members: () => Member[] = () => []) {
-  return [ProtoDocument, Line.configure({ members }), Text, Bold, Italic];
+export function protoExtensions(members: () => Member[] = () => [], awareness: Awareness | null = null) {
+  return [ProtoDocument, Line.configure({ members, awareness }), Text, Bold, Italic];
 }
 
 /** Alle Zeilen mit Art, Text und Inhalt. */
@@ -431,7 +438,7 @@ function LoadedProto({
   const editor = useEditor(
     {
       editable: !readOnly,
-      extensions: [...protoExtensions(() => membersRef.current), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
+      extensions: [...protoExtensions(() => membersRef.current, awareness), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
       editorProps: {
         attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' },
         // Personen-Auswahl nach „@“: Pfeile, Enter/Tab übernehmen, Escape schließt
