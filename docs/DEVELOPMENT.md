@@ -268,6 +268,7 @@ After running it, trusted devices may ask for the second factor once more. The S
 - The **administration** manages people, groups, system folders and rules through functions (`company_…`, `group_…`, `system_folder_add`). It gets names and numbers, never titles or content. Every call needs an authenticator app, confirmed within the last 8 hours. One administrator always remains.
 - A **group** is a team of the company. Its lead (role `owner`) adds and removes colleagues and manages folders, but can't delete system folders. Everybody else in the group is an `editor`.
 - **External people** only see colleagues they share a group or a page with. Only the administration puts them into groups.
+- In the trash of a group, only the lead deletes for good; otherwise pages stay for 30 days, counted by the server. Only the lead takes pages out of a group.
 - Public links are off until the administration allows them, in groups only the lead creates them.
 - A blocked account is signed out everywhere and can't open a session until it is unblocked.
 - The tables `companies`, `company_members`, `company_invites` and `company_log` can't be reached through the API.

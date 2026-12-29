@@ -296,6 +296,45 @@ end $$;
 create trigger page_moved_link after update of workspace_id on public.pages
   for each row execute function public.page_moved_link_();
 
+-- ── Trash of a group ──────────────────────────────────────────────────────
+
+/** Deleting for good: whoever leads the group, everybody else once a page has been in the trash for 30 days. */
+create function public.may_purge(ws uuid, trashed timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select w.company_id is null or w.kind = 'personal' or public.is_owner(ws) or coalesce(trashed <= now() - interval '30 days', false)
+  from public.workspaces w where w.id = ws
+$$;
+create policy company_p_d on public.pages as restrictive for delete using (public.may_purge(workspace_id, trash_at));
+
+/** The app deletes the content before the page. If the page has to stay, its content stays as well. */
+create function public.may_purge_part(pid text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select p.trash_at is null or public.may_purge(p.workspace_id, p.trash_at) from public.pages p where p.id = pid), true)
+$$;
+create policy company_pu_d on public.page_updates as restrictive for delete using (public.may_purge_part(page_id));
+create policy company_t_d on public.tasks as restrictive for delete using (public.may_purge_part(page_id));
+create policy company_c_d on public.comments as restrictive for delete using (public.may_purge_part(page_id));
+
+create function public.page_company_() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare k text;
+begin
+  if public.server_job_() or public.company_ws(new.workspace_id) is null then return new; end if;
+  if tg_op = 'UPDATE' and new.workspace_id is distinct from old.workspace_id then
+    select kind into k from public.workspaces where id = old.workspace_id;
+    if k = 'team' and not public.is_owner(old.workspace_id) then
+      raise exception 'Seiten nimmt nur die Leitung aus der Gruppe heraus' using errcode = '42501';
+    end if;
+  end if;
+  -- The 30 days count from when the server hears of it, not from what a device says
+  if new.trash_at is not null then
+    new.trash_at := case when tg_op = 'UPDATE' then coalesce(old.trash_at, now()) else now() end;
+  end if;
+  return new;
+end $$;
+create trigger page_company before insert or update on public.pages
+  for each row execute function public.page_company_();
+
 create or replace function public.leave_team(ws uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare r text;
@@ -695,8 +734,8 @@ begin
     where p.pronamespace = 'public'::regnamespace and p.proname in (
       'company_of_', 'session_blocked_', 'fresh_factor_', 'admin_company_', 'company_group_', 'company_person_', 'company_note_', 'id16_',
       'in_contact_', 'workspace_company_', 'member_company_', 'page_member_company_', 'invite_company_', 'folder_system_', 'page_moved_link_',
-      'team_delete_company_', 'fresh_account_', 'enter_company_', 'last_admin_',
-      'company_ws', 'may_folder', 'may_link', 'company_create', 'company_invite', 'company_invite_cancel', 'company_join', 'my_company',
+      'page_company_', 'team_delete_company_', 'fresh_account_', 'enter_company_', 'last_admin_',
+      'company_ws', 'may_folder', 'may_link', 'may_purge', 'may_purge_part', 'company_create', 'company_invite', 'company_invite_cancel', 'company_join', 'my_company',
       'company_people', 'group_log', 'group_create', 'group_rename', 'group_delete', 'group_add', 'group_remove', 'group_lead',
       'system_folder_add', 'group_folder_rename', 'group_folder_delete', 'company_admin_set', 'company_block', 'company_set', 'company_overview')
   loop
