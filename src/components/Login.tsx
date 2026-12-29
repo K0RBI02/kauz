@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Wordmark } from './Wordmark';
+import { chooseAdmin, forgetJoin, hasCompanies, openJoinLink, useJoin } from '../lib/company';
 import { closeReset, confirmReset, finishReset, requestedHere, requestReset, startReset } from '../lib/reset';
 import { supabase } from '../lib/sync';
 import { toast } from '../ui/hooks';
 
-/** sent: waiting for the link from the email, new: choosing the new password */
-type Mode = 'in' | 'mail' | 'sent' | 'new';
+/** up: registering, admin: administration of a company, join: pasting an invitation, sent: waiting for the link from the email, new: choosing the new password */
+type Mode = 'in' | 'up' | 'admin' | 'join' | 'mail' | 'sent' | 'new';
 
 function explain(e: { message?: string; status?: number } | null | undefined): string {
   const m = e?.message ?? '';
+  if (m === 'kein Einladungslink') return 'Das ist kein Einladungslink. Er beginnt mit kauz://join/ und muss vollständig sein.';
   if (/invalid login credentials/i.test(m)) return 'E-Mail oder Passwort stimmt nicht.';
   if (/not confirmed/i.test(m)) return 'Öffne zuerst den Link in der Bestätigungs-E-Mail.';
   if (/already registered/i.test(m)) return 'Mit dieser E-Mail gibt es schon ein Konto.';
@@ -44,9 +46,16 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [bad, setBad] = useState(false);
+  const [firm, setFirm] = useState(false);
+  const [company, setCompany] = useState('');
+  const [companies, setCompanies] = useState(false);
+  const join = useJoin();
   const first = useRef<HTMLInputElement>(null);
 
   useEffect(() => first.current?.focus(), [mode]);
+  useEffect(() => {
+    hasCompanies().then(setCompanies);
+  }, []);
 
   const say = (text: string, error = true) => {
     setMsg(text);
@@ -75,15 +84,32 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
 
   const signIn = () =>
     step(async () => {
+      chooseAdmin(mode === 'admin');
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) throw error;
+      if (error) {
+        chooseAdmin(false);
+        throw error;
+      }
     });
 
   const signUp = () =>
     step(async () => {
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        ...(firm && !join && companies ? { options: { data: { company: company.trim() } } } : {})
+      });
       if (error) throw error;
-      if (!data.session) return 'Konto angelegt. Öffne den Link in der E-Mail und melde dich dann an.';
+      if (!data.session) {
+        show('in');
+        return 'Konto angelegt. Öffne den Link in der E-Mail und melde dich dann an.';
+      }
+    });
+
+  const readInvite = () =>
+    step(async () => {
+      if (!openJoinLink(proof)) throw new Error('kein Einladungslink');
+      show('up');
     });
 
   const sendMail = () =>
@@ -125,14 +151,45 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
 
   const back = () => {
     closeReset();
+    chooseAdmin(false);
     show('in');
   };
 
-  const send = mode === 'in' ? signIn : mode === 'mail' ? sendMail : mode === 'sent' ? () => check(proof) : saveNew;
+  const send = { in: signIn, admin: signIn, up: signUp, join: readInvite, mail: sendMail, sent: () => check(proof), new: saveNew }[mode];
+  const account = mode === 'in' || mode === 'up' || mode === 'admin';
   return (
     <div className="login">
       <form onSubmit={(e) => (e.preventDefault(), send())}>
         <Wordmark style={{ fontSize: 34, marginBottom: 14 }} />
+        {mode === 'admin' && <p className="login-p">Administration</p>}
+        {join && (mode === 'in' || mode === 'up') && (
+          <p className="login-p" role="status">
+            Nimm die E-Mail-Adresse, an die deine Einladung ging.
+          </p>
+        )}
+        {mode === 'up' && companies && !join && (
+          <>
+            <div className="set-seg login-seg" role="radiogroup" aria-label="Wofür nutzt du Kauz?">
+              {([false, true] as const).map((f) => (
+                <button key={String(f)} type="button" role="radio" aria-checked={firm === f} onClick={() => setFirm(f)}>
+                  {f ? 'Unternehmen' : 'Privatperson'}
+                </button>
+              ))}
+            </div>
+            {firm && (
+              <>
+                <Field
+                  label="Name der Firma"
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  maxLength={100}
+                  autoComplete="organization"
+                  required
+                />
+              </>
+            )}
+          </>
+        )}
         {mode === 'mail' && <p className="login-p">Wir schicken dir eine E-Mail mit einem Link, über den du ein neues Passwort festlegst.</p>}
         {mode === 'sent' && (
           <p className="login-p">
@@ -145,12 +202,20 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
             Neues Passwort für <b>{reset?.email}</b>
           </p>
         )}
-        {(mode === 'in' || mode === 'mail') && (
+        {(account || mode === 'mail') && (
           <Field label="E-Mail" ref={first} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         )}
-        {mode === 'in' && (
-          <Field label="Passwort" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+        {account && (
+          <Field
+            label="Passwort"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === 'up' ? 'new-password' : 'current-password'}
+            required
+          />
         )}
+        {mode === 'join' && <Field label="Einladungslink" ref={first} value={proof} onChange={(e) => setProof(e.target.value)} autoComplete="off" required />}
         {mode === 'sent' && (
           <Field
             label="Klappt das nicht? Dann füg den Link oder Code aus der E-Mail hier ein."
@@ -186,10 +251,20 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
           </>
         )}
         <button className="btn dark" type="submit" disabled={busy} style={{ height: 44, justifyContent: 'center', marginTop: 8 }}>
-          {{ in: 'Anmelden', mail: 'E-Mail schicken', sent: 'Weiter', new: 'Passwort speichern' }[mode]}
+          {
+            {
+              in: 'Anmelden',
+              admin: 'Zur Administration',
+              up: 'Konto anlegen',
+              join: 'Weiter',
+              mail: 'E-Mail schicken',
+              sent: 'Weiter',
+              new: 'Passwort speichern'
+            }[mode]
+          }
         </button>
         {mode === 'in' && (
-          <button className="btn" type="button" disabled={busy} onClick={signUp} style={{ justifyContent: 'center' }}>
+          <button className="btn" type="button" disabled={busy} onClick={() => show('up')} style={{ justifyContent: 'center' }}>
             Konto anlegen
           </button>
         )}
@@ -201,6 +276,21 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
           ) : (
             <button type="button" className="tfa-link" onClick={back}>
               {signedIn ? 'Abbrechen' : 'Zurück zur Anmeldung'}
+            </button>
+          )}
+          {companies && !join && (mode === 'in' || mode === 'up') && (
+            <button type="button" className="tfa-link" onClick={() => show('join')}>
+              Einladung einlösen
+            </button>
+          )}
+          {join && (mode === 'in' || mode === 'up') && (
+            <button type="button" className="tfa-link" onClick={forgetJoin}>
+              Einladung verwerfen
+            </button>
+          )}
+          {companies && mode === 'in' && !join && (
+            <button type="button" className="tfa-link" onClick={() => show('admin')}>
+              Administration
             </button>
           )}
           {mode === 'sent' && (

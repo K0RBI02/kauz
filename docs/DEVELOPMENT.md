@@ -202,6 +202,9 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `012_contributors_presence.sql` | Contributors and team presence (optional) | yes, then restart Kauz |
 | `013_comment_guard.sql` | Protects other people's comments. Changes no data, needs no app update. | – |
 | `014_page_rules.sql` | Rules for pages, teams and devices in one place. Older versions of the app keep working. | – |
+| `015_companies.sql` | Companies: administration, groups, system folders, external people. Private accounts don't change. | – |
+| `016_company_guests.sql` | External people are guests with an account of their own. From here on, the app shows companies. | – |
+| `017_company_leaving.sql` | Leaving a company: accounts are deleted 30 days after they were blocked, groups survive every account. | – |
 
 ### Public links
 
@@ -260,6 +263,20 @@ Text and anchor of a comment can only be changed by its author; anyone who may c
 - Whether the trash empties itself after 30 days is a setting of the workspace.
 
 After running it, trusted devices may ask for the second factor once more. The SQL Editor tells you if public links had to be switched off; just create them again.
+
+### Companies (015–017)
+
+- An account belongs to at most one company, and only an empty account can join one. Nothing of a company is shared with or moved to the outside.
+- The **administration** manages people, groups, system folders and rules through functions (`company_…`, `group_…`, `system_folder_add`). It gets names and numbers, never titles or content. Every call needs an authenticator app, confirmed within the last 8 hours. One administrator always remains.
+- Whoever registers as a company founds it with the first sign-in and becomes its administration. The others join with a link (`kauz://join/…`, 14 days, only for the invited email address). Kauz sends no email for it.
+- The authenticator app is part of Supabase Auth, **Authentication → Multi-Factor**: TOTP has to be enabled (it is by default).
+- A **group** is a team of the company. Its lead (role `owner`) adds and removes colleagues and manages folders, but can't delete system folders. Everybody else in the group is an `editor`.
+- **External people** are guests: they join with their own account, private or of another company, and keep everything that is theirs. They can be guests of several companies, only see people they share a group or a page with, and can leave a group by themselves. Only the administration puts them into groups. Pages stay in the company; a page a guest moves into a group belongs to the company from then on.
+- In the trash of a group, only the lead deletes for good; otherwise pages stay for 30 days, counted by the server. Only the lead takes pages out of a group.
+- Public links are off until the administration allows them, in groups only the lead creates them.
+- A blocked account is signed out everywhere and can't open a session until it is unblocked. The app then takes its content off the device.
+- 30 days later the account is deleted with its private folder. Shared pages from there go to the first colleague who could edit them, not to guests. This runs every night with `pg_cron`, and whenever the administration opens. Pages of groups stay; a group can be without a lead until the administration chooses one.
+- The tables `companies`, `company_members`, `company_invites` and `company_log` can't be reached through the API.
 
 ### Status address (for WUNK or other monitoring)
 

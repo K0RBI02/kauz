@@ -77,6 +77,16 @@ export async function setPassword(password: string) {
   if (error) throw new Error(error.message);
 }
 
+/** Starts setting up an authenticator app. It counts once its first code has been checked. */
+export async function enrollApp(): Promise<{ id: string; qr: string; secret: string }> {
+  const { data: all } = await supabase.auth.mfa.listFactors();
+  // halb eingerichtete Faktoren wegräumen, sonst lehnt Supabase den neuen ab
+  for (const f of all?.all ?? []) if (f.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: f.id });
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Kauz ${new Date().toISOString().slice(0, 10)}` });
+  if (error) throw error;
+  return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+}
+
 export async function setMfa(enabled: boolean) {
   ok(await supabase.rpc('set_mfa', { enabled }));
 }

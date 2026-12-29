@@ -14,9 +14,11 @@ import { ensureWorkspace } from './lib/pages';
 import { emptyOldTrash } from './lib/trash';
 import { Login } from './components/Login';
 import { CodeScreen } from './components/CodeScreen';
+import { Blocked, CompanyEntry } from './components/Company';
 import { DebugPanel } from './components/DebugPanel';
 import { Shortcuts } from './components/Shortcuts';
 import { StartPage } from './ui/StartPage';
+import { AdminPage } from './ui/AdminPage';
 import { PagePage } from './ui/PagePage';
 import { MobileApp } from './mobile/MobileApp';
 import { setKnownNames } from './ui/people';
@@ -54,6 +56,18 @@ export function App() {
   if (!session || resetLink) return <Login resetLink={resetLink} signedIn={session?.user.email ?? null} />;
   if (gate === 'checking') return <Splash />;
   if (gate === 'code') return <CodeScreen session={session} />;
+  if (gate === 'blocked') return <Blocked email={session.user.email ?? ''} />;
+  return (
+    <CompanyEntry key={session.user.id} user={session.user}>
+      <Signed session={session} />
+    </CompanyEntry>
+  );
+}
+
+/** The administration has a page of its own, away from the documents. */
+function Signed({ session }: { session: Session }) {
+  const route = useRoute();
+  if (route.name === 'admin') return <AdminPage tab={route.tab} userId={session.user.id} />;
   return <Main userId={session.user.id} email={session.user.email ?? ''} />;
 }
 
@@ -141,7 +155,7 @@ function Main({ userId, email }: { userId: string; email: string }) {
         <PagePage key={route.id} id={route.id} ctx={ctx} />
       ) : route.name === 'settings' ? (
         <StartPage route={{ name: 'start', pane: 'inbox' }} ctx={ctx} settings={route.tab} />
-      ) : (
+      ) : route.name === 'admin' ? null : (
         <StartPage route={route} ctx={ctx} />
       )}
       {debug && (

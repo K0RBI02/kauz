@@ -31,6 +31,7 @@ export function useWatch<T>(sql: string, params: unknown[], enabled = true): T[]
 // #/d/<id>      Dokument
 // #/p/<id>      Protokoll
 // #/settings/<bereich>  Einstellungen
+// #/admin/<bereich>     Administration der Firma
 
 export type Route =
   | { name: 'start'; pane: 'inbox' }
@@ -38,7 +39,8 @@ export type Route =
   | { name: 'start'; pane: 'trash' }
   | { name: 'start'; pane: 'shared' }
   | { name: 'page'; kind: 'doc' | 'proto'; id: string }
-  | { name: 'settings'; tab: string };
+  | { name: 'settings'; tab: string }
+  | { name: 'admin'; tab: string };
 
 export function parseRoute(hash: string): Route {
   const [, a, b] = hash.replace(/^#/, '').split('?')[0].split('/');
@@ -46,6 +48,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'f' && b) return { name: 'start', pane: 'folder', id: b };
   if (a === 'trash') return { name: 'start', pane: 'trash' };
   if (a === 'shared') return { name: 'start', pane: 'shared' };
+  if (a === 'admin') return { name: 'admin', tab: b || 'people' };
   if (a === 'settings') return { name: 'settings', tab: b || 'account' };
   return { name: 'start', pane: 'inbox' };
 }

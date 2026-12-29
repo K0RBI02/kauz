@@ -6990,3 +6990,207 @@ input.kdiv-name::placeholder {
   min-width: 100% !important;
   text-overflow: clip !important;
 }
+
+/* Administration of a company */
+.adm {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 72px 32px 120px;
+}
+.adm-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.adm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.adm-line {
+  display: flex;
+  gap: 8px;
+}
+.adm-line .set-field {
+  flex: 1;
+  min-width: 0;
+}
+.adm select.set-field {
+  background: transparent;
+}
+.adm-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+.adm-picks legend {
+  padding: 0 0 4px;
+}
+.adm-picks label,
+.adm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.adm-check .set-h {
+  display: block;
+}
+.adm-picks input,
+.adm-check input {
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  accent-color: #1f1e1d;
+}
+.adm-made {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.adm-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mute);
+  background: var(--fill);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.set-team-h .adm-tag {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.adm-tag.off {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.adm-name {
+  text-align: left;
+  margin: -5px 0 -5px -9px;
+  min-width: 0;
+}
+.adm-folder {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  color: var(--mute-2);
+}
+.adm-folder .adm-name {
+  flex: 1;
+}
+.adm-sub {
+  margin: 18px 12px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.login-seg button {
+  flex: 1;
+}
+@media (max-width: 860px) {
+  .adm {
+    padding: 28px 16px 80px;
+  }
+  .adm-top,
+  .adm-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .adm .set-grid {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 20px;
+    margin-top: 24px;
+  }
+  .adm .set-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .adm .set-tab {
+    width: auto;
+    white-space: nowrap;
+  }
+  .adm .set-acts {
+    flex-wrap: wrap;
+  }
+  .adm .st-sbtn,
+  .adm .set-field {
+    min-height: 44px;
+  }
+  .adm .adm-row .st-sbtn:first-child:not(.dark),
+  .adm-top .st-sbtn:first-child {
+    margin-left: -12px;
+  }
+  .adm .set-field {
+    font-size: 16px;
+  }
+}
+
+/* People of a group */
+.grp-m {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+.grp-p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.grp-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.grp-m .set-field {
+  width: 100%;
+  margin-top: 6px;
+  background: transparent;
+}
+.area > svg[aria-label='Systemordner'],
+.pane-head > svg,
+.m-fo > svg {
+  flex: none;
+  color: var(--mute-2);
+}
+.m-grp {
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.m-grp-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.m-grp .st-sbtn,
+.m-grp .set-field {
+  min-height: 44px;
+  font-size: 16px;
+}
