@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { InputRule, mergeAttributes, Node, type JSONContent } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Text from '@tiptap/extension-text';
@@ -10,13 +10,17 @@ import type { Awareness } from 'y-protocols/awareness';
 import { caretOf } from './live';
 import { initial, tone } from '../ui/people';
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type ReactNodeViewProps } from '@tiptap/react';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { rid } from '../lib/ids';
+import { readSpoken } from '../lib/spoken';
 import { changePage, createPage, saveUpdate } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
+import { lineBelow, othersIn, ownLine } from './ownLine';
 import { useUndo } from './undo';
 import { isGuest, useKnownPeople } from '../ui/protoPeople';
 import { ALL_ID, ALL_PERSON, findMention, MentionList, mentionName, mentionOptions, TYPED_MENTION } from '../ui/mention';
@@ -26,8 +30,8 @@ import { useTaskSync, withNewIds } from './taskSync';
  * Protokoll = Folge von Zeilen. Jede Zeile hat eine feste 16-stellige ID (Sprungmarke,
  * Aufgaben-ID), eine Art (Notiz, Beschluss, Aufgabe), die Uhrzeit, zu der sie entstand,
  * und bei Aufgaben „erledigt“.
- *   „! “ am Zeilenanfang  → Beschluss
- *   „[] “ am Zeilenanfang → Aufgabe
+ *   „!“ am Zeilenanfang   → Beschluss
+ *   „[]“ oder „@ “ am Zeilenanfang → Aufgabe, „@Name “ → Aufgabe für die Person
  *   Klick auf das Zeichen links: Notiz → Beschluss → Aufgabe → erledigt → Notiz
  */
 
@@ -42,7 +46,14 @@ export type LineInfo = {
   content: JSONContent[];
 };
 export type Member = { user_id: string; name: string; email: string };
-export type ProtoApi = { lines: () => LineInfo[]; append: (text: string) => void };
+export type ProtoApi = {
+  lines: () => LineInfo[];
+  append: (text: string) => void;
+  /** Names speech recognition should expect */
+  names: () => string[];
+  /** Makes the line with the cursor a decision or task, or a note again. */
+  mark: (kind: LineKind) => void;
+};
 
 /** Wer gerade angemeldet ist – für die Farbe der Personen-Chips (du = blau). */
 let meId = '';
@@ -51,11 +62,11 @@ const nowIso = () => new Date().toISOString();
 
 const ProtoDocument = Document.extend({ content: 'line+' });
 
-const Line = Node.create<{ members: () => Member[] }>({
+const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null }>({
   name: 'line',
 
   addOptions() {
-    return { members: () => [] };
+    return { members: () => [], awareness: null };
   },
   group: 'block',
   content: 'inline*',
@@ -96,9 +107,17 @@ const Line = Node.create<{ members: () => Member[] }>({
         if (empty && node.content.size === 0 && node.attrs.kind !== 'note') {
           return this.editor.commands.updateAttributes('line', { kind: 'note', done: false });
         }
+        if (empty && node.content.size === 0) return true;
         // At the start of a line there is a new one above, a task or decision stays what it is
-        if (empty && node.content.size > 0 && $from.parentOffset === 0) {
+        if (empty && $from.parentOffset === 0) {
+          const above = this.editor.state.doc.resolve($from.before()).nodeBefore;
+          if (above && above.content.size === 0) return true;
           return this.editor.commands.insertContentAt($from.before(), { type: 'line', attrs: { id: rid(), t: nowIso() } }, { updateSelection: false });
+        }
+        // Never cut through a sentence somebody else is still writing
+        if (empty && ($from.parentOffset === node.content.size || othersIn(this.editor.state, this.options.awareness, $from.before(), $from.after()))) {
+          this.editor.view.dispatch(lineBelow(this.editor.state, this.options.awareness, $from.after()));
+          return true;
         }
         return this.editor
           .chain()
@@ -133,18 +152,30 @@ const Line = Node.create<{ members: () => Member[] }>({
         // am Zeilenanfang wird die Person (auch „alle“) zum Chip
         const atStart = range.from === $pos.start();
         if (atStart) state.tr.delete(range.from, range.to);
-        else state.tr.insertText(' ', range.to);
+        // The browser likes to put a no-break space behind the name
+        else state.tr.insertText(' ', range.to - 1, range.to);
         state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
       }
     });
-    return [toKind(/^!\s$/, 'decision'), toKind(/^\[\]\s$/, 'task'), mention];
+    return [toKind(/^!$/, 'decision'), toKind(/^\[\]$/, 'task'), toKind(/^@\s$/, 'task'), mention];
   },
 
   addProseMirrorPlugins() {
     // Jede Zeile braucht eine eindeutige ID und eine Uhrzeit (auch nach Einfügen/Teilen).
+    const { members } = this.options;
     return [
+      ownLine(this.options.awareness),
+      // People who are known look the same in the middle of a sentence as at the start of a line
+      new Plugin({ props: { decorations: (state) => DecorationSet.create(state.doc, chipsIn(state.doc, members())) } }),
       new Plugin({
-        props: { transformPasted: withNewIds },
+        props: {
+          transformPasted: withNewIds,
+          // „! Text“ with a space works like „!Text“
+          handleTextInput: (view, _from, _to, text) => {
+            const line = view.state.selection.$from.parent;
+            return text === ' ' && line.type.name === 'line' && line.attrs.kind !== 'note' && line.content.size === 0;
+          }
+        },
         appendTransaction: (trs, _old, state) => {
           if (!trs.some((tr) => tr.docChanged && !tr.getMeta(ySyncPluginKey))) return null;
           const seen = new Set<string>();
@@ -168,6 +199,36 @@ const Line = Node.create<{ members: () => Member[] }>({
   }
 });
 
+/** „@Name“ in the text, for people who are known. */
+export function namesIn(text: string, people: Member[]): { from: number; to: number; who: Member }[] {
+  return [...text.matchAll(/(?<![\p{L}\d._-])@([\p{L}\d_-]+)/gu)].flatMap((m) => {
+    const name = m[1].toLowerCase();
+    const who = name === ALL ? ALL_P : people.find((p) => mentionName(p).toLowerCase() === name);
+    return who ? [{ from: m.index, to: m.index + m[0].length, who }] : [];
+  });
+}
+
+function chipsIn(doc: PMNode, people: Member[]): Decoration[] {
+  const out: Decoration[] = [];
+  doc.forEach((line, pos) =>
+    line.forEach((child, offset) => {
+      if (!child.text?.includes('@')) return;
+      for (const { from, to, who } of namesIn(child.text, people)) {
+        const { bg, fg } = toneOf(who.user_id);
+        const at = pos + 1 + offset;
+        out.push(
+          Decoration.inline(at + from, at + to, {
+            class: `kmname${who.user_id === meId ? ' kmme' : ''}`,
+            'data-av': who.user_id === ALL ? '@' : initial(who.name || who.email),
+            style: `--av-bg: ${bg}; --av-fg: ${fg}`
+          })
+        );
+      }
+    })
+  );
+  return out;
+}
+
 const hm = (iso: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -184,13 +245,18 @@ const PH: Record<LineKind, string> = {
 const ALL = ALL_ID;
 const ALL_P = ALL_PERSON;
 const findPerson = findMention;
+const toneOf = (id: string) => (id === ALL ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(id, meId));
 
-function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNodeViewProps) {
+/** The lines are drawn again when somebody new is known. */
+const People = createContext<Member[]>([]);
+
+function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps) {
+  const people = useContext(People);
   const kind = node.attrs.kind as LineKind;
   const who = node.attrs.assignee
     ? node.attrs.assignee === ALL
       ? ALL_P
-      : (extension.options as { members: () => Member[] }).members().find((m) => m.user_id === node.attrs.assignee)
+      : people.find((m) => m.user_id === node.attrs.assignee)
     : undefined;
   const done = !!node.attrs.done;
   const editable = editor.isEditable;
@@ -206,7 +272,7 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
   };
 
   return (
-    <NodeViewWrapper className="pr-line" data-kind={kind} data-done={done} data-lid={node.attrs.id}>
+    <NodeViewWrapper className="pr-line" data-empty={!editable && node.content.size === 0 && !who ? '' : undefined} data-kind={kind} data-done={done} data-lid={node.attrs.id}>
       <span className="pr-time" contentEditable={false} title={node.attrs.t ? new Date(node.attrs.t).toLocaleString('de-DE') : ''}>
         {hm(node.attrs.t)}
       </span>
@@ -234,11 +300,11 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
         )}
       </button>
       <div className="pr-txt-wrap">
-        {kind === 'task' && who && !node.textContent.includes('@') && (
+        {kind === 'task' && who && !namesIn(node.textContent, people).some((n) => n.who.user_id === who.user_id) && (
           <span className={`kmchip${who.user_id === meId ? ' kmme' : ''}`} contentEditable={false} title={`Aufgabe für ${who.name || who.email}`}>
             <span
               className="kmav"
-              style={who.user_id === ALL ? { background: '#E0DFDA', color: '#3F3C39' } : { background: tone(who.user_id, meId).bg, color: tone(who.user_id, meId).fg }}
+              style={{ background: toneOf(who.user_id).bg, color: toneOf(who.user_id).fg }}
             >
               {who.user_id === ALL ? '@' : initial(who.name || who.email)}
             </span>
@@ -258,8 +324,8 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
   );
 }
 
-export function protoExtensions(members: () => Member[] = () => []) {
-  return [ProtoDocument, Line.configure({ members }), Text, Bold, Italic];
+export function protoExtensions(members: () => Member[] = () => [], awareness: Awareness | null = null) {
+  return [ProtoDocument, Line.configure({ members, awareness }), Text, Bold, Italic];
 }
 
 /** Alle Zeilen mit Art, Text und Inhalt. */
@@ -346,12 +412,19 @@ async function createDoc(opts: ToDoc) {
 // The point in "3. Mai", "z. B. Beton" or "Dr. Huber" does not end a sentence
 const SENTENCE_END = /(?<=[.!?])(?<!(?:(?<![\d.,])\d{1,2}|(?<!\p{L})(?:\p{Ll}|\p{Ll}\.\s?\p{Lu}|Dr|Prof|Hr|Fr|St|ca|inkl|bzw|evtl))\.)\s+(?=[A-ZÄÖÜ])/u;
 
-const spokenLines = (text: string) =>
-  text
-    .split(SENTENCE_END)
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .map((x) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t: nowIso(), done: false }, content: [{ type: 'text', text: x }] }));
+type Spoken = { attrs: { id: string; t: string; done: boolean; kind: LineKind; assignee: string | null }; text: string };
+
+/** „Beschluss“ and what is said after a short break belong together, that is why an empty sign before it gets the text. */
+function spokenLines(text: string, people: Member[]): Spoken[] {
+  const out: Spoken[] = [];
+  for (const sentence of text.split(SENTENCE_END).map((x) => x.trim()).filter(Boolean)) {
+    const { kind, assignee, text } = readSpoken(sentence, people);
+    const last = out.at(-1);
+    if (last && !last.text && kind === 'note') last.text = text;
+    else if (text || kind !== 'note') out.push({ attrs: { id: rid(), kind, assignee, t: nowIso(), done: false }, text });
+  }
+  return out;
+}
 
 /** Like `append` of the editor, for minutes that are not open any more. */
 export const addSpoken = (pageId: string, userId: string, text: string) =>
@@ -360,10 +433,10 @@ export const addSpoken = (pageId: string, userId: string, text: string) =>
     const last = all.toArray().pop();
     if (last instanceof Y.XmlElement && last.nodeName === 'line' && last.toArray().every((c) => !(c as Y.XmlText).length)) all.delete(all.length - 1);
     all.push(
-      spokenLines(text).map(({ attrs, content }) => {
+      spokenLines(text, []).map(({ attrs, text }) => {
         const line = new Y.XmlElement('line');
-        for (const [name, value] of Object.entries(attrs)) line.setAttribute(name, value as string);
-        line.insert(0, [new Y.XmlText(content[0].text)]);
+        for (const [name, value] of Object.entries(attrs)) if (value !== null) line.setAttribute(name, value as string);
+        if (text) line.insert(0, [new Y.XmlText(text)]);
         return line;
       })
     );
@@ -377,6 +450,8 @@ export function ProtoEditor(
     editorRef?: React.MutableRefObject<ProtoApi | null>;
     members?: Member[];
     onDoc?: (d: Y.Doc | null) => void;
+    /** Puts the cursor into minutes that are still empty. */
+    startWriting?: boolean;
   }
 ) {
   const { ydoc, loaded, awareness } = usePageDoc(props);
@@ -399,8 +474,10 @@ function LoadedProto({
   userId,
   onLines,
   editorRef,
-  members
+  members,
+  startWriting
 }: Props & {
+  startWriting?: boolean;
   members?: Member[];
   onDoc?: (d: Y.Doc | null) => void;
   ydoc: Y.Doc;
@@ -424,6 +501,10 @@ function LoadedProto({
   for (const g of guests) pool.push({ user_id: g, name: g.slice(5), email: '' });
   const membersRef = useRef<Member[]>(pool);
   membersRef.current = pool;
+  const names = pool.map((p) => p.user_id + p.name).join();
+  // The same list as long as nobody is new, so that not every line is drawn again with every letter
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const people = useMemo(() => pool, [names]);
   const [sug, setSug] = useState<{ from: number; to: number; q: string; x: number; y: number; i: number } | null>(null);
   const sugRef = useRef(sug);
   sugRef.current = sug;
@@ -431,7 +512,7 @@ function LoadedProto({
   const editor = useEditor(
     {
       editable: !readOnly,
-      extensions: [...protoExtensions(() => membersRef.current), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
+      extensions: [...protoExtensions(() => membersRef.current, awareness), Collaboration.configure({ document: ydoc }), caretOf(CollaborationCaret, awareness)],
       editorProps: {
         attributes: { class: 'pr-lines', spellcheck: 'true', lang: 'de', 'aria-label': 'Protokoll' },
         // Personen-Auswahl nach „@“: Pfeile, Enter/Tab übernehmen, Escape schließt
@@ -456,7 +537,10 @@ function LoadedProto({
           return false;
         }
       },
-      onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
+      onCreate: ({ editor }) => {
+        onLines?.(linesOf(editor.state.doc));
+        if (startWriting && editor.isEditable && editor.state.doc.childCount === 1 && !editor.state.doc.textContent) editor.commands.focus('end');
+      },
       onUpdate: ({ editor, transaction }) => {
         onLines?.(linesOf(editor.state.doc));
         // Aufgaben-Tabelle nur bei eigenen Änderungen abgleichen, nicht bei eingehenden
@@ -467,6 +551,10 @@ function LoadedProto({
   );
 
   useUndo(editor);
+  // The names come from the database and can be there later than the lines
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false));
+  }, [editor, names]);
 
   // „@…“ vor dem Cursor erkennen und die Auswahl am Cursor zeigen
   useEffect(() => {
@@ -514,23 +602,46 @@ function LoadedProto({
     editorRef.current = editor
       ? {
           lines: () => linesOf(editor.state.doc),
-          // Diktat: Text als neue Zeile(n) ans Ende; eine leere letzte Zeile wird gefüllt
+          names: () => membersRef.current.map(mentionName).filter(Boolean),
+          mark: (kind) => {
+            if (!editor.isFocused) {
+              // The command waits for the next frame, the first letter would be lost
+              editor.view.focus();
+              editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+              const { $from } = editor.state.selection;
+              if ($from.parent.content.size) editor.view.dispatch(lineBelow(editor.state, awareness, $from.after()));
+            }
+            const { attrs } = editor.state.selection.$from.parent;
+            const next = attrs.kind === kind ? 'note' : kind;
+            editor.commands.updateAttributes('line', { kind: next, done: false, assignee: next === 'task' ? attrs.assignee : null });
+          },
+          // Dictation goes to the end, above the empty line where somebody may be about to write
           append: (text: string) => {
-            const doc = editor.state.doc;
+            const { tr, schema, doc } = editor.state;
+            const spoken = spokenLines(text, membersRef.current);
             const last = doc.lastChild;
-            const nodes = spokenLines(text);
-            if (!nodes.length) return;
-            const emptyLast = last && last.type.name === 'line' && last.content.size === 0;
-            const at = emptyLast ? { from: doc.content.size - last.nodeSize, to: doc.content.size } : doc.content.size;
-            editor.chain().insertContentAt(at, nodes).run();
+            if (!spoken.length || !last) return;
+            const free = last.content.size === 0;
+            let at = doc.content.size - (free ? last.nodeSize : 0);
+            // A sign said on its own waits for its text
+            const open = free && last.attrs.kind !== 'note' ? last : doc.resolve(at).nodeBefore;
+            if (open && open.content.size === 0 && open.attrs.kind !== 'note' && spoken[0].text && spoken[0].attrs.kind === 'note') {
+              const start = open === last ? at : at - open.nodeSize;
+              tr.insertText(spoken.shift()!.text, start + 1);
+              at = open === last ? tr.doc.content.size : tr.mapping.map(at);
+            }
+            tr.insert(at, spoken.map((l) => schema.nodes.line.create(l.attrs, l.text ? schema.text(l.text) : null)));
+            editor.view.dispatch(tr);
           }
         }
       : null;
-  }, [editor, editorRef]);
+  }, [editor, editorRef, awareness]);
 
   return (
     <>
-      <EditorContent editor={editor} />
+      <People.Provider value={people}>
+        <EditorContent editor={editor} />
+      </People.Provider>
       {sug && shown.length > 0 && (
         <MentionList options={shown} active={sug.i} me={userId} onPick={pick} className="kment pr-atpop" style={{ position: 'fixed', left: sug.x, top: sug.y }} />
       )}

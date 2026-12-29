@@ -18,11 +18,19 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - If somebody of the administration joins a group, its members see a notice in their inbox.
 - Whoever leaves a company is blocked at once. After 30 days the account is deleted, pages of groups stay and shared ones go to a colleague.
 - In the trash of a group, only its lead deletes pages for good. All others disappear after 30 days.
+- Invite somebody by mail while adding them to a meeting. Whoever cannot open the minutes yet can be let in right there.
+- Dictation understands "Beschluss …", "Aufgabe für Anna …" and names, also when they were written down a little differently.
 
 ### Fixed
 
 - When somebody works in a table or chart, the others see a frame with the name around it. Before, the cursor just disappeared.
 - The cursor of somebody who has left a page disappears at once.
+- When two people wrote in the same line of the minutes or the same heading, the letters of one of them came out in the wrong order.
+- Several people can write at the bottom of the minutes at the same time without cutting or mixing their sentences.
+- The minutes have the same bar at the bottom as documents, with dictation always in reach.
+- "!", "[]" and "@" count right away, known people are shown as chips everywhere, and empty points no longer stay behind.
+- New minutes are called "Meeting" with the date, and writing starts right in the first line.
+- On the phone, a tap on the clock stops it.
 
 ## [0.2.101] - 2026-12-28
 

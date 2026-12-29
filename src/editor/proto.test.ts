@@ -8,7 +8,7 @@ import { db } from '../lib/db';
 import { fromBase64 } from '../lib/pages';
 import { add, clear } from '../test/rows';
 import { docSchema } from './docSchema';
-import { addSpoken, buildDocJSON, type LineInfo } from './proto';
+import { addSpoken, buildDocJSON, namesIn, type LineInfo } from './proto';
 import { tasksOf } from './taskSync';
 
 const task = (text: string, assignee: string | null): LineInfo => ({
@@ -62,6 +62,13 @@ describe('dictation for minutes that are not open any more', () => {
     expect(await lines()).toEqual([line('Der Zaun kommt am Montag.'), line('Herr Huber kümmert sich um den Beton.'), line('Die Rechnung kommt später.')]);
   });
 
+  it('reads decisions and tasks', async () => {
+    await clear();
+    await add('pages', { id: 'p', workspace_id: 'w' });
+    await addSpoken('p', 'anna', 'Beschluss. Der Zaun wird grün. Aufgabe Farbe bestellen.');
+    expect((await lines()).map((l) => l.replace(/^.*kind="(\w+)".*?>(.*)<.*$/, '$1:$2'))).toEqual(['decision:Der Zaun wird grün.', 'task:Farbe bestellen.']);
+  });
+
   it('keeps dates and abbreviations together', async () => {
     await clear();
     await add('pages', { id: 'p', workspace_id: 'w' });
@@ -73,5 +80,23 @@ describe('dictation for minutes that are not open any more', () => {
       'Der Rest 1.200.',
       'Fertig!'
     ]);
+  });
+});
+
+describe('names in the minutes', () => {
+  const people = [
+    { user_id: 'korbi', name: 'Korbi', email: '' },
+    { user_id: 'gast:Max', name: 'Max', email: '' }
+  ];
+  const found = (text: string) => namesIn(text, people).map((n) => [text.slice(n.from, n.to), n.who.user_id]);
+  it('knows the people of the meeting', () => {
+    expect(found('Test @Korbi und @max, dann @alle')).toEqual([
+      ['@Korbi', 'korbi'],
+      ['@max', 'gast:Max'],
+      ['@alle', 'alle']
+    ]);
+  });
+  it('leaves others and addresses alone', () => {
+    expect(found('@karl fragt info@korbi.de und @Korbinian')).toEqual([]);
   });
 });

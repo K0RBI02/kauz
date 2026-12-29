@@ -35,10 +35,10 @@ function show(next: DictationStatus) {
 export const dictationStatus = () => status;
 export const useDictation = () => useSyncExternalStore((f) => (listeners.add(f), () => listeners.delete(f)), dictationStatus);
 
-type Talk = { onText: (text: string) => void; onProblem: (message: string) => void; stopped: Promise<void>; isStopped: () => boolean };
+type Talk = { names: () => string[]; onText: (text: string) => void; onProblem: (message: string) => void; stopped: Promise<void>; isStopped: () => boolean };
 
 /** Ends when everything that was said is written down. */
-export async function startDictation(onText: Talk['onText'], onProblem: Talk['onProblem']) {
+export async function startDictation(onText: Talk['onText'], onProblem: Talk['onProblem'], names: Talk['names'] = () => []) {
   if (status.state !== 'idle') return;
   let isStopped = false;
   const stopped = new Promise<void>((resolve) => {
@@ -49,7 +49,7 @@ export async function startDictation(onText: Talk['onText'], onProblem: Talk['on
     };
   });
   try {
-    await (android ? androidLoop : whisper)({ onText, onProblem, stopped, isStopped: () => isStopped });
+    await (android ? androidLoop : whisper)({ names, onText, onProblem, stopped, isStopped: () => isStopped });
   } catch (e) {
     onProblem(`Diktat geht gerade nicht: ${(e as Error)?.message ?? e}`);
   } finally {
@@ -63,14 +63,15 @@ export const stopDictation = () => stop();
  * Handy: Spracheingabe von Android (Mikrofon-Fenster des Systems, meist Google). Ein Satz pro Fenster;
  * danach öffnet es sich gleich wieder, bis man es mit Zurück oder Antippen daneben schließt.
  */
-async function androidLoop({ onText, onProblem, isStopped }: Talk) {
+async function androidLoop({ names, onText, onProblem, isStopped }: Talk) {
   show({ state: 'listening' });
   const a = await invoke<{ available: boolean }>('plugin:dictate|available').catch(() => ({ available: false }));
   if (!a.available) return onProblem('Auf diesem Handy ist keine Spracheingabe eingerichtet. Installier die Google-App oder „Spracheingabe von Google“.');
   while (!isStopped()) {
     const r = await invoke<{ text: string; cancelled: boolean }>('plugin:dictate|listen', {
       language: 'de-DE',
-      prompt: 'Sprich jetzt. Zurück beendet das Diktat.'
+      prompt: 'Sprich jetzt. Zurück beendet das Diktat.',
+      words: [...names().slice(0, 50), 'Beschluss', 'Aufgabe für']
     });
     if (r.cancelled) break;
     if (r.text.trim()) onText(r.text.trim());

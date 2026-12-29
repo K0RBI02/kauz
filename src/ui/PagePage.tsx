@@ -10,11 +10,12 @@ import { Dictate } from '../editor/Dictate';
 import { blocksOf, blockText, domOf } from '../editor/commentAnchor';
 import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, reopenMeeting, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
-import { ago, go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
+import { go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
 import { initial, tone } from './people';
+import { useKnownPeople } from './protoPeople';
 import type * as Y from 'yjs';
 import {
   AuthorsChip,
@@ -25,6 +26,7 @@ import {
   FolderCrumb,
   ModeMenu,
   Outline,
+  ProtoDock,
   SaveState,
   ShareMenu,
   type Mode
@@ -75,6 +77,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      UNION SELECT pm.user_id, pm.name, pm.email FROM page_members pm WHERE pm.page_id = ?`,
     [id, id]
   );
+  const known = useKnownPeople(userId);
+  const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const sync = useSyncStatus();
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<LineInfo[]>([]);
@@ -153,16 +157,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       )}
       {viewer && !row.trash_at && row.kind !== 'doc' && (
         <div className="banner">{reader ? 'Du kannst diese Seite nur lesen.' : 'Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.'}</div>
-      )}
-      {row.ended_at && !row.trash_at && (
-        <div className="banner">
-          <IcDone /> Besprechung beendet {ago(row.ended_at)}. Das Protokoll ist nur noch lesbar.
-          {!viewer && (
-            <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => reopen(ts(row.ended_at))}>
-              Wieder öffnen
-            </button>
-          )}
-        </div>
       )}
     </>
   );
@@ -337,12 +331,17 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   onClick={() => {
                     const ended = Date.now();
                     endMeeting(row.id);
-                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.', { label: 'Rückgängig', run: () => reopen(ended) });
+                    toast('Besprechung beendet.', { label: 'Rückgängig', run: () => reopen(ended) });
                   }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <rect x="5" y="5" width="14" height="14" rx="2" />
                   </svg>
+                </button>
+              )}
+              {row.ended_at && !viewer && (
+                <button className="kb pr-again" onClick={() => reopen(ts(row.ended_at))}>
+                  Wieder öffnen
                 </button>
               )}
             </span>
@@ -370,7 +369,16 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           {banners}
           <p className="pr-date">Protokoll · {protoDateLine(row.created_at, row.ended_at)}</p>
           <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
-          <Dabei ydoc={protoDoc} members={members} ownerId={row.owner_id} meId={userId} meName={ctx.name} readOnly={!!row.trash_at || viewer} />
+          <Dabei
+            ydoc={protoDoc}
+            pageId={row.id}
+            members={members}
+            ownerId={row.owner_id}
+            meId={userId}
+            meName={ctx.name}
+            readOnly={!!row.trash_at || viewer}
+            mayShare={isOwner}
+          />
           <div style={{ marginTop: 18 }}>
             <ProtoEditor
               key={row.id}
@@ -383,31 +391,20 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               members={members}
               editorRef={protoApi}
               onDoc={onProtoDoc}
+              startWriting
             />
           </div>
-          {!readOnly && (
-            <div className="pr-line pr-dict">
-              <span className="pr-time" aria-hidden="true" />
-              <span className="pr-mark" aria-hidden="true" />
-              <Dictate pageId={id} userId={userId} editorRef={protoApi} />
-            </div>
-          )}
-          <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />
+          <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, everyone, userId)} />
         </section>
-        <ProtoSide lines={lines} members={members} meId={userId} />
+        <ProtoSide lines={lines} members={everyone} meId={userId} />
       </main>
-      {!readOnly && (
-        <div className="pr-hints" aria-hidden="true">
-          <span>
-            <span className="kbd">!</span>Beschluss
-          </span>
-          <span>
-            <span className="kbd">@</span>Aufgabe
-          </span>
-          <span>
-            <span className="kbd">↵</span>neue Zeile
-          </span>
-        </div>
+      {!row.trash_at && (
+        <ProtoDock
+          readOnly={readOnly}
+          onMark={(kind) => protoApi.current?.mark(kind)}
+          dictate={<Dictate dock pageId={id} userId={userId} editorRef={protoApi} />}
+          onSearch={() => setSearchOn(true)}
+        />
       )}
       {searchOn && <SearchModal onClose={() => setSearchOn(false)} userId={userId} workspaceId={ctx.workspaceId} current={row} />}
     </>
@@ -514,7 +511,7 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
 
   // Neue, leere Seite: gleich im Titel loslegen
   useEffect(() => {
-    if (!readOnly && (title === 'Neues Dokument' || title === 'Neues Protokoll') && ref.current) {
+    if (!readOnly && title === 'Neues Dokument' && ref.current) {
       ref.current.focus();
       const r = document.createRange();
       r.selectNodeContents(ref.current);

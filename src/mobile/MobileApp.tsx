@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GroupMembers, Lock } from '../ui/group';
 import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
-import { PeoplePicker, useKnownPeople } from '../ui/protoPeople';
+import { ownsPage } from '../lib/groups';
+import { PeoplePicker, useAttendees, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
 import type * as Y from 'yjs';
 import { Editor } from '../components/Editor';
@@ -117,10 +118,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const Name = ctx.name ? ctx.name.charAt(0).toUpperCase() + ctx.name.slice(1) : '';
 
   const record = async () => {
-    const t = new Date();
-    const id = await createPage(ctx.workspaceId, ctx.userId, 'proto', {
-      title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
-    });
+    const id = await createPage(ctx.workspaceId, ctx.userId, 'proto');
     sessionStorage.setItem('kauz.autoRec', id);
     go(href.page('proto', id));
   };
@@ -1221,23 +1219,25 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     owner_id: string;
     my_role: string | null;
     in_ws: number;
+    ws_kind: string | null;
+    company: string | null;
   }>(
     `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id,
-            ${MY_ROLE} AS my_role,
+            ${MY_ROLE} AS my_role, w.kind AS ws_kind, w.company_id AS company,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
-     FROM pages p LEFT JOIN folders f ON f.id = p.folder_id WHERE p.id = ?`,
+     FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
     [ctx.userId, ctx.userId, ctx.userId, id]
   );
   const members = useWatch<Member>(
-    'SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?',
-    [id]
+    `SELECT m.user_id, m.name, m.email FROM workspace_members m JOIN pages p ON p.workspace_id = m.workspace_id WHERE p.id = ?
+     UNION SELECT pm.user_id, pm.name, pm.email FROM page_members pm WHERE pm.page_id = ?`,
+    [id, id]
   );
   const api = useRef<ProtoApi | null>(null);
   const [lines, setLines] = useState<LineInfo[]>([]);
   const [doc, setDoc] = useState<Y.Doc | null>(null);
   const onDoc = useCallback((d: Y.Doc | null) => setDoc(d), []);
   const pause = useProtoPause(doc);
-  const [people, setPeople] = useState<string[]>([]);
   const [addPp, setAddPp] = useState(false);
   const known = useKnownPeople(ctx.userId);
   const [more, setMore] = useState(false);
@@ -1252,14 +1252,17 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  useEffect(() => {
-    if (!doc || !row) return;
-    const meta = doc.getMap<string[]>('meta');
-    const r = () => setPeople((meta.get('people') as string[] | undefined) ?? [row.owner_id]);
-    r();
-    meta.observe(r);
-    return () => meta.unobserve(r);
-  }, [doc, row?.owner_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
+  const { ids: people, ...attendees } = useAttendees({
+    ydoc: doc,
+    pageId: id,
+    ownerId: row?.owner_id ?? '',
+    meId: ctx.userId,
+    people: everyone,
+    access: members,
+    readOnly: !row || !!row.trash_at || row.my_role === 'reader' || row.my_role === 'viewer',
+    mayShare: !!row && ownsPage({ company: row.company, kind: row.ws_kind, role: row.my_role }, row.owner_id, ctx.userId)
+  });
   if (!row) return null;
   // nur lesen/kommentieren dürfen (einzeln geteilt oder Rolle im Bereich): Protokoll nicht bearbeiten
   const noEdit = row.my_role === 'reader' || row.my_role === 'viewer';
@@ -1273,9 +1276,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
       : s >= 3600
         ? `${Math.floor(s / 3600)}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`
         : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`;
-  const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const nameOf = (uid: string) => assigneeName(uid, everyone, ctx.userId);
-  const savePeople = (next: string[]) => doc?.getMap<string[]>('meta').set('people', next);
   const reopen = (ended: number) => {
     pause.skip(ended);
     reopenMeeting(id);
@@ -1291,7 +1292,13 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
         </a>
         <span className="m-crumb">{!row.in_ws ? 'Mit mir geteilt' : (row.folder ?? 'Privat')}</span>
         {noEdit && <span className="m-rochip">Nur lesen</span>}
-        <span className="m-clock" style={{ color: row.ended_at || paused ? '#716D67' : '#1F1E1D' }}>
+        <button
+          className="m-tap m-clock"
+          disabled={readOnly}
+          aria-label={paused ? 'Uhr weiterlaufen lassen' : 'Uhr anhalten'}
+          onClick={() => (paused ? pause.resume() : pause.pause())}
+          style={{ color: row.ended_at || paused ? '#716D67' : '#1F1E1D' }}
+        >
           {!row.ended_at && !paused && <span className="m-dot" aria-hidden="true" />}
           {paused && (
             <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-label="Pause">
@@ -1305,7 +1312,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             </svg>
           )}
           <span style={{ fontFamily: 'var(--mono)', fontSize: 13 }}>{clock}</span>
-        </span>
+        </button>
         <span style={{ position: 'relative' }}>
           <button className="m-tap m-back" onClick={() => setMore(!more)} aria-label="Mehr" aria-expanded={more}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1423,8 +1430,8 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
                 {initial(uid === ctx.userId ? ctx.name || 'Du' : nameOf(uid))}
               </span>
               {nameOf(uid)}
-              {!row.trash_at && people.length > 1 && (
-                <button className="m-pp-x" onClick={() => savePeople(people.filter((x) => x !== uid))} aria-label={`${nameOf(uid)} entfernen`}>
+              {!row.trash_at && !noEdit && people.length > 1 && (
+                <button className="m-pp-x" onClick={() => attendees.remove(uid)} aria-label={`${nameOf(uid)} entfernen`}>
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6L6 18" />
                   </svg>
@@ -1432,7 +1439,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
               )}
             </span>
           ))}
-          {!row.trash_at && doc && (
+          {!row.trash_at && !noEdit && doc && (
             <button className="m-tap m-pp-add" onClick={() => setAddPp(true)} aria-label="Person hinzufügen">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
@@ -1445,7 +1452,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             <div className="m-sheet" role="dialog" aria-label="Person hinzufügen" onClick={(e) => e.stopPropagation()}>
               <div aria-hidden="true" className="m-grab" />
               <p className="m-sheet-t">Wer ist dabei?</p>
-              <PeoplePicker phone people={everyone} taken={people} meId={ctx.userId} onPick={(uid) => savePeople([...people, uid])} />
+              <PeoplePicker phone people={everyone} taken={people} meId={ctx.userId} onPick={attendees.add} onInvite={attendees.invite} />
             </div>
           </div>
         )}

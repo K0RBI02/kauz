@@ -36,10 +36,7 @@ export async function quickNote(who: Who, text?: string, title?: string) {
 
 /** Protokoll anlegen und direkt aufnehmen. */
 export async function recordNow(who: Who) {
-  const t = new Date();
-  const id = await createPage(who.workspaceId, who.userId, 'proto', {
-    title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
-  });
+  const id = await createPage(who.workspaceId, who.userId, 'proto');
   sessionStorage.setItem('kauz.autoRec', id);
   go(href.page('proto', id));
 }

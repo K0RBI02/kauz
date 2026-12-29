@@ -189,6 +189,9 @@ async function defaultFolder(workspaceId: string): Promise<string | null> {
   return f?.id ?? null;
 }
 
+/** Title of new minutes, on every device the same. */
+export const meetingTitle = (d = new Date()) => `Meeting ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+
 export async function createPage(
   workspaceId: string,
   userId: string,
@@ -212,7 +215,7 @@ export async function createPage(
       workspaceId,
       opts.folderId ?? null,
       kind,
-      opts.title ?? (kind === 'proto' ? 'Neues Protokoll' : 'Neues Dokument'),
+      opts.title ?? (kind === 'proto' ? meetingTitle() : 'Neues Dokument'),
       userId,
       opts.fromPageId ?? null,
       userId,
