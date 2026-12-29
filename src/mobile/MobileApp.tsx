@@ -1292,7 +1292,13 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
         </a>
         <span className="m-crumb">{!row.in_ws ? 'Mit mir geteilt' : (row.folder ?? 'Privat')}</span>
         {noEdit && <span className="m-rochip">Nur lesen</span>}
-        <span className="m-clock" style={{ color: row.ended_at || paused ? '#716D67' : '#1F1E1D' }}>
+        <button
+          className="m-tap m-clock"
+          disabled={readOnly}
+          aria-label={paused ? 'Uhr weiterlaufen lassen' : 'Uhr anhalten'}
+          onClick={() => (paused ? pause.resume() : pause.pause())}
+          style={{ color: row.ended_at || paused ? '#716D67' : '#1F1E1D' }}
+        >
           {!row.ended_at && !paused && <span className="m-dot" aria-hidden="true" />}
           {paused && (
             <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-label="Pause">
@@ -1306,7 +1312,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             </svg>
           )}
           <span style={{ fontFamily: 'var(--mono)', fontSize: 13 }}>{clock}</span>
-        </span>
+        </button>
         <span style={{ position: 'relative' }}>
           <button className="m-tap m-back" onClick={() => setMore(!more)} aria-label="Mehr" aria-expanded={more}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
