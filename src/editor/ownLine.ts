@@ -38,27 +38,43 @@ export function lineBelow(state: EditorState, awareness: Awareness | null, after
   return tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
 }
 
-type Seen = { taken: string | null };
+/** Removes an empty line nobody is in. The last one stays, that is where writing goes on. */
+export function dropEmpty(state: EditorState, awareness: Awareness | null, id: string): Transaction | null {
+  let tr: Transaction | null = null;
+  state.doc.forEach((n, pos, i) => {
+    if (tr || n.attrs.id !== id || !isEmpty(n) || i === state.doc.childCount - 1) return;
+    const end = pos + n.nodeSize;
+    const { $from } = state.selection;
+    if ($from.pos > pos && $from.pos < end) return;
+    if (!othersIn(state, awareness, pos, end)) tr = state.tr.delete(pos, end);
+  });
+  return tr;
+}
+
+/** `taken`: my line was empty and somebody else writes in it now. `left`: the empty line I came from. */
+type Seen = { taken: string | null; left: string | null };
 const KEY = new PluginKey<Seen>('ownLine');
 
 const current = (state: EditorState) => (isLine(state.selection.$from.parent) ? state.selection.$from.parent : null);
 
-/** Whoever waits in an empty line that somebody else starts to write in gets a new one below. */
+/** Whoever waits in an empty line that somebody else starts to write in gets a new one below. Empty lines do not stay behind. */
 export const ownLine = (awareness: Awareness | null) =>
   new Plugin<Seen>({
     key: KEY,
     state: {
-      init: () => ({ taken: null }),
+      init: () => ({ taken: null, left: null }),
       apply(tr, seen, old, state) {
-        if (tr.getMeta(KEY)) return { taken: null };
+        if (tr.getMeta(KEY)) return { taken: null, left: null };
         const before = current(old);
         const now = current(state);
         const sync = tr.getMeta(ySyncPluginKey);
         if (sync?.isChangeOrigin && !sync.isUndoRedoOperation) {
           const taken = before && now && before.attrs.id === now.attrs.id && isEmpty(before) && !isEmpty(now);
-          return taken ? { taken: now.attrs.id } : seen;
+          return taken ? { ...seen, taken: now.attrs.id } : seen;
         }
-        return tr.docChanged || before?.attrs.id !== now?.attrs.id ? { taken: null } : seen;
+        const moved = before?.attrs.id !== now?.attrs.id;
+        if (!tr.docChanged && !moved) return seen;
+        return { taken: null, left: moved && before && isEmpty(before) ? before.attrs.id : seen.left };
       }
     },
     view: () => {
@@ -67,15 +83,16 @@ export const ownLine = (awareness: Awareness | null) =>
         queued = false;
         if (view.isDestroyed || !view.editable) return;
         const { state } = view;
-        const { taken } = KEY.getState(state)!;
+        const { taken, left } = KEY.getState(state)!;
         const { $from } = state.selection;
         const move = taken && taken === current(state)?.attrs.id && view.hasFocus();
-        const tr = move ? lineBelow(state, awareness, $from.after()) : state.tr;
+        const tr = (move ? lineBelow(state, awareness, $from.after()) : left && dropEmpty(state, awareness, left)) || state.tr;
         view.dispatch(tr.setMeta(KEY, true).setMeta('addToHistory', false));
       };
       return {
         update: (view) => {
-          if (queued || !KEY.getState(view.state)!.taken) return;
+          const { taken, left } = KEY.getState(view.state)!;
+          if (queued || (!taken && !left)) return;
           queued = true;
           // Not while the change of the other person is being applied
           setTimeout(() => tidy(view));

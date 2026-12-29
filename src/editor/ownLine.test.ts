@@ -4,7 +4,7 @@ import { EditorState } from '@tiptap/pm/state';
 
 vi.mock('@tauri-apps/api/path', () => ({ appDataDir: () => '' }));
 vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
-import { lineBelow } from './ownLine';
+import { dropEmpty, lineBelow } from './ownLine';
 import { protoExtensions } from './proto';
 
 const schema = getSchema(protoExtensions());
@@ -30,5 +30,22 @@ describe('a line of my own', () => {
     const next = s.apply(lineBelow(s, null, s.doc.child(0).nodeSize));
     expect(texts(next)).toEqual(['task:Bert schreibt', 'note:']);
     expect(next.selection.$from.parent.attrs.id).toBe('l1');
+  });
+});
+
+describe('empty lines', () => {
+  const after = (s: EditorState, id: string) => {
+    const tr = dropEmpty(s, null, id);
+    return tr && texts(s.apply(tr));
+  };
+  it('go away once they are left', () => {
+    expect(after(state('Eins', '', 'Zwei'), 'l1')).toEqual(['task:Eins', 'task:Zwei']);
+  });
+  it('stay at the end and where something is written', () => {
+    expect(after(state('Eins', ''), 'l1')).toBeNull();
+    expect(after(state('Eins', 'Zwei'), 'l0')).toBeNull();
+  });
+  it('stay while the cursor is in them', () => {
+    expect(after(state('', 'Eins'), 'l0')).toBeNull();
   });
 });

@@ -97,8 +97,11 @@ const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null 
         if (empty && node.content.size === 0 && node.attrs.kind !== 'note') {
           return this.editor.commands.updateAttributes('line', { kind: 'note', done: false });
         }
+        if (empty && node.content.size === 0) return true;
         // At the start of a line there is a new one above, a task or decision stays what it is
-        if (empty && node.content.size > 0 && $from.parentOffset === 0) {
+        if (empty && $from.parentOffset === 0) {
+          const above = this.editor.state.doc.resolve($from.before()).nodeBefore;
+          if (above && above.content.size === 0) return true;
           return this.editor.commands.insertContentAt($from.before(), { type: 'line', attrs: { id: rid(), t: nowIso() } }, { updateSelection: false });
         }
         // Never cut through a sentence somebody else is still writing
@@ -213,7 +216,7 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
   };
 
   return (
-    <NodeViewWrapper className="pr-line" data-kind={kind} data-done={done} data-lid={node.attrs.id}>
+    <NodeViewWrapper className="pr-line" data-empty={!editable && node.content.size === 0 && !who ? '' : undefined} data-kind={kind} data-done={done} data-lid={node.attrs.id}>
       <span className="pr-time" contentEditable={false} title={node.attrs.t ? new Date(node.attrs.t).toLocaleString('de-DE') : ''}>
         {hm(node.attrs.t)}
       </span>

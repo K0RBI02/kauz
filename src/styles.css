@@ -1110,6 +1110,9 @@ nav.areas {
   border-radius: 8px;
   transition: background-color 0.6s ease;
 }
+.pr-line[data-empty] {
+  display: none;
+}
 .pr-line.pr-flash {
   background: #fdf0c4;
   transition: none;
