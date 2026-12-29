@@ -7068,6 +7068,10 @@ input.kdiv-name::placeholder {
   padding: 2px 8px;
   white-space: nowrap;
 }
+.set-team-h .adm-tag {
+  align-self: flex-start;
+  margin-top: 4px;
+}
 .adm-tag.off {
   color: var(--danger);
   background: var(--danger-bg);

@@ -135,6 +135,9 @@ export type Overview = {
   log: LogRow[];
 };
 
+/** Deletes accounts that were blocked 30 days ago. The server does it every night as well, if it can. */
+export const sweep = async () => void (await supabase.rpc('company_sweep'));
+
 export const overview = async () => ok<Overview>(await supabase.rpc('company_overview'));
 
 const call =

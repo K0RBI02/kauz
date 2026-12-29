@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { adminChosen, chooseAdmin, dropCompanyWish, forgetJoin, foundCompany, inviteInfo, joinCompany, myCompany, useJoin } from '../lib/company';
-import { signOut } from '../lib/sync';
+import { signOut, wipeBlocked } from '../lib/sync';
 import { go } from '../ui/hooks';
 import { Splash } from './Splash';
 import { Wordmark } from './Wordmark';
@@ -134,6 +134,9 @@ function Join({ token, email }: { token: string; email: string }) {
 }
 
 export function Blocked({ email }: { email: string }) {
+  useEffect(() => {
+    wipeBlocked().catch((e) => console.warn('wipeBlocked', e));
+  }, []);
   return (
     <Card title="Dieses Konto ist gesperrt" email={email}>
       <p className="tfa-txt">Wende dich an die Administration deiner Firma.</p>

@@ -6,7 +6,7 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
-Running your own server? Run `backend/migrations/015_companies.sql` and then `016_company_guests.sql`. Older versions of the app keep working.
+Running your own server? Run `015_companies.sql`, `016_company_guests.sql` and `017_company_leaving.sql` from `backend/migrations`, in this order. Older versions of the app keep working.
 
 ### Added
 
@@ -15,6 +15,7 @@ Running your own server? Run `backend/migrations/015_companies.sql` and then `01
 - People from outside join a company as guests with the account they already have, also in several companies.
 - Whoever leads a group adds and removes colleagues right at its folder, on the phone as well. Folders set by the administration carry a lock.
 - If somebody of the administration joins a group, its members see a notice in their inbox.
+- Whoever leaves a company is blocked at once. After 30 days the account is deleted, pages of groups stay and shared ones go to a colleague.
 - In the trash of a group, only its lead deletes pages for good. All others disappear after 30 days.
 
 ## [0.2.101] - 2026-12-28

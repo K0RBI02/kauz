@@ -173,6 +173,17 @@ export async function signOut() {
   });
 }
 
+/** A blocked account takes its content off this device, too. The server would refuse its changes anyway. */
+export async function wipeBlocked() {
+  const me = cur?.session.user.id;
+  if (cur?.gate !== 'blocked' || !me || (await deviceOwner()) !== me) return;
+  await later(async () => {
+    await disconnect().catch(() => {});
+    await clearLocal();
+    localStorage.removeItem(OWNER);
+  });
+}
+
 /**
  * Clears what is left of another account whose session ended, otherwise its changes would be uploaded under the new one.
  * Returns false if the user prefers not to sign in after all.

@@ -19,6 +19,7 @@ import {
   setBlocked,
   setCompany,
   setLead,
+  sweep,
   type Group,
   type Overview,
   type Person
@@ -62,8 +63,11 @@ export function AdminPage({ tab, userId }: { tab: string; userId: string }) {
   const [o, setO] = useState<Overview | null>(null);
   const [err, setErr] = useState('');
 
+  const swept = useRef(false);
   const load = useCallback(async () => {
     try {
+      if (!swept.current) await sweep();
+      swept.current = true;
       setO(await overview());
       setState('ok');
     } catch (e) {
@@ -274,6 +278,7 @@ function Confirm({ onDone }: { onDone: () => Promise<void> }) {
 // ── Building blocks ───────────────────────────────────────────────────────
 
 const nameOf = (p: Person | undefined) => (p ? p.name || p.email.split('@')[0] : 'Jemand');
+const goneOn = (blocked: string) => new Date(Date.parse(blocked) + 30 * 864e5).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
 const pagesText = (n: number) => (n === 1 ? '1 Seite' : `${n} Seiten`);
 
 function Rename({ value, label, className = '', onSave }: { value: string; label: string; className?: string; onSave: (v: string) => Promise<boolean> }) {
@@ -425,7 +430,7 @@ function People({ o, act, me }: Props) {
             <Who p={p} me={p.id === me} hint={[p.email, ...inGroups(p)].join(' · ')} />
             <span className="set-acts">
               {p.admin && <span className="adm-tag">Administration</span>}
-              {p.blocked_at && <span className="adm-tag off">gesperrt</span>}
+              {p.blocked_at && <span className="adm-tag off">gesperrt, wird am {goneOn(p.blocked_at)} gelöscht</span>}
               {!p.external && !p.blocked_at && !p.admin && (
                 <Armed
                   calm
@@ -588,7 +593,9 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
   const [target, setTarget] = useState('');
   const by = new Map(o.people.map((p) => [p.id, p]));
   const others = o.people.filter((p) => !p.blocked_at && !g.members.some((m) => m.id === p.id));
-  const leads = g.members.filter((m) => m.lead).length;
+  // Somebody who is blocked leads nothing
+  const active = g.members.filter((m) => m.lead && !by.get(m.id)?.blocked_at);
+  const last = (id: string) => !active.some((m) => m.id !== id);
   const pages = g.folders.reduce((n, f) => n + f.pages, 0);
   return (
     <div className="set-team">
@@ -602,6 +609,7 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
         <span className="set-h">
           {g.members.length === 1 ? '1 Mitglied' : `${g.members.length} Mitglieder`} · {pagesText(pages)}
         </span>
+        {!active.length && <span className="adm-tag off">Kein Minichef</span>}
       </div>
       <div className="set-list">
         {g.members
@@ -610,14 +618,18 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
           .sort((a, b) => Number(b.lead) - Number(a.lead) || nameOf(a.p).localeCompare(nameOf(b.p)))
           .map(({ p, lead }) => (
             <div key={p.id} className="set-row2 adm-row">
-              <Who p={p} me={p.id === me} hint={lead ? 'Minichef' : 'Mitarbeiter'} />
+              <Who
+                p={p}
+                me={p.id === me}
+                hint={[lead ? 'Minichef' : p.external ? 'Extern' : 'Mitarbeiter', p.blocked_at && 'gesperrt'].filter(Boolean).join(' · ')}
+              />
               <span className="set-acts">
-                {!p.external && !(lead && leads < 2) && (
+                {!p.external && !p.blocked_at && !(lead && last(p.id)) && (
                   <button className="kb st-sbtn" onClick={() => act(() => setLead({ ws: g.id, person: p.id, on_: !lead }))}>
                     {lead ? 'Nicht mehr Minichef' : 'Zum Minichef machen'}
                   </button>
                 )}
-                {!(lead && leads < 2) && (
+                {!(lead && last(p.id)) && (
                   <Armed
                     label="Entfernen"
                     sure="Wirklich entfernen?"
@@ -813,6 +825,8 @@ function Log({ o }: Props) {
         return self ? `${a} hat die Administration abgegeben` : `${a} hat ${p} aus der Administration genommen`;
       case 'blocked':
         return `${a} hat ${p} gesperrt`;
+      case 'deleted':
+        return `Das Konto von ${l.detail} wurde gelöscht`;
       case 'unblocked':
         return `${a} hat ${p} entsperrt`;
       case 'rules_changed':
