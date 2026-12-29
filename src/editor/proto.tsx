@@ -16,6 +16,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ySyncPluginKey, prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { rid } from '../lib/ids';
+import { readSpoken } from '../lib/spoken';
 import { changePage, createPage, saveUpdate } from '../lib/pages';
 import { docSchema } from './docSchema';
 import { usePageDoc, type Props } from './usePageDoc';
@@ -48,6 +49,8 @@ export type Member = { user_id: string; name: string; email: string };
 export type ProtoApi = {
   lines: () => LineInfo[];
   append: (text: string) => void;
+  /** Names speech recognition should expect */
+  names: () => string[];
   /** Makes the line with the cursor a decision or task, or a note again. */
   mark: (kind: LineKind) => void;
 };
@@ -404,12 +407,19 @@ async function createDoc(opts: ToDoc) {
 // The point in "3. Mai", "z. B. Beton" or "Dr. Huber" does not end a sentence
 const SENTENCE_END = /(?<=[.!?])(?<!(?:(?<![\d.,])\d{1,2}|(?<!\p{L})(?:\p{Ll}|\p{Ll}\.\s?\p{Lu}|Dr|Prof|Hr|Fr|St|ca|inkl|bzw|evtl))\.)\s+(?=[A-ZÄÖÜ])/u;
 
-const spokenLines = (text: string) =>
-  text
-    .split(SENTENCE_END)
-    .map((x) => x.trim())
-    .filter(Boolean)
-    .map((x) => ({ type: 'line', attrs: { id: rid(), kind: 'note', t: nowIso(), done: false }, content: [{ type: 'text', text: x }] }));
+type Spoken = { attrs: { id: string; t: string; done: boolean; kind: LineKind; assignee: string | null }; text: string };
+
+/** „Beschluss“ and what is said after a short break belong together, that is why an empty sign before it gets the text. */
+function spokenLines(text: string, people: Member[]): Spoken[] {
+  const out: Spoken[] = [];
+  for (const sentence of text.split(SENTENCE_END).map((x) => x.trim()).filter(Boolean)) {
+    const { kind, assignee, text } = readSpoken(sentence, people);
+    const last = out.at(-1);
+    if (last && !last.text && kind === 'note') last.text = text;
+    else if (text || kind !== 'note') out.push({ attrs: { id: rid(), kind, assignee, t: nowIso(), done: false }, text });
+  }
+  return out;
+}
 
 /** Like `append` of the editor, for minutes that are not open any more. */
 export const addSpoken = (pageId: string, userId: string, text: string) =>
@@ -418,10 +428,10 @@ export const addSpoken = (pageId: string, userId: string, text: string) =>
     const last = all.toArray().pop();
     if (last instanceof Y.XmlElement && last.nodeName === 'line' && last.toArray().every((c) => !(c as Y.XmlText).length)) all.delete(all.length - 1);
     all.push(
-      spokenLines(text).map(({ attrs, content }) => {
+      spokenLines(text, []).map(({ attrs, text }) => {
         const line = new Y.XmlElement('line');
-        for (const [name, value] of Object.entries(attrs)) line.setAttribute(name, value as string);
-        line.insert(0, [new Y.XmlText(content[0].text)]);
+        for (const [name, value] of Object.entries(attrs)) if (value !== null) line.setAttribute(name, value as string);
+        if (text) line.insert(0, [new Y.XmlText(text)]);
         return line;
       })
     );
@@ -584,6 +594,7 @@ function LoadedProto({
     editorRef.current = editor
       ? {
           lines: () => linesOf(editor.state.doc),
+          names: () => membersRef.current.map(mentionName).filter(Boolean),
           mark: (kind) => {
             if (!editor.isFocused) {
               editor.commands.focus('end');
@@ -594,15 +605,23 @@ function LoadedProto({
             const next = attrs.kind === kind ? 'note' : kind;
             editor.commands.updateAttributes('line', { kind: next, done: false, assignee: next === 'task' ? attrs.assignee : null });
           },
-          // Diktat: Text als neue Zeile(n) ans Ende; eine leere letzte Zeile wird gefüllt
+          // Dictation goes to the end, above the empty line where somebody may be about to write
           append: (text: string) => {
-            const doc = editor.state.doc;
+            const { tr, schema, doc } = editor.state;
+            const spoken = spokenLines(text, membersRef.current);
             const last = doc.lastChild;
-            const nodes = spokenLines(text);
-            if (!nodes.length) return;
-            const emptyLast = last && last.type.name === 'line' && last.content.size === 0;
-            const at = emptyLast ? { from: doc.content.size - last.nodeSize, to: doc.content.size } : doc.content.size;
-            editor.chain().insertContentAt(at, nodes).run();
+            if (!spoken.length || !last) return;
+            const free = last.content.size === 0;
+            let at = doc.content.size - (free ? last.nodeSize : 0);
+            // A sign said on its own waits for its text
+            const open = free && last.attrs.kind !== 'note' ? last : doc.resolve(at).nodeBefore;
+            if (open && open.content.size === 0 && open.attrs.kind !== 'note' && spoken[0].text && spoken[0].attrs.kind === 'note') {
+              const start = open === last ? at : at - open.nodeSize;
+              tr.insertText(spoken.shift()!.text, start + 1);
+              at = open === last ? tr.doc.content.size : tr.mapping.map(at);
+            }
+            tr.insert(at, spoken.map((l) => schema.nodes.line.create(l.attrs, l.text ? schema.text(l.text) : null)));
+            editor.view.dispatch(tr);
           }
         }
       : null;

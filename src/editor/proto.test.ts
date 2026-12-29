@@ -62,6 +62,13 @@ describe('dictation for minutes that are not open any more', () => {
     expect(await lines()).toEqual([line('Der Zaun kommt am Montag.'), line('Herr Huber kümmert sich um den Beton.'), line('Die Rechnung kommt später.')]);
   });
 
+  it('reads decisions and tasks', async () => {
+    await clear();
+    await add('pages', { id: 'p', workspace_id: 'w' });
+    await addSpoken('p', 'anna', 'Beschluss. Der Zaun wird grün. Aufgabe Farbe bestellen.');
+    expect((await lines()).map((l) => l.replace(/^.*kind="(\w+)".*?>(.*)<.*$/, '$1:$2'))).toEqual(['decision:Der Zaun wird grün.', 'task:Farbe bestellen.']);
+  });
+
   it('keeps dates and abbreviations together', async () => {
     await clear();
     await add('pages', { id: 'p', workspace_id: 'w' });

@@ -12,10 +12,14 @@ export function Dictate({ pageId, userId, editorRef, autoStart, wide, phone, doc
   const open = useRef(false);
 
   const start = () =>
-    startDictation((text) => {
-      if (open.current && editorRef.current) editorRef.current.append(text);
-      else addSpoken(pageId, userId, text).catch((e) => toast(`Das Diktat ließ sich nicht speichern: ${e?.message ?? e}`));
-    }, toast);
+    startDictation(
+      (text) => {
+        if (open.current && editorRef.current) editorRef.current.append(text);
+        else addSpoken(pageId, userId, text).catch((e) => toast(`Das Diktat ließ sich nicht speichern: ${e?.message ?? e}`));
+      },
+      toast,
+      () => editorRef.current?.names() ?? []
+    );
 
   useEffect(() => {
     open.current = true;
@@ -60,7 +64,7 @@ export function Dictate({ pageId, userId, editorRef, autoStart, wide, phone, doc
       <button className="dict-btn" {...press}>
         {inside}
       </button>
-      {phone && <p className="m-rechint">{on ? 'Ich höre zu. Jeder Satz wird eine neue Zeile.' : 'Einfach drauflosreden, jeder Satz wird eine neue Zeile.'}</p>}
+      {phone && <p className="m-rechint">Sag „Beschluss …“ oder „Aufgabe für Anna …“</p>}
     </div>
   );
 }

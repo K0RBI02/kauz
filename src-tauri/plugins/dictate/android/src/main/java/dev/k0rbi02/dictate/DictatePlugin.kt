@@ -40,6 +40,7 @@ class PrintArgs {
 class ListenArgs {
     var language: String = "de-DE"
     var prompt: String? = null
+    var words: ArrayList<String> = ArrayList()
 }
 
 /**
@@ -213,13 +214,17 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(r)
     }
 
-    private fun intent(language: String, prompt: String?): Intent =
+    private fun intent(language: String, prompt: String?, words: ArrayList<String> = ArrayList()): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             if (prompt != null) putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+                if (words.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, words)
+            }
         }
 
     @Command
@@ -234,7 +239,7 @@ class DictatePlugin(private val activity: Activity) : Plugin(activity) {
     fun listen(invoke: Invoke) {
         val args = invoke.parseArgs(ListenArgs::class.java)
         try {
-            startActivityForResult(invoke, intent(args.language, args.prompt), "onListened")
+            startActivityForResult(invoke, intent(args.language, args.prompt, args.words), "onListened")
         } catch (e: Exception) {
             invoke.reject("Auf diesem Handy ist keine Spracheingabe installiert (z. B. die Google-App).")
         }
