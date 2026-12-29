@@ -6,6 +6,7 @@ import { createTeam } from '../lib/pages';
 import {
   cancelInvite,
   deleteTeam,
+  enrollApp,
   invite,
   leaveTeam,
   listDevices,
@@ -49,7 +50,10 @@ const TABS = [
 
 /** Einstellungen im Startseiten-Rahmen, wie im Prototyp: links der Bereich, rechts die Bereichsliste. */
 export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
-  const cur = TABS.some(([id]) => id === tab && (id !== 'links' || SHARE_BASE)) ? tab : 'account';
+  // In a company, the administration takes care of groups
+  const [company] = useWatch<{ id: string }>('SELECT company_id AS id FROM workspaces WHERE company_id IS NOT NULL LIMIT 1', []);
+  const tabs = TABS.filter(([id]) => (id !== 'links' || SHARE_BASE) && (id !== 'team' || !company));
+  const cur = tabs.some(([id]) => id === tab) ? tab : 'account';
   return (
     <>
       <button className="kl st-back" onClick={() => go(href.start())}>
@@ -79,7 +83,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
           {cur === 'data' && <Data ctx={ctx} />}
         </section>
         <nav className="set-nav" aria-label="Bereiche der Einstellungen">
-          {TABS.filter(([id]) => id !== 'links' || SHARE_BASE).map(([id, label]) => (
+          {tabs.map(([id, label]) => (
             <button key={id} className="st-ol set-tab" aria-current={cur === id} onClick={() => go(`#/settings/${id}`)}>
               <span className="set-bar" aria-hidden="true" />
               {label}
@@ -91,7 +95,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
   );
 }
 
-function Head({ children }: { children: React.ReactNode }) {
+export function Head({ children }: { children: React.ReactNode }) {
   return (
     <div className="set-head">
       <h2>{children}</h2>
@@ -99,7 +103,7 @@ function Head({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children?: React.ReactNode }) {
+export function Row({ label, hint, children }: { label: string; hint?: string; children?: React.ReactNode }) {
   return (
     <div className="set-row2">
       <span className="set-lbl">
@@ -268,12 +272,7 @@ function TwoFactor({ on, userId }: { on: boolean; userId: string }) {
 
   const startEnroll = async () => {
     try {
-      const { data: all } = await supabase.auth.mfa.listFactors();
-      // halb eingerichtete Faktoren wegräumen, sonst lehnt Supabase den neuen ab
-      for (const f of all?.all ?? []) if (f.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: f.id });
-      const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Kauz ${new Date().toISOString().slice(0, 10)}` });
-      if (error) throw error;
-      setEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+      setEnroll(await enrollApp());
       setAppCode('');
     } catch (e) {
       toast(`Einrichten geht gerade nicht: ${failed(e)}`);

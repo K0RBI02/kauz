@@ -13,6 +13,8 @@ begin;
 
 create or replace function public.kauz_schema() returns integer
 language sql immutable set search_path = '' as $$ select 15 $$;
+-- The sign-in screen asks before anybody has signed in
+grant execute on function public.kauz_schema() to anon;
 
 -- ── Tables ────────────────────────────────────────────────────────────────
 
@@ -323,7 +325,7 @@ begin
   if tg_op = 'UPDATE' and new.workspace_id is distinct from old.workspace_id then
     select kind into k from public.workspaces where id = old.workspace_id;
     if k = 'team' and not public.is_owner(old.workspace_id) then
-      raise exception 'Seiten nimmt nur die Leitung aus der Gruppe heraus' using errcode = '42501';
+      raise exception 'Seiten nimmt nur der Minichef aus der Gruppe heraus' using errcode = '42501';
     end if;
   end if;
   -- The 30 days count from when the server hears of it, not from what a device says
@@ -340,7 +342,7 @@ language plpgsql security definer set search_path = '' as $$
 declare r text;
 begin
   if not public.session_ok() then raise exception 'Nicht angemeldet'; end if;
-  if public.company_ws(ws) is not null then raise exception 'Aus einer Gruppe nimmt dich die Leitung oder die Administration heraus'; end if;
+  if public.company_ws(ws) is not null then raise exception 'Aus einer Gruppe nimmt dich der Minichef oder die Administration heraus'; end if;
   select role into r from public.workspace_members where workspace_id = ws and user_id = auth.uid();
   if r is null then return; end if;
   if r = 'owner' and not exists (
@@ -432,6 +434,13 @@ begin
   if m is not null then perform public.company_note_(c, 'invite_cancelled', null, null, m); end if;
 end $$;
 
+/** Who invites, to show it before joining. Needs the same as joining. */
+create function public.company_invite_info(token text) returns table (name text, external boolean)
+language sql stable security definer set search_path = '' as $$
+  select c.name, i.external from public.company_invites i join public.companies c on c.id = i.company_id
+  where i.token_hash = public.sha_(token) and lower(i.email) = lower(auth.email()) and i.expires_at > now() and public.session_ok()
+$$;
+
 /** Joins the company of an invitation. Needs the secret and the invited address. */
 create function public.company_join(token text) returns uuid
 language plpgsql security definer set search_path = '' as $$
@@ -490,7 +499,7 @@ declare c uuid := public.admin_company_(); g uuid := gen_random_uuid(); u uuid; 
 begin
   name := trim(name);
   if coalesce(name, '') = '' then raise exception 'Die Gruppe braucht einen Namen'; end if;
-  if coalesce(array_length(leads, 1), 0) = 0 then raise exception 'Die Gruppe braucht eine Leitung'; end if;
+  if coalesce(array_length(leads, 1), 0) = 0 then raise exception 'Die Gruppe braucht einen Minichef'; end if;
   foreach u in array leads loop
     m := public.company_person_(c, u);
     if m.external or m.blocked_at is not null then raise exception 'Diese Person kann keine Gruppe leiten'; end if;
@@ -579,7 +588,7 @@ begin
   if r is null then return; end if;
   perform 1 from public.workspaces where id = ws for update;
   if r = 'owner' and not exists (select 1 from public.workspace_members where workspace_id = ws and role = 'owner' and user_id <> person) then
-    raise exception 'Die Gruppe braucht eine Leitung';
+    raise exception 'Die Gruppe braucht einen Minichef';
   end if;
   delete from public.workspace_members where workspace_id = ws and user_id = person;
   perform public.company_note_(c, 'member_removed', ws, person);
@@ -598,7 +607,7 @@ begin
     on conflict (workspace_id, user_id) do update set role = 'owner';
   else
     if not exists (select 1 from public.workspace_members where workspace_id = ws and role = 'owner' and user_id <> person) then
-      raise exception 'Die Gruppe braucht eine Leitung';
+      raise exception 'Die Gruppe braucht einen Minichef';
     end if;
     update public.workspace_members set role = 'editor' where workspace_id = ws and user_id = person;
   end if;
@@ -735,7 +744,7 @@ begin
       'company_of_', 'session_blocked_', 'fresh_factor_', 'admin_company_', 'company_group_', 'company_person_', 'company_note_', 'id16_',
       'in_contact_', 'workspace_company_', 'member_company_', 'page_member_company_', 'invite_company_', 'folder_system_', 'page_moved_link_',
       'page_company_', 'team_delete_company_', 'fresh_account_', 'enter_company_', 'last_admin_',
-      'company_ws', 'may_folder', 'may_link', 'may_purge', 'may_purge_part', 'company_create', 'company_invite', 'company_invite_cancel', 'company_join', 'my_company',
+      'company_ws', 'may_folder', 'may_link', 'may_purge', 'may_purge_part', 'company_create', 'company_invite', 'company_invite_cancel', 'company_invite_info', 'company_join', 'my_company',
       'company_people', 'group_log', 'group_create', 'group_rename', 'group_delete', 'group_add', 'group_remove', 'group_lead',
       'system_folder_add', 'group_folder_rename', 'group_folder_delete', 'company_admin_set', 'company_block', 'company_set', 'company_overview')
   loop

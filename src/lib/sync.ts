@@ -203,7 +203,8 @@ async function takeDevice(userId: string): Promise<boolean> {
   return true;
 }
 
-export type Gate = 'ok' | 'code' | 'checking';
+/** blocked: the administration of the company has blocked this account */
+export type Gate = 'ok' | 'code' | 'checking' | 'blocked';
 
 /** Session-ID aus dem Supabase-Token (Claim `session_id`). */
 export function sessionIdOf(session: Session | null): string | null {
@@ -249,6 +250,10 @@ export async function openSession(session: Session): Promise<Gate> {
     if (r.data === 'ok' && !trust) claimTrust(session.user.id);
     return r.data === 'ok' ? 'ok' : 'code';
   } catch (e) {
+    if (/konto ist gesperrt/i.test(String((e as Error)?.message))) {
+      if (sid) localStorage.removeItem(gateKey(sid));
+      return 'blocked';
+    }
     console.warn('session_open fehlgeschlagen (offline?)', e);
     return sid && localStorage.getItem(gateKey(sid)) === 'ok' ? 'ok' : 'code';
   }
@@ -359,8 +364,9 @@ async function handle(event: AuthChangeEvent, session: Session | null) {
 
   if (!cur || cur.sid !== sid || cur.session.user.id !== session.user.id) {
     show(session, 'checking');
-    if ((await openSession(session)) === 'ok') await unlock(session);
-    else show(session, 'code');
+    const gate = await openSession(session);
+    if (gate === 'ok') await unlock(session);
+    else show(session, gate);
     return;
   }
 
@@ -377,7 +383,8 @@ async function handle(event: AuthChangeEvent, session: Session | null) {
 async function recheck() {
   const s = cur;
   if (!s || s.gate !== 'ok') return;
-  if ((await openSession(s.session)) === 'code' && cur?.sid === s.sid) show(cur!.session, 'code');
+  const gate = await openSession(s.session);
+  if (gate !== 'ok' && cur?.sid === s.sid) show(cur!.session, gate);
 }
 
 let queue: Promise<unknown> = Promise.resolve();

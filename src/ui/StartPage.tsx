@@ -17,7 +17,7 @@ import {
   type SearchHit
 } from '../lib/pages';
 import { signOut } from '../lib/sync';
-import { AUTO_TRASH, deviceSetting, emptyTrash } from '../lib/trash';
+import { AUTO_TRASH, deviceSetting, emptyTrash, MAY_PURGE } from '../lib/trash';
 import { IcArrow, IcCheck, IcClock, IcDoc, IcDone, IcFolder, IcInbox, IcMore, IcPlus, IcProto, IcSearch, IcTeam, IcTrash, KindIcon } from './icons';
 import { ago, dateLine, due, go, greeting, href, Pop, toast, ts, usePop, useWatch, type Route, useScrollLine } from './hooks';
 
@@ -35,7 +35,7 @@ type PageRow = {
   ws_owner: string | null;
 };
 type Active = { id: string; name: string | null; page_id: string; team: number };
-type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number };
+type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number; purge: number };
 type FolderRow = {
   id: string;
   name: string;
@@ -90,9 +90,9 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     [userId]
   );
   const trash = useWatch<TrashRow>(
-    `SELECT p.id, p.kind, p.title, p.trash_at, ${AUTO_TRASH} AS auto FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
+    `SELECT p.id, p.kind, p.title, p.trash_at, ${AUTO_TRASH} AS auto, ${MAY_PURGE} AS purge FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`,
-    [deviceSetting(), userId]
+    [deviceSetting(), userId, userId]
   );
   const inbox = useInboxData(userId, ctx.name);
   // „gerade aktiv“: wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
@@ -863,7 +863,7 @@ function TrashPane({ rows, userId }: { rows: TrashRow[]; userId: string }) {
       <div className="pane-head">
         <h2 className="serif">Papierkorb</h2>
         <span style={{ flex: 1 }} />
-        {rows.length > 0 && (
+        {rows.some((p) => p.purge) && (
           <button
             className={`btn danger${armed === '*' ? ' armed' : ''}`}
             style={{ alignSelf: 'center' }}
@@ -896,17 +896,19 @@ function TrashPane({ rows, userId }: { rows: TrashRow[]; userId: string }) {
             <button className="btn" style={{ height: 32, fontSize: 13 }} onClick={() => restorePage(p.id)}>
               Wiederherstellen
             </button>
-            <button
-              className={`btn danger${armed === p.id ? ' armed' : ''}`}
-              style={{ height: 32, fontSize: 13 }}
-              onClick={async () => {
-                if (armed !== p.id) return arm(p.id);
-                setArmed(null);
-                await purgePage(p.id);
-              }}
-            >
-              {armed === p.id ? 'Wirklich löschen?' : 'Endgültig löschen'}
-            </button>
+            {!!p.purge && (
+              <button
+                className={`btn danger${armed === p.id ? ' armed' : ''}`}
+                style={{ height: 32, fontSize: 13 }}
+                onClick={async () => {
+                  if (armed !== p.id) return arm(p.id);
+                  setArmed(null);
+                  await purgePage(p.id);
+                }}
+              >
+                {armed === p.id ? 'Wirklich löschen?' : 'Endgültig löschen'}
+              </button>
+            )}
           </div>
         ))}
         {!rows.length && <p className="empty">Der Papierkorb ist leer.</p>}

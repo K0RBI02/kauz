@@ -202,7 +202,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `012_contributors_presence.sql` | Contributors and team presence (optional) | yes, then restart Kauz |
 | `013_comment_guard.sql` | Protects other people's comments. Changes no data, needs no app update. | – |
 | `014_page_rules.sql` | Rules for pages, teams and devices in one place. Older versions of the app keep working. | – |
-| `015_companies.sql` | Companies: administration, groups, system folders, external people. Not used by the app yet, private accounts don't change. | – |
+| `015_companies.sql` | Companies: administration, groups, system folders, external people. Until it has run, the app shows nothing of companies. Private accounts don't change. | – |
 
 ### Public links
 
@@ -266,6 +266,8 @@ After running it, trusted devices may ask for the second factor once more. The S
 
 - An account belongs to at most one company. Nothing is shared or moved between a company and the outside; a private account with teams or shared pages can't join one.
 - The **administration** manages people, groups, system folders and rules through functions (`company_…`, `group_…`, `system_folder_add`). It gets names and numbers, never titles or content. Every call needs an authenticator app, confirmed within the last 8 hours. One administrator always remains.
+- Whoever registers as a company founds it with the first sign-in and becomes its administration. The others join with a link (`kauz://join/…`, 14 days, only for the invited email address). Kauz sends no email for it.
+- The authenticator app is part of Supabase Auth, **Authentication → Multi-Factor**: TOTP has to be enabled (it is by default).
 - A **group** is a team of the company. Its lead (role `owner`) adds and removes colleagues and manages folders, but can't delete system folders. Everybody else in the group is an `editor`.
 - **External people** only see colleagues they share a group or a page with. Only the administration puts them into groups.
 - In the trash of a group, only the lead deletes for good; otherwise pages stay for 30 days, counted by the server. Only the lead takes pages out of a group.

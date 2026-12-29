@@ -7,6 +7,7 @@ const workspaces = new Table({
   name: column.text,
   owner_id: column.text,
   kind: column.text, // 'personal' | 'team'
+  company_id: column.text, // null = private account, or server before migration 015
   auto_trash: column.integer, // 1 = trash empties itself after 30 days, null = server before migration 014
   created_at: column.text
 });

@@ -6,6 +6,9 @@ import { MAY_FILE, purgePage } from './pages';
 
 /** SQL value: 1 if the trash of workspace w empties itself. Expects `deviceSetting()`. */
 export const AUTO_TRASH = 'coalesce(w.auto_trash, ?)';
+/** SQL value: 1 if this person may delete page p for good. In a group of a company only its lead does. Expects the user. */
+export const MAY_PURGE = `(w.company_id IS NULL OR w.kind = 'personal' OR EXISTS (
+  SELECT 1 FROM workspace_members l WHERE l.workspace_id = w.id AND l.user_id = ? AND l.role = 'owner'))`;
 export const deviceSetting = () => (getCfg().autoTrash ? 1 : 0);
 
 export async function setAutoTrash(workspaceId: string, on: boolean) {
@@ -42,5 +45,10 @@ export async function emptyOldTrash(userId: string) {
 }
 
 export async function emptyTrash(userId: string) {
-  return purge(await db.getAll<{ id: string }>(`SELECT id FROM pages p WHERE trash_at IS NOT NULL AND ${MAY_FILE}`, [userId]));
+  return purge(
+    await db.getAll<{ id: string }>(
+      `SELECT p.id FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.trash_at IS NOT NULL AND ${MAY_PURGE} AND ${MAY_FILE}`,
+      [userId, userId]
+    )
+  );
 }
