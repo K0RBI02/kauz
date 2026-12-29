@@ -161,11 +161,10 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
     <div className="login">
       <form onSubmit={(e) => (e.preventDefault(), send())}>
         <Wordmark style={{ fontSize: 34, marginBottom: 14 }} />
-        {mode === 'admin' && <p className="login-p">Administration: Hier verwaltest du Leute, Gruppen und Regeln deiner Firma.</p>}
-        {mode === 'join' && <p className="login-p">Füg den Link ein, den du von der Administration deiner Firma bekommen hast.</p>}
+        {mode === 'admin' && <p className="login-p">Administration</p>}
         {join && (mode === 'in' || mode === 'up') && (
           <p className="login-p" role="status">
-            Du hast eine Einladung in eine Firma geöffnet. {mode === 'up' ? 'Leg dafür ein Konto' : 'Melde dich'} mit der E-Mail-Adresse an, an die sie ging.
+            Nimm die E-Mail-Adresse, an die deine Einladung ging.
           </p>
         )}
         {mode === 'up' && companies && !join && (
@@ -179,10 +178,6 @@ export function Login({ resetLink, signedIn }: { resetLink: string | null; signe
             </div>
             {firm && (
               <>
-                <p className="login-p">
-                  Du richtest die Firma ein und übernimmst ihre Administration. Mitarbeiter lädst du danach ein. Wurdest du selbst eingeladen, nimm den
-                  Einladungslink.
-                </p>
                 <Field
                   label="Name der Firma"
                   value={company}

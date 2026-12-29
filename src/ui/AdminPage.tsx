@@ -228,16 +228,13 @@ function Confirm({ onDone }: { onDone: () => Promise<void> }) {
     <Note title={setup ? 'Administration absichern' : 'Bestätige, dass du es bist'}>
       {setup ? (
         <>
-          <p className="tfa-txt">
-            Die Administration braucht immer eine Authenticator-App, zum Beispiel Google Authenticator, Microsoft Authenticator oder 1Password. Scanne damit
-            diesen Code:
-          </p>
+          <p className="tfa-txt">Scanne den Code mit einer Authenticator-App, zum Beispiel Google Authenticator.</p>
           <img className="set-qr" style={{ alignSelf: 'center' }} src={setup.qr} alt="QR-Code für die Authenticator-App" width={168} height={168} />
-          <p className="tfa-txt">Geht kein Scan, tipp diesen Schlüssel in die App ein:</p>
+          <p className="tfa-txt">Oder tipp den Schlüssel ein:</p>
           <code className="set-secret">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
         </>
       ) : (
-        <p className="tfa-txt">Die Administration fragt alle 8 Stunden nach dem Code aus deiner Authenticator-App.</p>
+        <p className="tfa-txt">Gib den Code aus deiner Authenticator-App ein.</p>
       )}
       {factor ? (
         <input
@@ -430,17 +427,12 @@ function People({ o, act, me }: Props) {
         )}
         <label className="adm-check">
           <input type="checkbox" checked={external} onChange={(e) => setExternal(e.target.checked)} />
-          <span>
-            Extern, zum Beispiel ein Steuerberater
-            <span className="set-h">Sieht nur Leute, mit denen er eine Gruppe oder ein Dokument teilt</span>
-          </span>
+          <span>Extern</span>
         </label>
         {made && (
           <div className="adm-made" role="status">
             <span className="set-l">Link für {made.email}</span>
-            <span className="set-h">
-              Schick ihn selbst weiter, Kauz verschickt keine E-Mail. Er gilt 14 Tage, einmal und nur für diese Adresse. Du siehst ihn nur jetzt.
-            </span>
+            <span className="set-h">Schick den Link weiter. Er gilt 14 Tage.</span>
             <div className="adm-line">
               <input className="set-field" readOnly value={made.link} aria-label="Einladungslink" onFocus={(e) => e.target.select()} />
               <button type="button" className="kb st-sbtn dark" onClick={() => copy(made.link)}>
@@ -607,7 +599,7 @@ function Groups({ o, act, me }: Props) {
       {o.groups.map((g) => (
         <GroupBlock key={g.id} g={g} o={o} act={act} me={me} />
       ))}
-      {!o.groups.length && <p className="set-note">Noch keine Gruppe. Eine Gruppe hat Mitglieder, Ordner und mindestens einen Minichef.</p>}
+      {!o.groups.length && <p className="set-note">Noch keine Gruppe.</p>}
     </>
   );
 }
@@ -661,7 +653,6 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
           <div className="set-row2 adm-row">
             <span className="set-lbl">
               <span className="set-l">Dazuholen</span>
-              <span className="set-h">Auch wenn du dich selbst dazunimmst, steht das im Verlauf</span>
             </span>
             <select
               className="set-field"
@@ -718,7 +709,6 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
         >
           <span className="set-lbl">
             <span className="set-l">Neuer Systemordner</span>
-            <span className="set-h">Kann der Minichef umbenennen, aber nicht löschen</span>
           </span>
           <span className="set-acts">
             <input
@@ -736,9 +726,6 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
         <div className="set-row2 adm-row">
           <span className="set-lbl">
             <span className="set-l">Gruppe löschen</span>
-            <span className="set-h">
-              {o.groups.length > 1 ? 'Ihre Seiten, auch die im Papierkorb, bekommt eine andere Gruppe' : 'Geht nur, wenn keine Seiten mehr darin liegen'}
-            </span>
           </span>
           <span className="set-acts">
             {o.groups.length > 1 && (
@@ -782,14 +769,7 @@ function Rules({ o, act }: Props) {
         <Row label="Name der Firma">
           <Rename value={o.company.name} label="Name der Firma" onSave={(n) => act(() => setCompany({ name: n }), 'Name gespeichert.')} />
         </Row>
-        <Row
-          label="Öffentliche Links"
-          hint={
-            SHARE_BASE
-              ? 'Wer den Link hat, kann die Seite ohne Konto lesen. In Gruppen legt sie nur der Minichef an. Ausschalten löscht alle bestehenden Links.'
-              : 'In dieser Version von Kauz ist keine Adresse für öffentliche Links eingerichtet.'
-          }
-        >
+        <Row label="Öffentliche Links" hint={SHARE_BASE ? 'Ausschalten löscht alle bestehenden Links' : 'Noch keine Adresse dafür eingerichtet'}>
           <button
             className="k-sw"
             role="switch"

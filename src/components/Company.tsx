@@ -91,9 +91,7 @@ function Join({ token, email }: { token: string; email: string }) {
   if (!info)
     return (
       <Card title="Einladung" email={email}>
-        <p className="tfa-txt">
-          {err || 'Diese Einladung gilt nicht (mehr), oder sie ist für eine andere E-Mail-Adresse. Bitte die Administration um einen neuen Link.'}
-        </p>
+        <p className="tfa-txt">{err || 'Die Einladung ist abgelaufen oder für eine andere E-Mail-Adresse.'}</p>
         {err && (
           <button className="btn dark tfa-main" type="button" onClick={load}>
             Noch einmal versuchen
@@ -109,9 +107,6 @@ function Join({ token, email }: { token: string; email: string }) {
     );
   return (
     <Card title={`${info.name} lädt dich ein`} email={email}>
-      <p className="tfa-txt">
-        Das wird ein Firmenkonto{info.external ? ' für Externe' : ''}. Es gehört der Firma: Auch „Privat“ wird gelöscht, wenn du die Firma verlässt.
-      </p>
       {err && (
         <p className="err" role="alert" style={{ margin: 0 }}>
           {err}
