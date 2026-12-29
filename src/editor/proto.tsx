@@ -435,6 +435,8 @@ export function ProtoEditor(
     editorRef?: React.MutableRefObject<ProtoApi | null>;
     members?: Member[];
     onDoc?: (d: Y.Doc | null) => void;
+    /** Puts the cursor into minutes that are still empty. */
+    startWriting?: boolean;
   }
 ) {
   const { ydoc, loaded, awareness } = usePageDoc(props);
@@ -457,8 +459,10 @@ function LoadedProto({
   userId,
   onLines,
   editorRef,
-  members
+  members,
+  startWriting
 }: Props & {
+  startWriting?: boolean;
   members?: Member[];
   onDoc?: (d: Y.Doc | null) => void;
   ydoc: Y.Doc;
@@ -515,7 +519,10 @@ function LoadedProto({
           return false;
         }
       },
-      onCreate: ({ editor }) => onLines?.(linesOf(editor.state.doc)),
+      onCreate: ({ editor }) => {
+        onLines?.(linesOf(editor.state.doc));
+        if (startWriting && editor.isEditable && editor.state.doc.childCount === 1 && !editor.state.doc.textContent) editor.commands.focus('end');
+      },
       onUpdate: ({ editor, transaction }) => {
         onLines?.(linesOf(editor.state.doc));
         // Aufgaben-Tabelle nur bei eigenen Änderungen abgleichen, nicht bei eingehenden

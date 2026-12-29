@@ -117,10 +117,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const Name = ctx.name ? ctx.name.charAt(0).toUpperCase() + ctx.name.slice(1) : '';
 
   const record = async () => {
-    const t = new Date();
-    const id = await createPage(ctx.workspaceId, ctx.userId, 'proto', {
-      title: `Besprechung ${t.getDate()}.${t.getMonth() + 1}. ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
-    });
+    const id = await createPage(ctx.workspaceId, ctx.userId, 'proto');
     sessionStorage.setItem('kauz.autoRec', id);
     go(href.page('proto', id));
   };

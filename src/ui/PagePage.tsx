@@ -384,6 +384,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               members={members}
               editorRef={protoApi}
               onDoc={onProtoDoc}
+              startWriting
             />
           </div>
           <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />
@@ -503,7 +504,7 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
 
   // Neue, leere Seite: gleich im Titel loslegen
   useEffect(() => {
-    if (!readOnly && (title === 'Neues Dokument' || title === 'Neues Protokoll') && ref.current) {
+    if (!readOnly && title === 'Neues Dokument' && ref.current) {
       ref.current.focus();
       const r = document.createRange();
       r.selectNodeContents(ref.current);

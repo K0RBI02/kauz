@@ -6339,9 +6339,6 @@ body.chrome .st-hdr {
   .pr-main > section > * {
     order: 2;
   }
-  .pr-dict {
-    display: none !important;
-  }
 }
 
 /* Offenes Fenster (Suche, Tastenkürzel): die Seite dahinter scrollt nicht mit */
