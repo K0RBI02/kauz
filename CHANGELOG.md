@@ -22,6 +22,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 ### Fixed
 
 - When somebody works in a table or chart, the others see a frame with the name around it. Before, the cursor just disappeared.
+- The cursor of somebody who has left a page disappears at once.
 
 ## [0.2.101] - 2026-12-28
 

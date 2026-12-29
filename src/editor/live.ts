@@ -94,9 +94,10 @@ export function useLive(pageId: string, ydoc: Y.Doc, me: { id: string; name: str
     ydoc.on('update', onDoc);
     awareness.on('update', onAw);
     return () => {
+      // Say goodbye while the channel still listens, otherwise the cursor stays with the others for half a minute
+      removeAwarenessStates(awareness, [ydoc.clientID], 'leave');
       ydoc.off('update', onDoc);
       awareness.off('update', onAw);
-      removeAwarenessStates(awareness, [ydoc.clientID], 'leave');
       const c = channel;
       channel = null;
       if (c) supabase.removeChannel(c);
