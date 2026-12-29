@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import type { Member } from '../editor/proto';
 import { usePop } from './hooks';
 import { initial, tone } from './people';
-import { PeoplePicker, isGuest, personName, useKnownPeople } from './protoPeople';
+import { PeoplePicker, isGuest, isInvited, personName, useAttendees, useKnownPeople } from './protoPeople';
 
 /**
  * Pause der Besprechungsuhr. Steht im Protokoll selbst (Yjs-meta), damit sie auf allen Geräten gilt:
@@ -116,32 +116,27 @@ export function protoDateLine(created: string, ended: string | null) {
  */
 export function Dabei({
   ydoc,
+  pageId,
   members,
   ownerId,
   meId,
   meName,
-  readOnly
+  readOnly,
+  mayShare
 }: {
   ydoc: Y.Doc | null;
+  pageId: string;
   members: Member[];
   ownerId: string;
   meId: string;
   meName: string;
   readOnly: boolean;
+  mayShare: boolean;
 }) {
-  const [ids, setIds] = useState<string[]>([]);
   const pop = usePop();
   const known = useKnownPeople(meId);
   const people = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
-  useEffect(() => {
-    if (!ydoc) return;
-    const meta = ydoc.getMap<string[]>('meta');
-    const read = () => setIds((meta.get('people') as string[] | undefined) ?? [ownerId]);
-    read();
-    meta.observe(read);
-    return () => meta.unobserve(read);
-  }, [ydoc, ownerId]);
-  const save = (next: string[]) => ydoc?.getMap<string[]>('meta').set('people', next);
+  const { ids, add, remove, invite } = useAttendees({ ydoc, pageId, ownerId, meId, people, access: members, readOnly, mayShare });
   return (
     <div className="pr-dabei">
       <span style={{ fontSize: 13, color: '#6B6863' }}>Dabei</span>
@@ -149,13 +144,13 @@ export function Dabei({
         const t = tone(id, meId);
         const n = personName(id, people, meId);
         return (
-          <span key={id} className="pr-pp" title={isGuest(id) ? 'Gast ohne Konto' : personName(id, people, meId, false)}>
+          <span key={id} className="pr-pp" title={isGuest(id) ? 'Gast ohne Konto' : isInvited(id) ? `${id.slice(5)}, eingeladen` : personName(id, people, meId, false)}>
             <span className="pr-pp-av" style={{ background: t.bg, color: t.fg }}>
               {initial(id === meId ? meName || 'Du' : n)}
             </span>
             {n}
             {!readOnly && ids.length > 1 && (
-              <button className="kb pr-pp-x" onClick={() => save(ids.filter((x) => x !== id))} aria-label={`${n} entfernen`}>
+              <button className="kb pr-pp-x" onClick={() => remove(id)} aria-label={`${n} entfernen`}>
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
@@ -175,7 +170,7 @@ export function Dabei({
             <>
               <div className="scrim" onClick={pop.close} aria-hidden="true" />
               <div className="kpop" role="dialog" aria-label="Person hinzufügen" data-closing={pop.closing} style={{ left: 0, top: 32, width: 270, padding: 6 }}>
-                <PeoplePicker people={people} taken={ids} meId={meId} onPick={(id) => save([...ids, id])} />
+                <PeoplePicker people={people} taken={ids} meId={meId} onPick={add} onInvite={invite} />
               </div>
             </>
           )}

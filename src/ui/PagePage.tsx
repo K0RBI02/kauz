@@ -366,7 +366,16 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
           {banners}
           <p className="pr-date">Protokoll · {protoDateLine(row.created_at, row.ended_at)}</p>
           <Title key={row.id} id={row.id} title={row.title} readOnly={readOnly} kind={row.kind} />
-          <Dabei ydoc={protoDoc} members={members} ownerId={row.owner_id} meId={userId} meName={ctx.name} readOnly={!!row.trash_at || viewer} />
+          <Dabei
+            ydoc={protoDoc}
+            pageId={row.id}
+            members={members}
+            ownerId={row.owner_id}
+            meId={userId}
+            meName={ctx.name}
+            readOnly={!!row.trash_at || viewer}
+            mayShare={isOwner}
+          />
           <div style={{ marginTop: 18 }}>
             <ProtoEditor
               key={row.id}

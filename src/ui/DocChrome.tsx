@@ -7,11 +7,12 @@ import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
 import { useColleagues, useRules } from '../lib/company';
 import { mayLink, mayMove, ownsPage, type Area } from '../lib/groups';
-import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, sharePage, type PageInvite } from '../lib/team';
+import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
 import { anchorOf, anchorText, blocksOf, domOf, findBlock, type Block } from '../editor/commentAnchor';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
+import { isMail, shareByMail } from './invite';
 import { initial, tone } from './people';
 import { isMentioned, MentionList, mentionName, mentionOptions, type MentionPerson } from './mention';
 import type { Ctx } from './platform';
@@ -475,16 +476,7 @@ export function ShareMenu({
   const has = new Set([...members.map((m) => m.user_id), ...pageMembers.map((m) => m.user_id)]);
   const q = person.trim().toLowerCase();
   type Sug = { k: string; label: string; hint: string; run: () => Promise<void> | void; team?: boolean };
-  const isMail = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
-  const addMail = async (mail: string, label?: string) => {
-    // Neu Hinzugefügte können erst einmal bearbeiten; ändern geht unten in der Liste
-    const r = await sharePage(page.id, mail, 'editor');
-    const who = label || mail;
-    if (r === 'added') toast(`${who} sieht die Seite jetzt.`);
-    else if (r === 'invited') toast(`${mail} ist eingeladen und sieht die Seite nach der Anmeldung.`);
-    else if (r === 'member') toast(`${who} ist schon im Team dieser Seite.`);
-    else toast('Das bist du.');
-  };
+  const addMail = async (mail: string, label?: string) => void (await shareByMail(page.id, mail, label));
   const run = async (f: () => Promise<void> | void) => {
     if (busy) return;
     setBusy(true);
