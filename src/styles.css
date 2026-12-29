@@ -3806,6 +3806,16 @@ nav.areas {
   justify-content: center;
   color: #1f1e1d;
 }
+.pr-again {
+  height: 28px;
+  margin-left: 4px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #E7E7E3;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1f1e1d;
+}
 .pr-todoc {
   display: flex;
   align-items: center;
@@ -6948,6 +6958,7 @@ input.kdiv-name::placeholder {
   font-size: 11px;
 }
 /* Hinweise über dem Dokument (Papierkorb, beendet) auch in der Dokumentansicht gestalten */
+.pr-main .banner,
 .kart .banner {
   margin: 0 0 24px;
   padding: 10px 14px;

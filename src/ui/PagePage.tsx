@@ -10,7 +10,7 @@ import { Dictate } from '../editor/Dictate';
 import { blocksOf, blockText, domOf } from '../editor/commentAnchor';
 import { addComment, endMeeting, MAY_FILE, MY_ROLE, resolveComment, renamePage, reopenMeeting, restorePage, type PageKind } from '../lib/pages';
 import { IcBack, IcCloudOff, IcDone, IcSync, IcTrash } from './icons';
-import { ago, go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
+import { go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './hooks';
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
@@ -154,16 +154,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
       )}
       {viewer && !row.trash_at && row.kind !== 'doc' && (
         <div className="banner">{reader ? 'Du kannst diese Seite nur lesen.' : 'Du kannst diese Seite lesen und kommentieren, aber nicht bearbeiten.'}</div>
-      )}
-      {row.ended_at && !row.trash_at && (
-        <div className="banner">
-          <IcDone /> Besprechung beendet {ago(row.ended_at)}. Das Protokoll ist nur noch lesbar.
-          {!viewer && (
-            <button className="btn fill" style={{ marginLeft: 'auto' }} onClick={() => reopen(ts(row.ended_at))}>
-              Wieder öffnen
-            </button>
-          )}
-        </div>
       )}
     </>
   );
@@ -338,12 +328,17 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   onClick={() => {
                     const ended = Date.now();
                     endMeeting(row.id);
-                    toast('Besprechung beendet. Das Protokoll ist jetzt nur noch lesbar.', { label: 'Rückgängig', run: () => reopen(ended) });
+                    toast('Besprechung beendet.', { label: 'Rückgängig', run: () => reopen(ended) });
                   }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <rect x="5" y="5" width="14" height="14" rx="2" />
                   </svg>
+                </button>
+              )}
+              {row.ended_at && !viewer && (
+                <button className="kb pr-again" onClick={() => reopen(ts(row.ended_at))}>
+                  Wieder öffnen
                 </button>
               )}
             </span>
