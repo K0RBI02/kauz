@@ -12,6 +12,7 @@ import {
   needsFactor,
   overview,
   removeFromGroup,
+  removeGuest,
   renameGroup,
   renameGroupFolder,
   setAdmin,
@@ -41,7 +42,7 @@ const TABS = [
 const failed = (e: unknown) => {
   const m = String((e as Error)?.message ?? e);
   if (/fetch|network|load failed/i.test(m)) return 'Keine Verbindung. Dafür braucht es Internet.';
-  if (/could not find the function/i.test(m)) return 'Der Server kennt Firmen noch nicht (015_companies.sql fehlt).';
+  if (/could not find the function/i.test(m)) return 'Der Server kennt Firmen noch nicht (016_company_guests.sql fehlt).';
   return m;
 };
 
@@ -477,7 +478,16 @@ function People({ o, act, me }: Props) {
                   onClick={() => act(() => setAdmin({ person: p.id, on_: false }), `${nameOf(p)} gehört nicht mehr zur Administration.`)}
                 />
               )}
+              {p.external && (
+                <Armed
+                  label="Entfernen"
+                  sure="Wirklich entfernen?"
+                  name={`${nameOf(p)} entfernen`}
+                  onClick={() => act(() => removeGuest({ person: p.id }), `${nameOf(p)} hat keinen Zugang mehr.`)}
+                />
+              )}
               {p.id !== me &&
+                !p.external &&
                 (p.blocked_at ? (
                   <button className="kb st-sbtn" onClick={() => act(() => setBlocked({ person: p.id, on_: false }), `${nameOf(p)} kann sich wieder anmelden.`)}>
                     Entsperren
@@ -527,7 +537,13 @@ function People({ o, act, me }: Props) {
                 >
                   Neuer Link
                 </button>
-                <button className="kb st-sbtn" onClick={() => act(() => cancelCompanyInvite({ inv: i.id }), 'Einladung zurückgezogen.')}>
+                <button
+                  className="kb st-sbtn"
+                  onClick={() => {
+                    if (made?.email === i.email) setMade(null);
+                    act(() => cancelCompanyInvite({ inv: i.id }), 'Einladung zurückgezogen.');
+                  }}
+                >
                   Zurückziehen
                 </button>
               </span>
@@ -804,6 +820,8 @@ function Log({ o }: Props) {
         return `${a} hat die Einladung für ${l.detail} zurückgezogen`;
       case 'joined':
         return `${a} ist der Firma beigetreten`;
+      case 'guest_removed':
+        return `${a} hat ${l.detail} (Extern) entfernt`;
       case 'group_created':
         return `${a} hat die Gruppe „${l.detail}“ angelegt`;
       case 'group_renamed':

@@ -1,4 +1,4 @@
-// Companies (015_companies.sql). Everything here needs a connection, the server checks who may do what.
+// Companies (015_companies.sql, 016_company_guests.sql). Everything here needs a connection, the server checks who may do what.
 import { useSyncExternalStore } from 'react';
 import { supabase } from './sync';
 
@@ -10,10 +10,10 @@ const ok = <T>(r: { data: unknown; error: { message: string; hint?: string | nul
 /** The administration has to confirm with its authenticator app (again). */
 export const needsFactor = (e: unknown) => (e as { hint?: string } | null)?.hint === 'second_factor';
 
-/** Does the server know companies? Asked before signing in, when servers before 015 give no answer: don't remember that. */
+/** Does the server know companies? Asked before signing in, when servers before 016 give no answer: don't remember that. */
 export const hasCompanies = () =>
   Promise.resolve(supabase.rpc('kauz_schema')).then(
-    ({ data, error }) => !error && Number(data) >= 15,
+    ({ data, error }) => !error && Number(data) >= 16,
     () => false
   );
 
@@ -54,7 +54,8 @@ export const joinCompany = async (token: string) => ok<string>(await supabase.rp
 
 // ── Own company ───────────────────────────────────────────────────────────
 
-export type MyCompany = { id: string; name: string; admin: boolean; external: boolean; public_links: boolean; agents: boolean; factor_ok: boolean };
+export type MyCompany = { id: string; name: string; admin: boolean; public_links: boolean; agents: boolean; factor_ok: boolean };
+/** The company this account belongs to, not those where it is a guest. */
 export async function myCompany(): Promise<MyCompany | null> {
   return ok<MyCompany[]>(await supabase.rpc('my_company'))[0] ?? null;
 }
@@ -101,6 +102,8 @@ export const invitePerson = call<{ mail: string; external: boolean; groups: stri
 export const cancelCompanyInvite = call<{ inv: string }>('company_invite_cancel');
 export const setAdmin = call<{ person: string; on_: boolean }>('company_admin_set');
 export const setBlocked = call<{ person: string; on_: boolean }>('company_block');
+/** Ends being a guest. The account itself stays. */
+export const removeGuest = call<{ person: string }>('company_guest_remove');
 export const setCompany = call<{ name?: string; public_links?: boolean }>('company_set');
 export const createGroup = call<{ name: string; leads: string[]; folders: string[] }, string>('group_create');
 export const renameGroup = call<{ ws: string; name: string }>('group_rename');

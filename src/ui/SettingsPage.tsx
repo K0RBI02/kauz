@@ -50,8 +50,10 @@ const TABS = [
 
 /** Einstellungen im Startseiten-Rahmen, wie im Prototyp: links der Bereich, rechts die Bereichsliste. */
 export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
-  // In a company, the administration takes care of groups
-  const [company] = useWatch<{ id: string }>('SELECT company_id AS id FROM workspaces WHERE company_id IS NOT NULL LIMIT 1', []);
+  // In a company account, the administration takes care of groups. Guests of a company still have teams of their own
+  const [company] = useWatch<{ id: string }>("SELECT id FROM workspaces WHERE owner_id = ? AND kind = 'personal' AND company_id IS NOT NULL LIMIT 1", [
+    ctx.userId
+  ]);
   const tabs = TABS.filter(([id]) => (id !== 'links' || SHARE_BASE) && (id !== 'team' || !company));
   const cur = tabs.some(([id]) => id === tab) ? tab : 'account';
   return (

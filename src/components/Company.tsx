@@ -9,7 +9,7 @@ import { Wordmark } from './Wordmark';
 const explain = (e: unknown) => {
   const m = String((e as Error)?.message ?? e);
   if (/fetch|network|load failed/i.test(m)) return 'Keine Verbindung. Dafür braucht es Internet.';
-  if (/could not find the function/i.test(m)) return 'Der Server kennt Firmen noch nicht (015_companies.sql fehlt).';
+  if (/could not find the function/i.test(m)) return 'Der Server kennt Firmen noch nicht (016_company_guests.sql fehlt).';
   return m;
 };
 

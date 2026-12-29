@@ -6,12 +6,13 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
-Running your own server? Run `backend/migrations/015_companies.sql`. Older versions of the app keep working.
+Running your own server? Run `backend/migrations/015_companies.sql` and then `016_company_guests.sql`. Older versions of the app keep working.
 
 ### Added
 
 - Kauz for companies: when registering, choose between private person and company. A company account belongs to the company, private accounts stay as they are.
 - The administration of a company has an entrance of its own on the sign-in screen, always protected by an authenticator app. It invites people, sets up groups with folders, sets the rules and blocks accounts, but sees no documents.
+- People from outside join a company as guests with the account they already have, also in several companies.
 - In the trash of a group, only its lead deletes pages for good. All others disappear after 30 days.
 
 ## [0.2.101] - 2026-12-28
