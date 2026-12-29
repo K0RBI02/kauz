@@ -34,7 +34,7 @@ import { ensureNotify, isAndroid, isApp, isDesktopApp } from '../lib/system';
 import { AUTO_TRASH, deviceSetting, setAutoTrash } from '../lib/trash';
 import { invoke } from '@tauri-apps/api/core';
 import { RequestRow, useRequests } from './requests';
-import { getCfg, setCfg } from './cfg';
+import { getCfg, setCfg, SHARE_BASE } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
 import type { Ctx } from './platform';
 
@@ -49,7 +49,7 @@ const TABS = [
 
 /** Einstellungen im Startseiten-Rahmen, wie im Prototyp: links der Bereich, rechts die Bereichsliste. */
 export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
-  const cur = TABS.some(([id]) => id === tab) ? tab : 'account';
+  const cur = TABS.some(([id]) => id === tab && (id !== 'links' || SHARE_BASE)) ? tab : 'account';
   return (
     <>
       <button className="kl st-back" onClick={() => go(href.start())}>
@@ -79,7 +79,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
           {cur === 'data' && <Data ctx={ctx} />}
         </section>
         <nav className="set-nav" aria-label="Bereiche der Einstellungen">
-          {TABS.map(([id, label]) => (
+          {TABS.filter(([id]) => id !== 'links' || SHARE_BASE).map(([id, label]) => (
             <button key={id} className="st-ol set-tab" aria-current={cur === id} onClick={() => go(`#/settings/${id}`)}>
               <span className="set-bar" aria-hidden="true" />
               {label}

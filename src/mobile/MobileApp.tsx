@@ -1105,6 +1105,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     <span style={{ fontSize: 13, color: '#6B6863' }}>{roleLabel(p.role)}</span>
                   </div>
                 ))}
+                {(SHARE_BASE || share) && (
                 <div className="m-shrow" style={{ gap: 10 }}>
                   <span
                     style={{
@@ -1124,10 +1125,10 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                         whiteSpace: 'nowrap'
                       }}
                     >
-                      {share ? (SHARE_BASE + share.id).replace(/^https?:\/\//, '') : 'Aus'}
+                      {!share ? 'Aus' : SHARE_BASE ? (SHARE_BASE + share.id).replace(/^https?:\/\//, '') : 'Noch an, aber hier ist keine Adresse dafür eingerichtet'}
                     </span>
                   </span>
-                  {share && (
+                  {share && SHARE_BASE && (
                     <button
                       className="m-tap m-copy"
                       onClick={async () => {
@@ -1139,6 +1140,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     </button>
                   )}
                 </div>
+                )}
                 <button
                   className="m-tap m-shrow m-export"
                   onClick={() => {

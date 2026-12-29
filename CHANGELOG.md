@@ -6,6 +6,21 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
+## [0.2.101] - 2026-12-28
+
+Safer public links and the new keys of Supabase.
+
+Running your own server? Replace the functions `share` and `status` with the new versions, publish the `web/` folder again, and build Kauz with the publishable key and `VITE_SHARE_URL`. Supabase retires the old keys in early 2027; versions built with them stop working then.
+
+### Changed
+
+- Kauz works with the new keys of Supabase.
+- Public links are only offered if an address has been set up for them. Links that are still on can be switched off.
+
+### Security
+
+- Public links no longer send along text that was deleted from the document.
+
 ## [0.2.100] - 2026-12-28
 
 Mostly fixes: tables, sync, sharing, meeting minutes and dictation.
