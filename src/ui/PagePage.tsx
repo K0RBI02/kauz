@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Wordmark } from '../components/Wordmark';
+import { ownsPage } from '../lib/groups';
 import { usePresencePage } from '../lib/presence';
 import { DocPeers } from './presenceUi';
 import type { Editor as TEditor } from '@tiptap/react';
@@ -33,6 +34,7 @@ type Row = {
   id: string;
   workspace_id: string;
   ws_kind: string | null;
+  company: string | null;
   my_role: string | null;
   may_file: number;
   kind: PageKind;
@@ -56,7 +58,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   useScrollLine();
   usePresencePage(id);
   const [row] = useWatch<Row>(
-    `SELECT p.id, p.workspace_id, w.kind AS ws_kind,
+    `SELECT p.id, p.workspace_id, w.kind AS ws_kind, w.company_id AS company,
             ${MY_ROLE} AS my_role, ${MAY_FILE} AS may_file,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
@@ -127,6 +129,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
 
   // viewer = kann kommentieren, reader = kann nur lesen (einzeln geteilte Seiten)
   const reader = row.my_role === 'reader';
+  const isOwner = ownsPage({ company: row.company, kind: row.ws_kind, role: row.my_role }, row.owner_id, userId);
   const viewer = row.my_role === 'viewer' || reader;
   const readOnly = !!row.trash_at || !!row.ended_at || viewer;
   const ws = row.workspace_id;
@@ -168,7 +171,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
     const canEdit = !readOnly;
     const effMode: Mode = reader ? 'read' : canEdit ? mode : mode === 'edit' ? 'comment' : mode;
     const ownerName = members.find((m) => m.user_id === row.owner_id)?.name;
-    const isOwner = row.owner_id === userId;
     const startComment = () => {
       if (!editor) return;
       // Typing in a table does not move the selection of the editor
@@ -358,7 +360,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             )}
             {/* Teilen und Export wie im Dokument (gleiche Komponente) */}
             {!viewer && !row.trash_at && (
-              <ShareMenu page={row} ctx={ctx} isOwner={row.owner_id === userId} ownerName={members.find((m) => m.user_id === row.owner_id)?.name} />
+              <ShareMenu page={row} ctx={ctx} isOwner={isOwner} ownerName={members.find((m) => m.user_id === row.owner_id)?.name} />
             )}
           </div>
         )}

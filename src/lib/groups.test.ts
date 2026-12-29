@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mayLink, mayManageFolders, mayMove, type Area } from './groups';
+import { mayLink, mayManageFolders, mayMove, ownsPage, type Area } from './groups';
 
 const mine: Area = { ws: 'p', company: null, kind: 'personal', role: 'owner' };
 const team: Area = { ws: 't', company: null, kind: 'team', role: 'editor' };
@@ -17,6 +17,12 @@ describe('groups of a company', () => {
     expect(mayMove(lead, other)).toBe(false);
     expect(mayMove(priv, member)).toBe(true);
     expect(mayMove(member, member)).toBe(true);
+  });
+  it('gives the lead the rights of the owner on every page of the group', () => {
+    expect(ownsPage(lead, 'jana', 'ali')).toBe(true);
+    expect(ownsPage(member, 'jana', 'ali')).toBe(false);
+    expect(ownsPage(member, 'ali', 'ali')).toBe(true);
+    expect(ownsPage({ ...team, role: 'owner' }, 'jana', 'ali')).toBe(false);
   });
   it('lets guests bring something and changes nothing for private accounts', () => {
     expect(mayMove(mine, member)).toBe(true);

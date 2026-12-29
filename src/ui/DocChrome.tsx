@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useLay
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
 import { useColleagues, useRules } from '../lib/company';
-import { mayLink, mayMove, type Area } from '../lib/groups';
+import { mayLink, mayMove, ownsPage, type Area } from '../lib/groups';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
@@ -234,7 +234,7 @@ export function FolderCrumb({
     [ctx.userId]
   );
   const here = all.find((f) => f.ws === page.workspace_id);
-  const folders = all.filter((f) => f.ws === page.workspace_id || (page.owner_id === ctx.userId && !!here && mayMove(here, f)));
+  const folders = all.filter((f) => f.ws === page.workspace_id || (!!here && ownsPage(here, page.owner_id, ctx.userId) && mayMove(here, f)));
   const title = page.title || 'Ohne Titel';
   const move = async (f: Folder) => {
     pop.close();

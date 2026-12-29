@@ -205,6 +205,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `015_companies.sql` | Companies: administration, groups, system folders, external people. Private accounts don't change. | – |
 | `016_company_guests.sql` | External people are guests with an account of their own. From here on, the app shows companies. | – |
 | `017_company_leaving.sql` | Leaving a company: accounts are deleted 30 days after they were blocked, groups survive every account. | – |
+| `018_group_leads.sql` | The lead of a group has the rights of the owner on every page of the group. | – |
 
 ### Public links
 
@@ -264,13 +265,13 @@ Text and anchor of a comment can only be changed by its author; anyone who may c
 
 After running it, trusted devices may ask for the second factor once more. The SQL Editor tells you if public links had to be switched off; just create them again.
 
-### Companies (015–017)
+### Companies (015–018)
 
 - An account belongs to at most one company, and only an empty account can join one. Nothing of a company is shared with or moved to the outside.
 - The **administration** manages people, groups, system folders and rules through functions (`company_…`, `group_…`, `system_folder_add`). It gets names and numbers, never titles or content. Every call needs an authenticator app, confirmed within the last 8 hours. One administrator always remains.
 - Whoever registers as a company founds it with the first sign-in and becomes its administration. The others join with a link (`kauz://join/…`, 14 days, only for the invited email address). Kauz sends no email for it.
 - The authenticator app is part of Supabase Auth, **Authentication → Multi-Factor**: TOTP has to be enabled (it is by default).
-- A **group** is a team of the company. Its lead (role `owner`) adds and removes colleagues and manages folders, but can't delete system folders. Everybody else in the group is an `editor`.
+- A **group** is a team of the company. Its lead (role `owner`) adds and removes colleagues and manages folders, but can't delete system folders. On every page of the group the lead has the rights of its owner: sharing, ending shares, moving. Everybody else in the group is an `editor`.
 - **External people** are guests: they join with their own account, private or of another company, and keep everything that is theirs. They can be guests of several companies, only see people they share a group or a page with, and can leave a group by themselves. Only the administration puts them into groups. Pages stay in the company; a page a guest moves into a group belongs to the company from then on.
 - In the trash of a group, only the lead deletes for good; otherwise pages stay for 30 days, counted by the server. Only the lead takes pages out of a group.
 - Public links are off until the administration allows them, in groups only the lead creates them.

@@ -9,6 +9,10 @@ export function mayMove(from: Area, to: Area): boolean {
   return from.company === to.company && (from.kind !== 'team' || from.role === 'owner');
 }
 
+/** Shares and moves a page: whoever it belongs to, in a group of a company also its lead. */
+export const ownsPage = (a: Pick<Area, 'company' | 'kind' | 'role'>, ownerId: string, userId: string) =>
+  ownerId === userId || (!!a.company && a.kind === 'team' && a.role === 'owner');
+
 /** Rename, add or remove folders: in a group of a company only its lead, elsewhere everybody who may write. */
 export const mayManageFolders = (a: Pick<Area, 'company' | 'kind' | 'role'>) => (a.company && a.kind === 'team' ? a.role === 'owner' : a.role !== 'viewer');
 
