@@ -13,6 +13,8 @@ Running your own server? Run `backend/migrations/015_companies.sql` and then `01
 - Kauz for companies: when registering, choose between private person and company. A company account belongs to the company, private accounts stay as they are.
 - The administration of a company has an entrance of its own on the sign-in screen, always protected by an authenticator app. It invites people, sets up groups with folders, sets the rules and blocks accounts, but sees no documents.
 - People from outside join a company as guests with the account they already have, also in several companies.
+- Whoever leads a group adds and removes colleagues right at its folder, on the phone as well. Folders set by the administration carry a lock.
+- If somebody of the administration joins a group, its members see a notice in their inbox.
 - In the trash of a group, only its lead deletes pages for good. All others disappear after 30 days.
 
 ## [0.2.101] - 2026-12-28

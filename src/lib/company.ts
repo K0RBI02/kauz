@@ -1,5 +1,5 @@
 // Companies (015_companies.sql, 016_company_guests.sql). Everything here needs a connection, the server checks who may do what.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { supabase } from './sync';
 
 const ok = <T>(r: { data: unknown; error: { message: string; hint?: string | null } | null }) => {
@@ -70,6 +70,50 @@ export async function dropCompanyWish() {
   const { error } = await supabase.auth.updateUser({ data: { company: null } });
   if (error) throw error;
 }
+
+// Rules of the own company, kept for the time without a connection
+const RULES = 'kauz.company';
+type Rules = Pick<MyCompany, 'id' | 'public_links'>;
+const readRules = (): Rules | null => {
+  try {
+    return JSON.parse(localStorage.getItem(RULES) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+/** Pass whether it matters right now: it asks the server every time that turns true. */
+export function useRules(active: boolean): Rules | null {
+  const [rules, setRules] = useState(readRules);
+  useEffect(() => {
+    if (!active) return;
+    myCompany().then(
+      (c) => {
+        const r = c && { id: c.id, public_links: c.public_links };
+        localStorage.setItem(RULES, JSON.stringify(r));
+        setRules(r);
+      },
+      () => undefined
+    );
+  }, [active]);
+  return rules;
+}
+
+export type Colleague = { user_id: string; name: string; email: string; external: boolean };
+/** Colleagues for sharing and for groups. Guests only get those they have to do with. */
+export function useColleagues(active: boolean): Colleague[] {
+  const [list, setList] = useState<Colleague[]>([]);
+  useEffect(() => {
+    if (!active) return;
+    Promise.resolve(supabase.rpc('company_people')).then(
+      ({ data, error }) => !error && setList((data as Colleague[]) ?? []),
+      () => undefined
+    );
+  }, [active]);
+  return list;
+}
+
+export type GroupEvent = { action: string; actor: string; person: string; detail: string; created_at: string };
+export const groupLog = async (ws: string) => ok<GroupEvent[]>(await supabase.rpc('group_log', { ws }));
 
 // The entrance chosen when signing in, for this start of the app only
 const ENTRANCE = 'kauz.admin';

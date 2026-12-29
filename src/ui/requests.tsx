@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { answerTeamInvite, approveRequest, issueCode, myTeamInvites, rejectRequest, type MyInvite } from '../lib/team';
 import { deviceName } from '../lib/sync';
+import { useGroupNotices, type Notice } from './group';
 import { ago, toast, ts, useWatch } from './hooks';
 
 type AuthReq = { id: string; device: string; created_at: string; num?: number | null };
@@ -33,7 +34,7 @@ export async function pickNumber(id: string, n: number) {
   );
 }
 
-export type Req = { key: string; type: 'team'; inv: MyInvite } | { key: string; type: 'login'; req: AuthReq };
+export type Req = { key: string; type: 'team'; inv: MyInvite } | { key: string; type: 'login'; req: AuthReq } | { key: string; type: 'notice'; note: Notice; read: () => void };
 
 const ROLE: Record<string, string> = { owner: 'verwalten', editor: 'bearbeiten', viewer: 'kommentieren' };
 
@@ -53,6 +54,8 @@ export function useRequests(userId: string): { items: Req[]; reload: () => void 
     return () => (clearInterval(t), document.removeEventListener('visibilitychange', f), window.removeEventListener('focus', f));
   }, [userId]);
 
+  const notices = useGroupNotices(userId);
+
   const reqs = useWatch<AuthReq>(
     "SELECT id, device, created_at, num FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
     [userId]
@@ -64,7 +67,8 @@ export function useRequests(userId: string): { items: Req[]; reload: () => void 
   return {
     items: [
       ...logins.map((req) => ({ key: 'a' + req.id, type: 'login' as const, req })),
-      ...invites.map((inv) => ({ key: 'i' + inv.id, type: 'team' as const, inv }))
+      ...invites.map((inv) => ({ key: 'i' + inv.id, type: 'team' as const, inv })),
+      ...notices.items.map((note) => ({ key: 'n' + note.key, type: 'notice' as const, note, read: () => notices.read(note.key) }))
     ],
     reload
   };
@@ -95,7 +99,16 @@ export function RequestRow({ r, reload, mobile }: { r: Req; reload: () => void; 
   };
 
   let lead: string, text: string, meta: string, acts: React.ReactNode;
-  if (r.type === 'team') {
+  if (r.type === 'notice') {
+    lead = r.note.who || 'Jemand';
+    text = `aus der Administration ist jetzt in „${r.note.group}“`;
+    meta = ago(r.note.at);
+    acts = (
+      <button className={mobile ? 'm-tap m-rq-b' : 'kb st-sbtn'} onClick={r.read}>
+        Gelesen
+      </button>
+    );
+  } else if (r.type === 'team') {
     const who = r.inv.inviter.split(/[\s@]/)[0] || 'Jemand';
     lead = who;
     text = `lädt dich ins Team „${r.inv.team}“ ein`;
@@ -193,7 +206,7 @@ export function RequestRow({ r, reload, mobile }: { r: Req; reload: () => void; 
   return (
     <div className="row ib-row rq-row">
       <span className="ic">
-        {r.type === 'team' ? (
+        {r.type !== 'login' ? (
           <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
             <circle cx="9" cy="8" r="3.2" />
             <path d="M3.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5" />

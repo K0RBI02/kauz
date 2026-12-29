@@ -7138,3 +7138,55 @@ input.kdiv-name::placeholder {
     font-size: 16px;
   }
 }
+
+/* People of a group */
+.grp-m {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+.grp-p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.grp-n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.grp-m .set-field {
+  width: 100%;
+  margin-top: 6px;
+  background: transparent;
+}
+.area > svg[aria-label='Systemordner'],
+.pane-head > svg,
+.m-fo > svg {
+  flex: none;
+  color: var(--mute-2);
+}
+.m-grp {
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.m-grp-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--mute);
+}
+.m-grp .st-sbtn,
+.m-grp .set-field {
+  min-height: 44px;
+  font-size: 16px;
+}

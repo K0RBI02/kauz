@@ -28,6 +28,7 @@ import { enrollApp } from '../lib/team';
 import { Splash } from '../components/Splash';
 import { Wordmark } from '../components/Wordmark';
 import { SHARE_BASE } from './cfg';
+import { Armed, Lock } from './group';
 import { ago, go, href, toast, Toaster } from './hooks';
 import { initial, tone } from './people';
 import { Head, Row } from './SettingsPage';
@@ -275,26 +276,6 @@ function Confirm({ onDone }: { onDone: () => Promise<void> }) {
 const nameOf = (p: Person | undefined) => (p ? p.name || p.email.split('@')[0] : 'Jemand');
 const pagesText = (n: number) => (n === 1 ? '1 Seite' : `${n} Seiten`);
 
-/** Asks once more: the second click within four seconds counts. */
-function Armed({ label, sure, onClick, name, calm }: { label: string; sure: string; onClick: () => void; name?: string; calm?: boolean }) {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    const t = setTimeout(() => setOn(false), 4000);
-    return () => clearTimeout(t);
-  }, [on]);
-  return (
-    <button
-      type="button"
-      className={`kb st-sbtn${calm ? '' : ' danger'}`}
-      aria-label={name && !on ? name : undefined}
-      onClick={() => (on ? (setOn(false), onClick()) : setOn(true))}
-    >
-      {on ? sure : label}
-    </button>
-  );
-}
-
 function Rename({ value, label, className = '', onSave }: { value: string; label: string; className?: string; onSave: (v: string) => Promise<boolean> }) {
   const [v, setV] = useState(value);
   const esc = useRef(false);
@@ -339,24 +320,6 @@ function Who({ p, hint, me }: { p: Person; hint?: string; me?: boolean }) {
     </span>
   );
 }
-
-const Lock = () => (
-  <svg
-    width="13"
-    height="13"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    role="img"
-    aria-label="Systemordner"
-  >
-    <rect x="5" y="11" width="14" height="9" rx="2" />
-    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-  </svg>
-);
 
 // ── People ────────────────────────────────────────────────────────────────
 

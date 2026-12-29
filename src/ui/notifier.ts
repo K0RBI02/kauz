@@ -32,6 +32,7 @@ export function useNotifier(userId: string, name: string) {
     for (const r of items) {
       if (known.has(r.key)) continue;
       if (r.type === 'login') fresh.push([r.key, 'Anmeldung bestätigen', `Auf ${r.req.device || 'einem neuen Gerät'} meldet sich jemand an. Warst du das?`]);
+      else if (r.type === 'notice') fresh.push([r.key, r.note.group, `${r.note.who || 'Jemand'} aus der Administration ist jetzt in der Gruppe.`]);
       else fresh.push([r.key, 'Team-Einladung', `${r.inv.inviter || 'Jemand'} lädt dich ins Team „${r.inv.team}“ ein.`]);
     }
     if (!fresh.length) return;

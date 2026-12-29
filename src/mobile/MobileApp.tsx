@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { GroupMembers, Lock } from '../ui/group';
 import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
 import { PeoplePicker, useKnownPeople } from '../ui/protoPeople';
 import { Wordmark } from '../components/Wordmark';
@@ -359,8 +360,8 @@ function MSearch({ ctx }: { ctx: Ctx }) {
 }
 
 function MFolders({ ctx }: { ctx: Ctx }) {
-  const folders = useWatch<{ id: string; name: string; n: number }>(
-    `SELECT f.id, f.name, (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n,
+  const folders = useWatch<{ id: string; name: string; n: number; system: number | null }>(
+    `SELECT f.id, f.name, f.system, (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n,
             CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id ORDER BY team, w.name, f.pos, f.name`,
     []
@@ -370,12 +371,13 @@ function MFolders({ ctx }: { ctx: Ctx }) {
     [ctx.userId]
   );
   const [trash] = useWatch<{ n: number }>(`SELECT count(*) AS n FROM pages p WHERE trash_at IS NOT NULL AND ${MAY_FILE}`, [ctx.userId]);
-  const Row = ({ to, name, n, ink, ic }: { to: string; name: string; n: number; ink: string; ic: React.ReactNode }) => (
+  const Row = ({ to, name, n, ink, ic, locked }: { to: string; name: string; n: number; ink: string; ic: React.ReactNode; locked?: boolean }) => (
     <button className="m-tap m-fo" onClick={() => go(to)} style={{ color: ink }}>
       <span style={{ flex: 'none', display: 'flex', color: ink }}>
         <svg {...sv(1.7, 20)}>{ic}</svg>
       </span>
       <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500 }}>{name}</span>
+      {locked && <Lock />}
       <span style={{ fontSize: 13, color: '#716D67' }}>{n}</span>
     </button>
   );
@@ -387,6 +389,7 @@ function MFolders({ ctx }: { ctx: Ctx }) {
           to={href.folder(f.id)}
           name={f.name || 'Ohne Namen'}
           n={f.n}
+          locked={!!f.system}
           ink="#1F1E1D"
           ic={<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />}
         />
@@ -434,9 +437,24 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
      WHERE ${list}`,
     [ctx.userId, id === 'trash' || id === 'shared' ? ctx.userId : id]
   );
+  const [group] = useWatch<{ ws: string; name: string; n: number }>(
+    `SELECT w.id AS ws, w.name, (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = w.id) AS n
+     FROM folders f JOIN workspaces w ON w.id = f.workspace_id WHERE f.id = ? AND w.kind = 'team' AND w.company_id IS NOT NULL`,
+    [id]
+  );
+  const [people, setPeople] = useState(false);
   const KN = { doc: 'Dokument', proto: 'Protokoll' } as const;
   return (
     <div style={{ marginTop: 8 }}>
+      {group && (
+        <div className="m-grp">
+          <button className="m-tap m-grp-h" aria-expanded={people} onClick={() => setPeople(!people)}>
+            <span>{group.name}</span>
+            <span>{group.n === 1 ? '1 Mitglied' : `${group.n} Mitglieder`}</span>
+          </button>
+          {people && <GroupMembers ws={group.ws} userId={ctx.userId} />}
+        </div>
+      )}
       {pages.map((p) => (
         <div key={p.id} className="m-file">
           <button
@@ -769,13 +787,14 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     deadline: string | null;
     deadline_done: number;
     ws_kind: string | null;
+    company: string | null;
     n: number;
     created_at: string;
     owner_id: string;
     my_role: string | null;
     in_ws: number;
   }>(
-    `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, p.created_at, p.owner_id,
+    `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, w.company_id AS company, p.created_at, p.owner_id,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n,
             ${MY_ROLE} AS my_role,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
@@ -1086,7 +1105,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                       {initial(p.name || p.email)}
                     </span>
                     <span style={{ flex: 1, fontSize: 15 }}>{p.user_id === ctx.userId ? `${p.name || p.email} (du)` : p.name || p.email}</span>
-                    <span style={{ fontSize: 13, color: '#6B6863' }}>{roleLabel(p.role)}</span>
+                    <span style={{ fontSize: 13, color: '#6B6863' }}>{row?.company && row.ws_kind === 'team' && p.role === 'owner' ? 'Minichef' : roleLabel(p.role)}</span>
                   </div>
                 ))}
                 {pageMembers.length > 0 && (

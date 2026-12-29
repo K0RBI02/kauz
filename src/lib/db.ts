@@ -29,6 +29,7 @@ const folders = new Table(
     workspace_id: column.text,
     name: column.text,
     team: column.integer,
+    system: column.integer, // 1 = set by the administration of a company
     pos: column.integer,
     owner_id: column.text,
     created_at: column.text

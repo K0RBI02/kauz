@@ -43,11 +43,18 @@ type FolderRow = {
   team: number;
   /** Grundordner eines Bereichs: weder umbenennen noch auflösen */
   fixed: number;
+  /** Company of the group this folder belongs to */
+  company: string | null;
+  kind: string | null;
+  system: number | null;
+  members: number;
   ws_name: string | null;
   my_role: string | null;
   n: number;
 };
 import type { Ctx } from './platform';
+import { mayManageFolders } from '../lib/groups';
+import { GroupMembers, Lock } from './group';
 import { initial, tone } from './people';
 import { useOnline, type Online } from '../lib/presence';
 import { PresenceFaces } from './presenceUi';
@@ -76,19 +83,24 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   );
   const folders = useWatch<FolderRow>(
     `SELECT f.id, f.name, f.workspace_id, CASE WHEN w.kind = 'team' THEN 1 ELSE 0 END AS team, w.name AS ws_name,
+            w.company_id AS company, w.kind, f.system,
+            (SELECT count(*) FROM workspace_members c WHERE c.workspace_id = f.workspace_id) AS members,
             -- Grundordner (beim Anlegen von Team bzw. eigenem Bereich entstanden: „Privat“, Teamordner)
-            CASE WHEN f.id = (SELECT o.id FROM folders o WHERE o.workspace_id = f.workspace_id ORDER BY o.created_at, o.id LIMIT 1) THEN 1 ELSE 0 END AS fixed,
+            CASE WHEN w.kind = 'team' AND w.company_id IS NOT NULL THEN 0
+                 WHEN f.id = (SELECT o.id FROM folders o WHERE o.workspace_id = f.workspace_id ORDER BY o.created_at, o.id LIMIT 1) THEN 1 ELSE 0 END AS fixed,
             (SELECT m.role FROM workspace_members m WHERE m.workspace_id = f.workspace_id AND m.user_id = ?) AS my_role,
             (SELECT count(*) FROM pages p WHERE p.folder_id = f.id AND p.trash_at IS NULL) AS n
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      ORDER BY team, w.name, f.pos, f.name`,
     [userId]
   );
-  const teams = useWatch<{ id: string; name: string; role: string }>(
-    `SELECT w.id, w.name, m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
+  const teams = useWatch<{ id: string; name: string; role: string; company: string | null; kind: string }>(
+    `SELECT w.id, w.name, m.role, w.company_id AS company, w.kind FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
      WHERE w.kind = 'team' AND m.user_id = ? ORDER BY w.name`,
     [userId]
   );
+  // A company account has exactly one private folder
+  const [own] = useWatch<{ company: string | null }>('SELECT company_id AS company FROM workspaces WHERE id = ?', [ws]);
   const trash = useWatch<TrashRow>(
     `SELECT p.id, p.kind, p.title, p.trash_at, ${AUTO_TRASH} AS auto, ${MAY_PURGE} AS purge FROM pages p LEFT JOIN workspaces w ON w.id = p.workspace_id
      WHERE p.trash_at IS NOT NULL AND ${MAY_FILE} ORDER BY p.trash_at DESC`,
@@ -175,6 +187,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                 {route.pane === 'folder' && (
                   <FolderPane
                     key={route.id}
+                    userId={userId}
                     folder={folders.find((f) => f.id === route.id)}
                     pages={pages.filter((p) => p.folder_id === route.id)}
                     onOpen={open}
@@ -196,7 +209,8 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                 <div className="sec">
                   Ordner
                   <NewFolder
-                    teams={teams.filter((t) => t.role !== 'viewer')}
+                    teams={teams.filter(mayManageFolders)}
+                    priv={!own?.company}
                     onCreate={async (target) => {
                       const id = await createFolder(target ?? ws, userId, 'Neuer Ordner', !!target);
                       go(href.folder(id) + '?rename');
@@ -209,9 +223,10 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                     className="area"
                     aria-current={route.pane === 'folder' && route.id === f.id}
                     onClick={() => go(href.folder(f.id))}
-                    title={f.team ? `Teamordner in „${f.ws_name ?? ''}“` : 'Privater Ordner'}
+                    title={f.team ? `${f.company ? 'Gruppe' : 'Teamordner in'} „${f.ws_name ?? ''}“` : 'Privater Ordner'}
                   >
-                    <IcFolder /> {f.name || 'Ohne Namen'}
+                    <IcFolder /> <span className="nm">{f.name || 'Ohne Namen'}</span>
+                    {!!f.system && <Lock />}
                   </button>
                 ))}
                 <div className="rule" />
@@ -706,11 +721,13 @@ function SharedPane({ pages, onOpen }: { pages: PageRow[]; onOpen: (p: PageRow) 
 // ── Ordner ─────────────────────────────────────────────────────────────────
 
 function FolderPane({
+  userId,
   folder,
   pages,
   onOpen,
   onNew
 }: {
+  userId: string;
   folder: FolderRow | undefined;
   pages: PageRow[];
   onOpen: (p: PageRow) => void;
@@ -719,10 +736,12 @@ function FolderPane({
   const [renamingRaw, setRenaming] = useState(() => location.hash.endsWith('?rename'));
   // Grundordner („Privat“, Teamordner) gehören zum Bereich: nicht umbenennen, nicht auflösen
   const canEdit = folder?.my_role !== 'viewer';
-  const renaming = renamingRaw && canEdit && !folder?.fixed;
+  const manage = !!folder && !folder.fixed && mayManageFolders({ company: folder.company, kind: folder.kind, role: folder.my_role });
+  const renaming = renamingRaw && manage;
   const [draft, setDraft] = useState<string | null>(null);
   const menu = usePop();
   const add = usePop();
+  const people = usePop();
 
   useEffect(() => {
     if (location.hash.endsWith('?rename')) history.replaceState(null, '', location.hash.replace('?rename', ''));
@@ -759,14 +778,25 @@ function FolderPane({
         ) : (
           <h2
             className="serif"
-            onDoubleClick={folder.fixed || !canEdit ? undefined : () => setRenaming(true)}
-            title={folder.fixed || !canEdit ? undefined : 'Doppelklick zum Umbenennen'}
+            onDoubleClick={manage ? () => setRenaming(true) : undefined}
+            title={manage ? 'Doppelklick zum Umbenennen' : undefined}
           >
             {folder.name || 'Ohne Namen'}
           </h2>
         )}
-        <span style={{ fontSize: 13, color: 'var(--faint)' }}>{folder.team ? 'Team' : 'privat'}</span>
+        {!!folder.system && <Lock />}
+        <span style={{ fontSize: 13, color: 'var(--faint)' }}>{folder.team ? (folder.company ? folder.ws_name : 'Team') : 'privat'}</span>
         <span style={{ flex: 1 }} />
+        {!!folder.team && !!folder.company && (
+          <div style={{ position: 'relative', alignSelf: 'center' }}>
+            <button className="btn" onClick={people.toggle} aria-haspopup="dialog">
+              <IcTeam /> {folder.members === 1 ? '1 Mitglied' : `${folder.members} Mitglieder`}
+            </button>
+            <Pop state={people} label={`Mitglieder von ${folder.ws_name ?? ''}`} style={{ right: 0, top: 'calc(100% + 6px)', width: 340 }}>
+              <GroupMembers ws={folder.workspace_id} userId={userId} />
+            </Pop>
+          </div>
+        )}
         {canEdit && (
           <div style={{ position: 'relative', alignSelf: 'center' }}>
             <button className="btn" onClick={add.toggle} aria-haspopup="menu">
@@ -782,7 +812,7 @@ function FolderPane({
             </Pop>
           </div>
         )}
-        {canEdit && !folder.fixed && (
+        {manage && (
           <div style={{ position: 'relative', alignSelf: 'center' }}>
             <button className="btn icon" onClick={menu.toggle} aria-label="Ordner-Aktionen" aria-haspopup="menu">
               <IcMore />
@@ -791,17 +821,19 @@ function FolderPane({
               <button className="item" onClick={() => (menu.close(), setRenaming(true))}>
                 Umbenennen
               </button>
-              <button
-                className="item danger"
-                onClick={async () => {
-                  menu.close();
-                  await deleteFolder(folder.id);
-                  go(href.start());
-                  toast(`Ordner „${folder.name}“ gelöscht. Die Seiten darin sind noch da.`);
-                }}
-              >
-                Ordner auflösen
-              </button>
+              {!folder.system && (
+                <button
+                  className="item danger"
+                  onClick={async () => {
+                    menu.close();
+                    await deleteFolder(folder.id);
+                    go(href.start());
+                    toast(`Ordner „${folder.name}“ gelöscht. Die Seiten darin sind noch da.`);
+                  }}
+                >
+                  Ordner auflösen
+                </button>
+              )}
             </Pop>
           </div>
         )}
@@ -918,8 +950,17 @@ function TrashPane({ rows, userId }: { rows: TrashRow[]; userId: string }) {
 }
 
 /** „+“ bei den Ordnern: privat oder in einem Team. */
-function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[]; onCreate: (teamWs: string | null) => void }) {
+function NewFolder({
+  teams,
+  priv,
+  onCreate
+}: {
+  teams: { id: string; name: string }[];
+  priv: boolean;
+  onCreate: (teamWs: string | null) => void;
+}) {
   const pop = usePop();
+  if (!teams.length && !priv) return null;
   if (!teams.length) {
     return (
       <button className="btn icon" style={{ width: 26, height: 26 }} aria-label="Neuer Ordner" title="Neuer Ordner" onClick={() => onCreate(null)}>
@@ -933,9 +974,11 @@ function NewFolder({ teams, onCreate }: { teams: { id: string; name: string }[];
         <IcPlus />
       </button>
       <Pop state={pop} label="Neuer Ordner" style={{ right: 0, top: 'calc(100% + 6px)', minWidth: 220 }}>
-        <button className="item" onClick={() => (pop.close(), onCreate(null))}>
-          <IcFolder /> Privater Ordner
-        </button>
+        {priv && (
+          <button className="item" onClick={() => (pop.close(), onCreate(null))}>
+            <IcFolder /> Privater Ordner
+          </button>
+        )}
         {teams.map((t) => (
           <button key={t.id} className="item" onClick={() => (pop.close(), onCreate(t.id))}>
             <IcTeam /> Ordner in „{t.name}“

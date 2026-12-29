@@ -5,6 +5,8 @@ import { AUTHOR_NAME } from '../lib/names';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, useLayoutEffect } from 'react';
 import type { Editor } from '@tiptap/react';
 import { createShare, deleteShare, expiryFor, movePage, renewShare, restorePage, setCreated, setDeadline, trashPage, updateShare } from '../lib/pages';
+import { useColleagues, useRules } from '../lib/company';
+import { mayLink, mayMove, type Area } from '../lib/groups';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, sharePage, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { createPortal } from 'react-dom';
@@ -222,33 +224,36 @@ export function FolderCrumb({
   canEdit: boolean;
 }) {
   const pop = usePop();
-  type Folder = { id: string; name: string; ws: string; team: string | null };
+  type Folder = Area & { id: string; name: string; team: string | null };
   const all = useWatch<Folder>(
-    `SELECT f.id, f.name, f.workspace_id AS ws, CASE WHEN w.kind = 'team' THEN w.name END AS team
+    `SELECT f.id, f.name, f.workspace_id AS ws, CASE WHEN w.kind = 'team' THEN w.name END AS team,
+            w.company_id AS company, w.kind, m.role
      FROM folders f LEFT JOIN workspaces w ON w.id = f.workspace_id
      JOIN workspace_members m ON m.workspace_id = f.workspace_id AND m.user_id = ? AND m.role <> 'viewer'
      ORDER BY team IS NOT NULL, team, f.pos, f.name`,
     [ctx.userId]
   );
-  const folders = page.owner_id === ctx.userId ? all : all.filter((f) => f.ws === page.workspace_id);
+  const here = all.find((f) => f.ws === page.workspace_id);
+  const folders = all.filter((f) => f.ws === page.workspace_id || (page.owner_id === ctx.userId && !!here && mayMove(here, f)));
   const title = page.title || 'Ohne Titel';
   const move = async (f: Folder) => {
     pop.close();
     if (f.id === page.folder_id) return;
     const from = [page.workspace_id, page.folder_id] as const;
+    const back = !!here && mayMove(f, here);
     if (f.ws !== page.workspace_id) {
-      const sees = f.team ? `Alle im Team „${f.team}“ können sie dann sehen.` : '';
-      const loses = page.ws_kind === 'team' ? 'Im bisherigen Team ist sie dann nicht mehr zu sehen.' : '';
+      const sees = f.team ? `Alle ${f.company ? 'in der Gruppe' : 'im Team'} „${f.team}“ können sie dann sehen.` : '';
+      const loses = page.ws_kind === 'team' ? `${here?.company ? 'In der bisherigen Gruppe' : 'Im bisherigen Team'} ist sie dann nicht mehr zu sehen.` : '';
       const ok = await askUser({
         title: `„${title}“ nach „${f.name || 'Ohne Namen'}“ verschieben?`,
-        text: [sees, loses].filter(Boolean).join(' '),
+        text: [sees, loses, back ? '' : 'Zurückholen kannst du sie nicht.'].filter(Boolean).join(' '),
         cancel: 'Abbrechen',
         options: [['move', 'Verschieben', 'main']]
       });
       if (!ok) return;
     }
     await movePage(page.id, f.ws, f.id);
-    toast(`„${title}“ liegt jetzt in „${f.name || 'Ohne Namen'}“.`, { label: 'Rückgängig', run: () => movePage(page.id, ...from) });
+    toast(`„${title}“ liegt jetzt in „${f.name || 'Ohne Namen'}“.`, back ? { label: 'Rückgängig', run: () => movePage(page.id, ...from) } : undefined);
   };
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }}>
@@ -394,23 +399,30 @@ export function ShareMenu({
   const canEdit = isOwner;
   const pageMembers = useWatch<Member>('SELECT id, user_id, name, email, role FROM page_members WHERE page_id = ? ORDER BY name', [page.id]);
   // Teams, in die ich schreiben darf (Ziel für „Team hinzufügen“)
-  const teams = useWatch<{ id: string; name: string; n: number }>(
-    `SELECT w.id, w.name, (SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id) AS n
+  const [area] = useWatch<{ company: string | null }>('SELECT company_id AS company FROM workspaces WHERE id = ?', [page.workspace_id]);
+  const company = area?.company ?? null;
+  const allTeams = useWatch<Area & { id: string; name: string; n: number }>(
+    `SELECT w.id, w.id AS ws, w.company_id AS company, w.kind, m.role, w.name, (SELECT count(*) FROM workspace_members x WHERE x.workspace_id = w.id) AS n
      FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = ?
      WHERE w.kind = 'team' AND m.role IN ('owner', 'editor') ORDER BY w.name`,
     [ctx.userId]
   );
   // Leute aus meinen Teams (zum Finden per Name)
-  const known = useWatch<{ user_id: string; name: string; email: string }>(
+  const fromTeams = useWatch<{ user_id: string; name: string; email: string }>(
     `SELECT user_id, max(name) AS name, max(email) AS email FROM workspace_members
-     WHERE workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?) AND user_id <> ?
+     WHERE workspace_id IN (SELECT m.workspace_id FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ? AND w.company_id IS ?)
+       AND user_id <> ?
      GROUP BY user_id ORDER BY name`,
-    [ctx.userId, ctx.userId]
+    [ctx.userId, company, ctx.userId]
   );
   const [invites, setInvites] = useState<PageInvite[]>([]);
   const [sel, setSel] = useState(0);
   const [busy, setBusy] = useState(false);
   const pop = usePop();
+  // In a company, everybody finds everybody, not only the people of their groups
+  const colleagues = useColleagues(pop.open && !!company);
+  const known = company && colleagues.length ? colleagues.filter((c) => c.user_id !== ctx.userId) : fromTeams;
+  const rules = useRules(pop.open && !!company);
   const [tab, setTab] = useState<'share' | 'export'>('share');
   const [share] = useWatch<Share>('SELECT id, exp, role, created_at FROM shares WHERE page_id = ? ORDER BY created_at DESC LIMIT 1', [page.id]);
   const members = useWatch<Member>(
@@ -426,7 +438,10 @@ export function ShareMenu({
   const me = members.find((m) => m.user_id === ctx.userId);
   // Wer im selben Team Schreibrecht hat, sieht auch „Nur diese Seite“ und darf den öffentlichen Link anlegen
   const teamEditor = me?.role === 'owner' || me?.role === 'editor';
-  const canLink = isOwner || teamEditor;
+  const from: Area = { ws: page.workspace_id, company, kind: page.ws_kind, role: me?.role ?? null };
+  const canLink = mayLink(from, isOwner, rules);
+  const teams = allTeams.filter((t) => mayMove(from, t));
+  const group = !!company && page.ws_kind === 'team';
   // Nicht-Inhaber sehen alle mit Zugriff in einer Liste (ohne den Bereich „Nur diese Seite“)
   const others = [
     ...members.filter((m) => m.user_id !== ctx.userId),
@@ -492,14 +507,30 @@ export function ShareMenu({
           k: 't' + t.id,
           team: true,
           label: t.name,
-          hint: `Team · ${t.n} ${t.n === 1 ? 'Person' : 'Personen'} · Seite kommt in den Teamordner`,
+          hint: `${t.company ? 'Gruppe' : 'Team'} · ${t.n} ${t.n === 1 ? 'Person' : 'Personen'} · Seite kommt in ${t.company ? 'deren Ordner' : 'den Teamordner'}`,
           run: async () => {
-            const from = { ws: page.workspace_id, folder: page.folder_id ?? null };
+            const old = { ws: page.workspace_id, folder: page.folder_id ?? null };
+            const back = mayMove(t, from);
+            if (
+              !back &&
+              !(await askUser({
+                title: `„${page.title || 'Ohne Titel'}“ in die Gruppe „${t.name}“ verschieben?`,
+                text: 'Zurückholen kannst du sie nicht.',
+                cancel: 'Abbrechen',
+                options: [['move', 'Verschieben', 'main']]
+              }))
+            )
+              return;
             await movePageToWorkspace(page.id, t.id);
-            toast(`Liegt jetzt im Team „${t.name}“.`, {
-              label: 'Rückgängig',
-              run: () => void movePageToWorkspace(page.id, from.ws, from.folder).catch(() => toast('Zurückschieben geht gerade nicht.'))
-            });
+            toast(
+              `Liegt jetzt ${t.company ? 'in der Gruppe' : 'im Team'} „${t.name}“.`,
+              back
+                ? {
+                    label: 'Rückgängig',
+                    run: () => void movePageToWorkspace(page.id, old.ws, old.folder).catch(() => toast('Zurückschieben geht gerade nicht.'))
+                  }
+                : undefined
+            );
           }
         });
     for (const p of known)
@@ -593,7 +624,7 @@ export function ShareMenu({
                     }
                   }}
                   disabled={!canEdit}
-                  placeholder={teams.length || known.length ? 'Name, E-Mail oder Team …' : 'E-Mail-Adresse …'}
+                  placeholder={teams.length || known.length ? `Name, E-Mail oder ${company ? 'Gruppe' : 'Team'} …` : 'E-Mail-Adresse …'}
                   aria-label="Personen oder Team hinzufügen"
                 />
 
@@ -649,9 +680,9 @@ export function ShareMenu({
                 </span>
                 <span className="kperson-n">
                   <span>{ctx.name} (du)</span>
-                  <span>{myRole === 'owner' ? 'Verwaltet diesen Bereich' : myRole === 'viewer' ? 'Kann lesen und kommentieren' : myRole === 'reader' ? 'Kann lesen' : 'Kann bearbeiten'}</span>
+                  <span>{myRole === 'owner' ? (group ? 'Minichef' : 'Verwaltet diesen Bereich') : myRole === 'viewer' ? 'Kann lesen und kommentieren' : myRole === 'reader' ? 'Kann lesen' : 'Kann bearbeiten'}</span>
                 </span>
-                <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{myRole === 'owner' ? 'Inhaber' : ''}</span>
+                <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{myRole === 'owner' && !group ? 'Inhaber' : ''}</span>
               </div>
               {others.map((m) => {
                 const t = tone(m.user_id, ctx.userId);
@@ -664,12 +695,12 @@ export function ShareMenu({
                       <span>{m.name || m.email}</span>
                       <span>{m.email}</span>
                     </span>
-                    <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{roleLabel(m.role)}</span>
+                    <span style={{ marginLeft: 'auto', fontSize: 12, color: '#6B6863' }}>{group && m.role === 'owner' ? 'Minichef' : roleLabel(m.role)}</span>
                   </div>
                 );
               })}
             </div>
-            {page.ws_kind === 'team' && me?.role === 'owner' && others.length > 0 && (
+            {page.ws_kind === 'team' && !company && me?.role === 'owner' && others.length > 0 && (
               <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
                 Diese Rechte gelten im ganzen Team. Ändern kannst du sie unter <a href="#/settings/team">Einstellungen → Team</a>.
               </p>
@@ -738,7 +769,7 @@ export function ShareMenu({
             )}
             {page.ws_kind !== 'team' && others.length === 0 && pageMembers.length === 0 && invites.length === 0 && (
               <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
-                Privat: nur du. Füg Personen per Name oder E-Mail hinzu – oder ein Team, dann kommt die Seite in dessen Ordner.
+                Privat: nur du. Füg Personen per Name oder E-Mail hinzu – oder {company ? 'eine Gruppe, dann kommt die Seite in deren' : 'ein Team, dann kommt die Seite in dessen'} Ordner.
               </p>
             )}
           </div>
