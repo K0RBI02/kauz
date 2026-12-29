@@ -45,7 +45,12 @@ export type LineInfo = {
   content: JSONContent[];
 };
 export type Member = { user_id: string; name: string; email: string };
-export type ProtoApi = { lines: () => LineInfo[]; append: (text: string) => void };
+export type ProtoApi = {
+  lines: () => LineInfo[];
+  append: (text: string) => void;
+  /** Makes the line with the cursor a decision or task, or a note again. */
+  mark: (kind: LineKind) => void;
+};
 
 /** Wer gerade angemeldet ist – für die Farbe der Personen-Chips (du = blau). */
 let meId = '';
@@ -572,6 +577,16 @@ function LoadedProto({
     editorRef.current = editor
       ? {
           lines: () => linesOf(editor.state.doc),
+          mark: (kind) => {
+            if (!editor.isFocused) {
+              editor.commands.focus('end');
+              const { $from } = editor.state.selection;
+              if ($from.parent.content.size) editor.view.dispatch(lineBelow(editor.state, awareness, $from.after()));
+            }
+            const { attrs } = editor.state.selection.$from.parent;
+            const next = attrs.kind === kind ? 'note' : kind;
+            editor.commands.updateAttributes('line', { kind: next, done: false, assignee: next === 'task' ? attrs.assignee : null });
+          },
           // Diktat: Text als neue Zeile(n) ans Ende; eine leere letzte Zeile wird gefüllt
           append: (text: string) => {
             const doc = editor.state.doc;
@@ -584,7 +599,7 @@ function LoadedProto({
           }
         }
       : null;
-  }, [editor, editorRef]);
+  }, [editor, editorRef, awareness]);
 
   return (
     <>

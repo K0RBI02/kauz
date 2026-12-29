@@ -4,10 +4,10 @@ import { IcMic } from '../ui/icons';
 import { toast } from '../ui/hooks';
 import { addSpoken, type ProtoApi } from './proto';
 
-type Props = { pageId: string; userId: string; editorRef: RefObject<ProtoApi | null>; autoStart?: boolean; wide?: boolean; phone?: boolean };
+type Props = { pageId: string; userId: string; editorRef: RefObject<ProtoApi | null>; autoStart?: boolean; wide?: boolean; phone?: boolean; dock?: boolean };
 
-/** Diktat-Knopf fürs Protokoll. `autoStart`: gleich beim Öffnen loslegen (Mikro-Knopf am Handy). */
-export function Dictate({ pageId, userId, editorRef, autoStart, wide, phone }: Props) {
+/** Diktat-Knopf fürs Protokoll, am PC in der Leiste unten (`dock`). `autoStart`: gleich beim Öffnen loslegen (Mikro-Knopf am Handy). */
+export function Dictate({ pageId, userId, editorRef, autoStart, wide, phone, dock }: Props) {
   const st = useDictation();
   const open = useRef(false);
 
@@ -36,20 +36,30 @@ export function Dictate({ pageId, userId, editorRef, autoStart, wide, phone }: P
         : on
           ? 'Diktat stoppen'
           : 'Diktieren';
-  const hint = on ? 'Sprich einfach, jeder Satz wird eine Zeile.' : st.state === 'idle' ? 'Das Gesagte landet als neue Zeilen im Protokoll.' : '';
+
+  const press = {
+    'aria-pressed': on,
+    disabled: st.state === 'loading' || st.state === 'processing',
+    onClick: () => (on ? stopDictation() : start())
+  };
+  const inside = (
+    <>
+      {on ? <span className="dict-dot" aria-hidden="true" /> : <IcMic />}
+      {label}
+    </>
+  );
+  if (dock)
+    return (
+      <button className="kb kdock-s" onMouseDown={(e) => e.preventDefault()} {...press}>
+        {inside}
+      </button>
+    );
 
   return (
     <div className={`dict${wide ? ' wide' : ''}`}>
-      <button
-        className="dict-btn"
-        aria-pressed={on}
-        disabled={st.state === 'loading' || st.state === 'processing'}
-        onClick={() => (on ? stopDictation() : start())}
-      >
-        {on ? <span className="dict-dot" aria-hidden="true" /> : <IcMic />}
-        {label}
+      <button className="dict-btn" {...press}>
+        {inside}
       </button>
-      {!wide && hint && <span className="hint">{hint}</span>}
       {phone && <p className="m-rechint">{on ? 'Ich höre zu. Jeder Satz wird eine neue Zeile.' : 'Einfach drauflosreden, jeder Satz wird eine neue Zeile.'}</p>}
     </div>
   );

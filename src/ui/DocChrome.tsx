@@ -1587,6 +1587,39 @@ export function Dock({
   );
 }
 
+/** The same bar below the minutes. */
+export function ProtoDock({ onMark, dictate, readOnly, onSearch }: { onMark: (kind: 'decision' | 'task') => void; dictate: ReactNode; readOnly: boolean; onSearch: () => void }) {
+  return (
+    <div className="knp kdock">
+      {!readOnly && (
+        <>
+          <button className="kb kdock-s" title="Beschluss (! am Zeilenanfang)" onMouseDown={(e) => e.preventDefault()} onClick={() => onMark('decision')}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 3l9 9-9 9-9-9z" />
+            </svg>
+            Beschluss<span className="kdock-k">!</span>
+          </button>
+          <button className="kb kdock-s" title="Aufgabe (@Name)" onMouseDown={(e) => e.preventDefault()} onClick={() => onMark('task')}>
+            <svg {...svg(1.8)}>
+              <rect x="4" y="4" width="16" height="16" rx="4" />
+              <path d="M8 12.4l2.8 2.8 5.2-5.7" />
+            </svg>
+            Aufgabe<span className="kdock-k">@</span>
+          </button>
+          {dictate}
+          <span style={{ width: 1, height: 22, background: '#DBDAD5', margin: '0 6px' }} />
+        </>
+      )}
+      <button className="kb kdock-s" onClick={onSearch} aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+        <svg {...svg(1.8)}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+        Suche<span className="kdock-k">Strg K</span>
+      </button>
+    </div>
+  );
+}
 
 /** Textfeld mit @-Erwähnen: Auswahlliste der Leute im Team (wie im Prototyp). */
 function MentionArea({

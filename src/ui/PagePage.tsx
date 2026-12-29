@@ -25,6 +25,7 @@ import {
   FolderCrumb,
   ModeMenu,
   Outline,
+  ProtoDock,
   SaveState,
   ShareMenu,
   type Mode
@@ -385,29 +386,17 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               onDoc={onProtoDoc}
             />
           </div>
-          {!readOnly && (
-            <div className="pr-line pr-dict">
-              <span className="pr-time" aria-hidden="true" />
-              <span className="pr-mark" aria-hidden="true" />
-              <Dictate pageId={id} userId={userId} editorRef={protoApi} />
-            </div>
-          )}
           <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />
         </section>
         <ProtoSide lines={lines} members={members} meId={userId} />
       </main>
-      {!readOnly && (
-        <div className="pr-hints" aria-hidden="true">
-          <span>
-            <span className="kbd">!</span>Beschluss
-          </span>
-          <span>
-            <span className="kbd">@</span>Aufgabe
-          </span>
-          <span>
-            <span className="kbd">↵</span>neue Zeile
-          </span>
-        </div>
+      {!row.trash_at && (
+        <ProtoDock
+          readOnly={readOnly}
+          onMark={(kind) => protoApi.current?.mark(kind)}
+          dictate={<Dictate dock pageId={id} userId={userId} editorRef={protoApi} />}
+          onSearch={() => setSearchOn(true)}
+        />
       )}
       {searchOn && <SearchModal onClose={() => setSearchOn(false)} userId={userId} workspaceId={ctx.workspaceId} current={row} />}
     </>
