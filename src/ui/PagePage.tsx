@@ -15,6 +15,7 @@ import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
 import { initial, tone } from './people';
+import { useKnownPeople } from './protoPeople';
 import type * as Y from 'yjs';
 import {
   AuthorsChip,
@@ -76,6 +77,8 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      UNION SELECT pm.user_id, pm.name, pm.email FROM page_members pm WHERE pm.page_id = ?`,
     [id, id]
   );
+  const known = useKnownPeople(userId);
+  const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const sync = useSyncStatus();
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<LineInfo[]>([]);
@@ -391,9 +394,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               startWriting
             />
           </div>
-          <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, members, userId)} />
+          <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, everyone, userId)} />
         </section>
-        <ProtoSide lines={lines} members={members} meId={userId} />
+        <ProtoSide lines={lines} members={everyone} meId={userId} />
       </main>
       {!row.trash_at && (
         <ProtoDock

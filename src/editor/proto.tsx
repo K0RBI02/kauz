@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { InputRule, mergeAttributes, Node, type JSONContent } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Text from '@tiptap/extension-text';
@@ -152,7 +152,8 @@ const Line = Node.create<{ members: () => Member[]; awareness: Awareness | null 
         // am Zeilenanfang wird die Person (auch „alle“) zum Chip
         const atStart = range.from === $pos.start();
         if (atStart) state.tr.delete(range.from, range.to);
-        else state.tr.insertText(' ', range.to);
+        // The browser likes to put a no-break space behind the name
+        else state.tr.insertText(' ', range.to - 1, range.to);
         state.tr.setNodeMarkup($pos.before(), undefined, { ...$pos.parent.attrs, kind: 'task', assignee: m.user_id });
       }
     });
@@ -246,12 +247,16 @@ const ALL_P = ALL_PERSON;
 const findPerson = findMention;
 const toneOf = (id: string) => (id === ALL ? { bg: '#E0DFDA', fg: '#3F3C39' } : tone(id, meId));
 
-function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNodeViewProps) {
+/** The lines are drawn again when somebody new is known. */
+const People = createContext<Member[]>([]);
+
+function LineView({ node, updateAttributes, editor, getPos }: ReactNodeViewProps) {
+  const people = useContext(People);
   const kind = node.attrs.kind as LineKind;
   const who = node.attrs.assignee
     ? node.attrs.assignee === ALL
       ? ALL_P
-      : (extension.options as { members: () => Member[] }).members().find((m) => m.user_id === node.attrs.assignee)
+      : people.find((m) => m.user_id === node.attrs.assignee)
     : undefined;
   const done = !!node.attrs.done;
   const editable = editor.isEditable;
@@ -295,7 +300,7 @@ function LineView({ node, updateAttributes, editor, getPos, extension }: ReactNo
         )}
       </button>
       <div className="pr-txt-wrap">
-        {kind === 'task' && who && !namesIn(node.textContent, (extension.options as { members: () => Member[] }).members()).some((n) => n.who.user_id === who.user_id) && (
+        {kind === 'task' && who && !namesIn(node.textContent, people).some((n) => n.who.user_id === who.user_id) && (
           <span className={`kmchip${who.user_id === meId ? ' kmme' : ''}`} contentEditable={false} title={`Aufgabe für ${who.name || who.email}`}>
             <span
               className="kmav"
@@ -497,6 +502,9 @@ function LoadedProto({
   const membersRef = useRef<Member[]>(pool);
   membersRef.current = pool;
   const names = pool.map((p) => p.user_id + p.name).join();
+  // The same list as long as nobody is new, so that not every line is drawn again with every letter
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const people = useMemo(() => pool, [names]);
   const [sug, setSug] = useState<{ from: number; to: number; q: string; x: number; y: number; i: number } | null>(null);
   const sugRef = useRef(sug);
   sugRef.current = sug;
@@ -597,7 +605,9 @@ function LoadedProto({
           names: () => membersRef.current.map(mentionName).filter(Boolean),
           mark: (kind) => {
             if (!editor.isFocused) {
-              editor.commands.focus('end');
+              // The command waits for the next frame, the first letter would be lost
+              editor.view.focus();
+              editor.commands.setTextSelection(editor.state.doc.content.size - 1);
               const { $from } = editor.state.selection;
               if ($from.parent.content.size) editor.view.dispatch(lineBelow(editor.state, awareness, $from.after()));
             }
@@ -629,7 +639,9 @@ function LoadedProto({
 
   return (
     <>
-      <EditorContent editor={editor} />
+      <People.Provider value={people}>
+        <EditorContent editor={editor} />
+      </People.Provider>
       {sug && shown.length > 0 && (
         <MentionList options={shown} active={sug.i} me={userId} onPick={pick} className="kment pr-atpop" style={{ position: 'fixed', left: sug.x, top: sug.y }} />
       )}
