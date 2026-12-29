@@ -202,6 +202,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `012_contributors_presence.sql` | Contributors and team presence (optional) | yes, then restart Kauz |
 | `013_comment_guard.sql` | Protects other people's comments. Changes no data, needs no app update. | – |
 | `014_page_rules.sql` | Rules for pages, teams and devices in one place. Older versions of the app keep working. | – |
+| `015_companies.sql` | Companies: administration, groups, system folders, external people. Not used by the app yet, private accounts don't change. | – |
 
 ### Public links
 
@@ -260,6 +261,16 @@ Text and anchor of a comment can only be changed by its author; anyone who may c
 - Whether the trash empties itself after 30 days is a setting of the workspace.
 
 After running it, trusted devices may ask for the second factor once more. The SQL Editor tells you if public links had to be switched off; just create them again.
+
+### Companies (015)
+
+- An account belongs to at most one company. Nothing is shared or moved between a company and the outside; a private account with teams or shared pages can't join one.
+- The **administration** manages people, groups, system folders and rules through functions (`company_…`, `group_…`, `system_folder_add`). It gets names and numbers, never titles or content. Every call needs an authenticator app, confirmed within the last 8 hours. One administrator always remains.
+- A **group** is a team of the company. Its lead (role `owner`) adds and removes colleagues and manages folders, but can't delete system folders. Everybody else in the group is an `editor`.
+- **External people** only see colleagues they share a group or a page with. Only the administration puts them into groups.
+- Public links are off until the administration allows them, in groups only the lead creates them.
+- A blocked account is signed out everywhere and can't open a session until it is unblocked.
+- The tables `companies`, `company_members`, `company_invites` and `company_log` can't be reached through the API.
 
 ### Status address (for WUNK or other monitoring)
 

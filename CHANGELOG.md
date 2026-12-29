@@ -6,6 +6,12 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
+Running your own server? Run `backend/migrations/015_companies.sql`. Older versions of the app keep working.
+
+### Added
+
+- The server is prepared for companies with an administration, groups and external people. Nothing of it shows in the app yet.
+
 ## [0.2.101] - 2026-12-28
 
 Safer public links and the new keys of Supabase.
