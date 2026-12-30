@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import type { PageKind } from '../lib/pages';
 import { AUTHOR_NAME } from '../lib/names';
 import { MY_ROLE, setDeadline } from '../lib/pages';
+import type { AgentNews } from '../lib/agent';
+import { agentOf } from '../lib/agents';
 import { finishTask } from '../lib/tasks';
 import { ago, useWatch } from './hooks';
 import { isMentioned } from './mention';
@@ -81,7 +83,7 @@ type Feed = {
   doneLabel?: string;
 };
 
-export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention[], onOpen: (p: { id: string; kind: PageKind }) => void, userId: string) {
+export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention[], onOpen: (p: { id: string; kind: PageKind }) => void, userId: string, agents: { news: AgentNews[]; tick: (n: AgentNews) => void } = { news: [], tick: () => {} }) {
   const openTask = (t: TaskRow) => ({
     key: 't' + t.id,
     text: t.text || 'Aufgabe ohne Text',
@@ -137,6 +139,18 @@ export function inboxItems(pages: PageRow[], tasks: TaskRow[], mentions: Mention
       text: `hat dich erwähnt: „${m.body.length > 60 ? m.body.slice(0, 59) + '…' : m.body}“`,
       meta: `${m.title || 'Ohne Titel'} · ${ago(m.created_at)}`,
       open: () => onOpen({ id: m.page_id, kind: m.kind })
+    })),
+    ...agents.news.map((n) => ({
+      key: `a${n.page_id} ${n.agent}`,
+      sort: -500,
+      ic: 'person' as const,
+      person: { id: n.agent, name: agentOf(n.agent)?.name ?? 'Agent' },
+      lead: agentOf(n.agent)?.name ?? 'Agent',
+      text: `hat „${n.title || 'Ohne Titel'}“ geändert`,
+      meta: `für ${n.person} · ${n.edits.length === 1 ? '1 Änderung' : `${n.edits.length} Änderungen`} · ${ago(n.at)}`,
+      open: () => onOpen({ id: n.page_id, kind: n.kind }),
+      done: () => agents.tick(n),
+      doneLabel: 'Abhaken'
     }))
   ];
   return [

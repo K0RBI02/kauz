@@ -1,5 +1,5 @@
 import { PrintEnd } from '../ui/printEnd';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GroupMembers, Lock } from '../ui/group';
 import { agentOf, AGENTS, AGENTS_HERE, agentsIn } from '../lib/agents';
 import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
@@ -16,6 +16,8 @@ import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
+import { useAgentNews } from '../lib/agent';
+import { Empty } from '../ui/empty';
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
@@ -79,7 +81,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const scrolled = useScrolled();
   const { tasks, mentions, pages } = useInboxData(ctx.userId, ctx.name);
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
-  const feed = inboxItems(pages, tasks, mentions, open, ctx.userId).flatMap((g) => g.items);
+  const feed = inboxItems(pages, tasks, mentions, open, ctx.userId, useAgentNews()).flatMap((g) => g.items);
   const todo = feed.filter((x) => x.ic !== 'person');
   const rq = useRequests(ctx.userId);
   const [seen, setSeen] = useState<string[]>(() => {
@@ -93,8 +95,8 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
     .filter((x) => x.ic === 'person' && !seen.includes(x.key))
     .map((x) => ({
       ...x,
-      doneLabel: 'Als gelesen markieren',
-      done: () => {
+      doneLabel: x.doneLabel ?? 'Als gelesen markieren',
+      done: x.done ?? (() => {
         const n = [...seen, x.key].slice(-200);
         setSeen(n);
         try {
@@ -102,7 +104,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
         } catch {
           /* egal */
         }
-      }
+      })
     }));
   const [fname] = useWatch<{ name: string }>('SELECT name FROM folders WHERE id = ?', [folder ?? ''], !!folder && folder !== 'trash' && folder !== 'shared');
   const title =
@@ -175,7 +177,8 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
                 ))}
               </section>
             )}
-            <section>
+            {!todo.length && !ments.length && <Empty scene="inbox" title="Heute nichts los." text="Nichts wartet auf dich." />}
+            <section hidden={!todo.length && !ments.length}>
               <div className="m-sec2">
                 <h2>Aufgaben</h2>
                 <span>{todo.length || ''}</span>
@@ -185,15 +188,15 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
               ))}
               {!todo.length && <p className="m-none">Gerade nichts für dich zu tun.</p>}
             </section>
-            <section>
+            <section hidden={!todo.length && !ments.length}>
               <div className="m-sec2">
-                <h2>Erwähnungen</h2>
+                <h2>Neu für dich</h2>
                 <span>{ments.length || ''}</span>
               </div>
               {ments.map((x) => (
                 <FeedRow key={x.key} x={x} />
               ))}
-              {!ments.length && <p className="m-none">Niemand hat dich erwähnt.</p>}
+              {!ments.length && <p className="m-none">Nichts Neues.</p>}
             </section>
           </>
         )}
@@ -332,7 +335,11 @@ function MSearch({ ctx }: { ctx: Ctx }) {
           aria-label="Suchen"
         />
       </div>
-      <p className="m-reshead">{q.trim() ? (rows.length ? `${rows.length} Treffer` : 'Keine Treffer') : 'Zuletzt geöffnet'}</p>
+      {q.trim() && !rows.length ? (
+        <Empty small scene="search" title={`Nichts gefunden für „${q.trim()}“`} text="Vielleicht heißt es anders?" />
+      ) : (
+        <p className="m-reshead">{q.trim() ? `${rows.length} Treffer` : 'Zuletzt geöffnet'}</p>
+      )}
       {rows.map((r) => (
         <button key={r.id} className="m-tap m-res" onClick={() => go(href.page(r.kind, r.id))}>
           <span style={{ fontSize: 15, fontWeight: 500 }}>{r.title || 'Ohne Titel'}</span>
@@ -506,11 +513,13 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
       ))}
       {!pages.length && (
-        <p style={{ margin: '12px 4px', fontSize: 14, color: '#6B6863' }}>
-          {id === 'trash' ? 'Der Papierkorb ist leer.' : id === 'shared' ? 'Noch hat niemand etwas mit dir geteilt.' : 'Noch leer.'}
-        </p>
+        <>
+          {id === 'trash' && <Empty scene="trash" title="Alles aufgeräumt." text="Der Papierkorb ist leer." />}
+          {id === 'shared' && <Empty scene="shared" title="Neben dir ist noch frei." text="Noch hat niemand etwas mit dir geteilt." />}
+          {id !== 'trash' && id !== 'shared' && <Empty scene="folder" title="Noch ein weißes Blatt." />}
+        </>
       )}
-      {id === 'trash' && <p style={{ margin: '16px 4px 0', fontSize: 12.5, color: '#6B6863' }}>Endgültig löschen geht am Rechner im Papierkorb.</p>}
+      {id === 'trash' && pages.length > 0 && <p style={{ margin: '16px 4px 0', fontSize: 12.5, color: '#6B6863' }}>Endgültig löschen geht am Rechner im Papierkorb.</p>}
     </div>
   );
 }
@@ -766,9 +775,7 @@ function MPage({ id, kind, ctx }: { id: string; kind: PageKind; ctx: Ctx }) {
         </a>
       </header>
       {waited && (
-        <p className="empty" style={{ margin: '12px 16px' }}>
-          Diese Seite gibt es nicht oder sie ist noch nicht synchronisiert.
-        </p>
+        <Empty scene="gone" title="Hier war mal was." text="Die Seite gibt es nicht mehr, oder sie ist noch nicht synchronisiert." />
       )}
     </>
   );
@@ -940,6 +947,8 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
         : { label: 'PRIVAT', bg: '#E7E7E3', ink: '#3F3C39' };
   const reader = row?.my_role === 'reader';
   const viewer = row?.my_role === 'viewer';
+  const known = useKnownPeople(ctx.userId);
+  const names = useMemo(() => [...AGENTS, ...known], [known]);
   const dn =
     row?.deadline && !row.deadline_done ? Math.round((new Date(row.deadline + 'T00:00:00').getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
   // Seite eines anderen Bereichs, die nur mit mir geteilt ist: kein eigener Ordner
@@ -1011,7 +1020,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     <span>{crumb}</span>
                   </div>
                   <div className="mbody">
-                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly />
+                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly people={names} mayUndo={!reader && !viewer} />
                   </div>
                 </>
               )}

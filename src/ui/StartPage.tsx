@@ -60,6 +60,8 @@ import { useOnline, whoIsIn, type Online } from '../lib/presence';
 import { agentNameSql } from '../lib/agents';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
+import { useAgentNews } from '../lib/agent';
+import { Empty } from './empty';
 import { inboxItems, useInboxData } from './inbox';
 import { RequestRow, useRequests, type Req } from './requests';
 
@@ -127,7 +129,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const { mentions } = inbox;
-  const feed = inboxItems(inbox.pages, inbox.tasks, mentions, open, userId);
+  const feed = inboxItems(inbox.pages, inbox.tasks, mentions, open, userId, useAgentNews());
   const rq = useRequests(userId);
   const feedN = feed.reduce((n, g) => n + g.items.length, 0) + rq.items.length;
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>
@@ -408,25 +410,8 @@ function Header({
                 </button>
               ))}
               {q.trim() && !rows.length && (
-                <div style={{ padding: '20px 12px 18px', textAlign: 'center' }}>
-                  <p
-                    style={{
-                      margin: '0 0 4px',
-                      fontWeight: 500,
-                      color: 'var(--ink)'
-                    }}
-                  >
-                    Nichts gefunden für „{q}“
-                  </p>
-                  <p
-                    style={{
-                      margin: '0 0 12px',
-                      fontSize: 13,
-                      color: 'var(--mute-2)'
-                    }}
-                  >
-                    Prüfe die Schreibweise oder lege direkt eine Seite dazu an.
-                  </p>
+                <div style={{ padding: '0 12px 18px', textAlign: 'center' }}>
+                  <Empty small scene="search" title={`Nichts gefunden für „${q.trim()}“`} text="Prüfe die Schreibweise oder lege direkt eine Seite dazu an." />
                   <button className="btn fill" onMouseDown={(e) => e.preventDefault()} onClick={() => onNew('doc', null, q.trim())}>
                     Neue Seite „{q}“ anlegen
                   </button>
@@ -680,7 +665,7 @@ function Inbox({ feed, reqs, reload }: { feed: ReturnType<typeof inboxItems>; re
           ))}
         </div>
       ))}
-      {!feed.length && !reqs.length && <p className="empty">Dein Eingang ist leer. Nichts wartet auf dich.</p>}
+      {!feed.length && !reqs.length && <Empty scene="inbox" title="Heute nichts los." text="Nichts wartet auf dich." />}
     </>
   );
 }
@@ -705,7 +690,7 @@ function SharedPane({ pages, onOpen }: { pages: PageRow[]; onOpen: (p: PageRow) 
             </span>
           </button>
         ))}
-        {!pages.length && <p className="empty">Noch hat niemand etwas mit dir geteilt.</p>}
+        {!pages.length && <Empty scene="shared" title="Neben dir ist noch frei." text="Noch hat niemand etwas mit dir geteilt." />}
       </div>
     </>
   );
@@ -864,7 +849,7 @@ function FolderPane({
             )}
           </div>
         ))}
-        {!pages.length && <p className="empty">{canEdit ? 'Noch leer. Mit „Neue Seite“ legst du hier die erste an.' : 'Noch leer.'}</p>}
+        {!pages.length && <Empty scene="folder" title="Noch ein weißes Blatt." text={canEdit ? 'Mit „Neue Seite“ legst du hier die erste an.' : undefined} />}
       </div>
     </>
   );
@@ -936,7 +921,7 @@ function TrashPane({ rows, userId }: { rows: TrashRow[]; userId: string }) {
             )}
           </div>
         ))}
-        {!rows.length && <p className="empty">Der Papierkorb ist leer.</p>}
+        {!rows.length && <Empty scene="trash" title="Alles aufgeräumt." text="Der Papierkorb ist leer." />}
       </div>
     </>
   );

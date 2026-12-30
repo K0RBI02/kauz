@@ -558,6 +558,44 @@ h2.serif {
   font-weight: 500;
   color: var(--mute);
 }
+.nix {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 16px 40px;
+  text-align: center;
+}
+.nix-pic svg {
+  display: block;
+  width: 232px;
+  max-width: 100%;
+}
+.nix-t {
+  margin: 14px 0 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: var(--serif);
+  font-size: 24px;
+  line-height: 1.2;
+  color: #1f1e1d;
+}
+.nix-m {
+  margin: 6px 0 0;
+  max-width: 300px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #6b6863;
+}
+.nix[data-small] {
+  padding: 8px 12px 10px;
+}
+.nix[data-small] .nix-pic svg {
+  width: 156px;
+}
+.nix[data-small] .nix-t {
+  margin-top: 8px;
+  font-size: 19px;
+}
 .empty {
   margin: 12px 0 0 12px;
   font-size: 15px;
@@ -3674,11 +3712,6 @@ nav.areas {
   font-size: 13px;
   color: #6b6863;
   text-align: center;
-}
-.sk-empty b {
-  font-size: 15px;
-  font-weight: 500;
-  color: #1f1e1d;
 }
 .sk-rel {
   border-top: 1px solid #E1E0DB;
@@ -7204,12 +7237,6 @@ input.kdiv-name::placeholder {
   gap: 2px;
   padding: 6px;
 }
-.pr-agent {
-  margin-top: 14px;
-}
-.pr-agent:empty {
-  display: none;
-}
 .agent-tag {
   margin-left: 4px;
   padding: 1px 6px;
@@ -7222,28 +7249,156 @@ input.kdiv-name::placeholder {
 .kperson.agent-row {
   border-top: 1px solid #E3E2DD;
 }
-.agent-log {
+.agm {
+  position: relative;
+  z-index: 8;
+  height: 0;
+}
+.agm-spot {
+  position: absolute;
+  left: -52px;
+  width: 52px;
+  height: 30px;
+}
+.agm-spot[data-low] {
+  left: -92px;
+  width: 92px;
+}
+.agm-ic {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 1px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+.agm-spot[data-on] .agm-ic {
+  transform: scale(1.12);
+}
+.agm-on {
+  border-radius: 4px;
+  background-color: rgba(31, 30, 29, 0.04);
+  box-shadow: 0 0 0 6px rgba(31, 30, 29, 0.04);
+}
+.agm-note {
   display: flex;
   flex-direction: column;
-  max-height: 320px;
-  overflow-y: auto;
+  gap: 12px;
+  font-family: var(--sans, inherit);
+  font-size: 13px;
+  line-height: 1.4;
+  color: #1f1e1d;
 }
-.agent-e {
+.agm-note[data-beside] {
+  position: absolute;
+  top: 3px;
+  right: 100%;
+  width: 176px;
+  padding-right: 10px;
+  text-align: right;
+}
+.agm-e {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 0;
+  gap: 10px;
 }
-.agent-e + .agent-e {
-  border-top: 1px solid #E3E2DD;
-}
-.agent-et {
-  flex: 1;
-  min-width: 0;
-  display: flex;
+.agm-note[data-beside] .agm-e {
   flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.agm-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agm-m {
+  display: block;
+  font-size: 12px;
+  color: #6b6863;
+}
+.agm-b {
+  flex: none;
+  display: flex;
   gap: 2px;
-  font-size: 13px;
+  margin-left: auto;
+}
+.agm-note[data-beside] .agm-b {
+  margin-right: -6px;
+}
+.agm-b button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #55524e;
+  cursor: pointer;
+}
+.agm-b button:hover {
+  background: #e7e7e3;
+  color: #1f1e1d;
+}
+.agm-b button:disabled {
+  opacity: 0.5;
+}
+.agm-b svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.agm-below {
+  margin: 10px 0 14px;
+  padding: 0;
+  white-space: normal;
+}
+@media print {
+  .agm-below {
+    display: none !important;
+  }
+  .agm-on {
+    background: none;
+    box-shadow: none;
+  }
+}
+.m-lines .agm-spot {
+  left: auto;
+  right: -11px;
+  width: auto;
+}
+.m-lines .agm-ic {
+  width: 20px;
+  height: 20px;
+  margin-top: 6px;
+}
+.mpage .agm-spot,
+.mpage .agm-below {
+  pointer-events: auto;
+}
+/* A finger needs more than the icon */
+.m-app .agm-ic {
+  position: relative;
+}
+.m-app .agm-ic::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.m-app .agm-b button {
+  width: 40px;
+  height: 40px;
 }
 .grp-p {
   display: flex;

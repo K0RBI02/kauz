@@ -1,3 +1,4 @@
+import { Empty } from './empty';
 import { useEffect, useRef, useState } from 'react';
 import { createPage, search, type PageKind, type SearchHit } from '../lib/pages';
 import { ago, go, href, useWatch } from './hooks';
@@ -146,8 +147,7 @@ export function SearchModal({
           ))}
           {q.trim() && !rows.length && (
             <li className="sk-empty">
-              <b>Nichts gefunden für „{q.trim()}“</b>
-              <span>Prüfe die Schreibweise oder lege mit Strg ↵ direkt eine Seite dazu an.</span>
+              <Empty small scene="search" title={`Nichts gefunden für „${q.trim()}“`} text="Prüfe die Schreibweise oder lege mit Strg ↵ direkt eine Seite dazu an." />
             </li>
           )}
         </ul>

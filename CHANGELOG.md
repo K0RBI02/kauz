@@ -6,14 +6,15 @@ Versions follow `RELEASE.MAJOR.FEATURE.PATCH`.
 
 ## [Unreleased]
 
-Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql`, `019_agent.sql`, `020_agent_trash.sql` and `021_agent_chatgpt.sql` from `backend/migrations`, in this order. For Claude and ChatGPT, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
+Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql`, `019_agent.sql`, `020_agent_trash.sql`, `021_agent_chatgpt.sql` and `022_agent_seen.sql` from `backend/migrations`, in this order. For Claude and ChatGPT, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
 
 ### Added
 
 - Claude can work in Kauz, as a user of its own that everybody sees. Connect your Claude under Settings → Agents, then it reads, writes and creates pages and does tasks given to it with @Claude.
 - Claude only gets where it was added: by the lead of a group, or by you for a single private page. It never sees more than you do, and it can't share, invite or delete pages for good. Only pages nobody but Claude has worked on can it put into the trash. In a company, the administration allows it first.
 - ChatGPT can be connected in the same way. It is a user of its own next to Claude, with its own switch, history and cursor. Whether it may write depends on your ChatGPT plan.
-- Everything Claude changed is listed at the page, with the person it was for, and can be taken back.
+- What Claude or ChatGPT changed is marked at the edge of the page, right where it is. Point at the icon to see what it was and for whom, then tick it off or take it back. Everybody ticks off for themselves.
+- If an agent changes a page you take part in for somebody else, you find it in your inbox.
 - Kauz for companies: when registering, choose between private person and company. A company account belongs to the company, private accounts stay as they are.
 - The administration of a company has an entrance of its own on the sign-in screen, always protected by an authenticator app. It invites people, sets up groups with folders, sets the rules and blocks accounts, but sees no documents.
 - People from outside join a company as guests with the account they already have, also in several companies.
@@ -25,6 +26,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - Invite somebody by mail while adding them to a meeting. Whoever cannot open the minutes yet can be let in right there.
 - Dictation understands "Beschluss …", "Aufgabe für Anna …" and names, also when they were written down a little differently.
 - When Claude changes a page you have open, you see its cursor go through the changed places, and a frame around tables. Claude has its icon as a profile picture.
+- Little drawings where there is nothing: in an empty inbox, folder or trash, when a search finds nothing, and for pages that are gone.
 - Exports show in the footer when the page was changed last ("Stand 30.12.2026, 16:03 Uhr").
 - Bar charts show euros if the table does, or if you choose so with a right click.
 
@@ -32,6 +34,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 
 - Bar charts have round steps on the axis, and no line runs through the values any more.
 - Line charts show euros like bar charts do.
+- Documents on the phone show the names at tasks. Before, it said "Jemand".
 - An exported PDF carries the title of the page. Before, it was always called "Kauz".
 - Whoever only looks at a page made by Claude is no longer listed as having worked on it.
 - Words are no longer split in the middle at the end of a line.

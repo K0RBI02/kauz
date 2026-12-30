@@ -75,3 +75,14 @@ describe('mentions', () => {
     expect(TYPED_MENTION.test('mail@anna.de ')).toBe(false);
   });
 });
+
+it('the inbox has one row per page, which can be ticked off', () => {
+  const ticked: string[] = [];
+  const n = { page_id: 'p', kind: 'doc' as const, title: 'Angebot', agent: 'c1a0de00-0000-4000-8000-000000000001', person: 'Ali', edits: ['1', '2'], at: new Date().toISOString() };
+  const [group] = inboxItems([], [], [], () => {}, 'me', { news: [n], tick: (x) => ticked.push(...x.edits) });
+  expect(group.items).toHaveLength(1);
+  expect(`${group.items[0].lead} ${group.items[0].text}`).toBe('Claude hat „Angebot“ geändert');
+  expect(group.items[0].meta).toMatch(/^für Ali · 2 Änderungen/);
+  group.items[0].done!();
+  expect(ticked).toEqual(['1', '2']);
+});

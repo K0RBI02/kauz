@@ -1,7 +1,8 @@
 // Agents (Claude, ChatGPT) in the app: connecting them, adding them, what they did. Who they are: agents.ts
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { agentOfClient, type Agent } from './agents';
+import { useWatch } from '../ui/hooks';
+import { AGENT_IDS, agentOfClient, type Agent } from './agents';
 import { fromBase64, saveUpdate } from './pages';
 import { serverSchema } from './features';
 import { supabase } from './sync';
@@ -44,7 +45,7 @@ export const agentOnPage = async (a: Agent, pid: string, on: boolean) => void ok
 
 // ── What they did ───────────────────────────────────────────────────────
 
-export type AgentEdit = { id: string; person: string; summary: string; undo: string | null; undone_at: string | null; created_at: string; /** Missing before migration 021 */ agent?: string };
+export type AgentEdit = { id: string; person: string; summary: string; undo: string | null; undone_at: string | null; created_at: string; /** Missing before migration 021 */ agent?: string; /** Ticked off by this person, missing before migration 022 */ seen?: boolean };
 export const agentHistory = async (pid: string) => ok<AgentEdit[]>(await supabase.rpc('agent_history', { pid }));
 
 /** Takes a change back, as a change of one's own. What others have written since stays. */
@@ -52,6 +53,30 @@ export async function undoAgent(edit: AgentEdit, page: { id: string; workspace_i
   await saveUpdate(page.id, page.workspace_id, userId, fromBase64(edit.undo!));
   await refreshTasks(page.id, page.workspace_id, userId);
   ok(await supabase.rpc('agent_undone', { edit: edit.id }));
+}
+
+/** Ticks off changes, for this person only. */
+export const tickAgent = async (edits: string[]) => void ok(await supabase.rpc('agent_tick', { edits }));
+
+/** Changes for somebody else on pages this person takes part in. */
+export type AgentNews = { page_id: string; kind: 'doc' | 'proto'; title: string; agent: string; person: string; edits: string[]; at: string };
+export function useAgentNews(): { news: AgentNews[]; tick: (n: AgentNews) => void } {
+  const server = useServer();
+  const [news, setNews] = useState<AgentNews[]>([]);
+  // Again whenever an agent has written something
+  const [n] = useWatch<{ n: number }>(`SELECT count(*) AS n FROM page_updates WHERE created_by IN (${AGENT_IDS})`, []);
+  useEffect(() => {
+    if (server < 22) return;
+    let off = false;
+    supabase.rpc('agent_news').then(({ data, error }) => void (!off && !error && setNews(data as AgentNews[])));
+    return () => void (off = true);
+  }, [server, n?.n]);
+  const tick = (x: AgentNews) => {
+    setNews((l) => l.filter((y) => y !== x));
+    // Not online: it comes back the next time
+    void tickAgent(x.edits).catch(() => undefined);
+  };
+  return { news, tick };
 }
 
 // ── Connecting ────────────────────────────────────────────────────────────
