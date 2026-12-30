@@ -4,9 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { linesFromGrid, niceStep } from './moduleData';
+import { linesFromGrid, niceStep, unitOf } from './moduleData';
 import { footnoteText } from './footnotes';
-import { de, fxNum, fxText, rid } from './sheetEngine';
+import { de, eur, fxNum, fxText, rid } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useCtxMenu, useEditable, type MenuIcon, type MenuItem } from './modules';
 import { tableByName, useRegistry } from './tables';
 import { Note, showRow } from './sheet';
@@ -21,7 +21,7 @@ type Line = { id: string; name: string; color: number; values: string[] };
 /** source: leer = eigene Werte, sonst Name der Tabelle, aus der der Graph liest */
 /** byRow: bei Tabellen ist jede Zeile eine Linie (Legende aus Spalte A, Punkte aus der Kopfzeile) */
 /** hidden: über die Legende ausgeblendete Linien (ids), gilt auch im Export */
-type LSpec = { points: string[]; lines: Line[]; legend: boolean; zero: boolean; note: string; source: string; tcol?: Record<string, number>; byRow?: boolean; hidden?: string[] };
+type LSpec = { points: string[]; lines: Line[]; legend: boolean; zero: boolean; note: string; source: string; tcol?: Record<string, number>; byRow?: boolean; hidden?: string[]; /** Missing: depends on the values, see unitOf */ unit?: 'eur' | 'number' };
 
 const COLORS = ['#2E62B8', '#3E9B62', '#C98A1E', '#8A5CC2', '#C0504D', '#55524E'];
 const COLNAMES = ['Blau', 'Grün', 'Amber', 'Lila', 'Rot', 'Grau'];
@@ -41,7 +41,7 @@ function parse(s: unknown): LSpec {
     const o = JSON.parse(s);
     const points: string[] = Array.isArray(o.points) ? o.points.map(String) : [];
     const lines: Line[] = Array.isArray(o.lines) ? o.lines : [];
-    return { points, lines: lines.map((l) => ({ ...l, values: points.map((_p, i) => String(l.values?.[i] ?? '')) })), legend: o.legend !== false, zero: o.zero !== false, note: o.note ?? '', source: o.source ?? '', tcol: o.tcol ?? {}, byRow: !!o.byRow, hidden: Array.isArray(o.hidden) ? o.hidden : [] };
+    return { points, lines: lines.map((l) => ({ ...l, values: points.map((_p, i) => String(l.values?.[i] ?? '')) })), legend: o.legend !== false, zero: o.zero !== false, note: o.note ?? '', source: o.source ?? '', tcol: o.tcol ?? {}, byRow: !!o.byRow, hidden: Array.isArray(o.hidden) ? o.hidden : [], unit: o.unit === 'eur' || o.unit === 'number' ? o.unit : undefined };
   } catch {
     return blank();
   }
@@ -194,16 +194,18 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
   const ticks: number[] = [];
   for (let t = lo; t <= hi + step / 2; t += step) ticks.push(+t.toFixed(10));
 
-  const W = 720;
-  const H = 280;
-  const L = 56;
   const R = 16;
   const T = 14;
   const B = 34;
   const n = points.length;
+  const unit = unitOf(spec, lines.flatMap((l) => l.values), reg);
+  const fmt = (v: number) => de(v, Math.abs(step) < 1 ? 2 : Math.abs(v) >= 1000 ? 0 : 1) + (unit === 'eur' ? ' €' : '');
+  const W = 720;
+  const H = 280;
+  // Room for the longest number at the axis
+  const L = Math.max(56, Math.max(...ticks.map((t) => fmt(t).length)) * 7 + 12);
   const x = (i: number) => (n <= 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (n - 1));
   const y = (v: number) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const fmt = (v: number) => de(v, Math.abs(step) < 1 ? 2 : Math.abs(v) >= 1000 ? 0 : 1);
   const labels = points.map((p) => footnoteText(fxText(p, reg)));
   const every = Math.max(1, Math.ceil(n / 12));
 
@@ -260,6 +262,12 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
     if (own) out.push({ sep: true }, { label: 'Neue Linie', run: addLine }, { label: 'Neuer Punkt am Ende', run: () => insPoint(spec.points.length) });
     out.push({ sep: true }, { head: 'Achse' }, { label: 'Ab 0', on: spec.zero, run: () => now({ ...spec, zero: true }) }, { label: 'Passend zu den Werten', on: !spec.zero, run: () => now({ ...spec, zero: false }) });
     out.push({ sep: true }, { label: 'Legende', on: spec.legend, run: () => now({ ...spec, legend: !spec.legend }) });
+    out.push(
+      { sep: true },
+      { head: 'Werte als' },
+      { label: 'Zahl', on: unit === 'number', run: () => now({ ...spec, unit: 'number' }) },
+      { label: 'Währung (€)', on: unit === 'eur', run: () => now({ ...spec, unit: 'eur' }) }
+    );
     // erste Trennlinie weglassen, wenn oben nichts steht
     while (out.length && 'sep' in out[0]) out.shift();
     return out;
@@ -369,7 +377,7 @@ function LineChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps)
                   return (
                     <g key={i} className={ok ? undefined : 'klc-empty'}>
                       <circle cx={x(i)} cy={cy} r={on ? 5 : n > 24 ? 2.2 : 3.4} fill={on ? c : '#F2F3F1'} stroke={c} strokeWidth="2" strokeDasharray={ok ? undefined : '2 2'}>
-                        <title>{`${l.name} · ${labels[i]}: ${ok ? de(v!, 2) : 'kein Wert'}`}</title>
+                        <title>{`${l.name} · ${labels[i]}: ${ok ? (unit === 'eur' ? eur(v!) : de(v!, 2)) : 'kein Wert'}`}</title>
                       </circle>
                       {editable && (
                         <circle
