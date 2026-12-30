@@ -217,7 +217,7 @@ Claude is a user of its own: visible, but nobody can sign in to it. Everybody co
 1. Run `019_agent.sql`.
 2. In Supabase, under **Edge Functions → Deploy a new function → Via Editor**, create a function `mcp`, name the file `index.ts`, paste `backend/functions/mcp/index.ts` and deploy. Then switch off **Verify JWT** in its details: the function checks its own keys. (Or with the CLI: `npx supabase functions deploy mcp --no-verify-jwt`, if the file is in `supabase/functions/mcp/`.)
 3. In Claude, add a custom connector with the address `https://<project>.supabase.co/functions/v1/mcp`. Kauz shows it under **Settings → Claude**. Leave the advanced fields empty.
-4. Click **Connect**. The browser opens Kauz, which asks whether you want this.
+4. Click **Connect**. The browser opens Kauz, where the question waits in the inbox. The device running Kauz has to be signed in.
 
 Claude Code: `claude mcp add --transport http kauz https://<project>.supabase.co/functions/v1/mcp`, then `/mcp` to connect.
 
