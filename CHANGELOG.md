@@ -28,6 +28,9 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 
 - The start page says "is in it right now" only while somebody has the page open. Before, it stayed for up to 15 minutes after the last change.
 - Who is active right now is shown next to the mentions again, and disappears as soon as somebody closes Kauz.
+- Whoever only looks at a page made by Claude is no longer listed as having worked on it.
+- Words are no longer split in the middle at the end of a line.
+- A deadline is exported as a date only, without "in 3 days".
 - When somebody works in a table or chart, the others see a frame with the name around it. Before, the cursor just disappeared.
 - The cursor of somebody who has left a page disappears at once.
 - When two people wrote in the same line of the minutes or the same heading, the letters of one of them came out in the wrong order.

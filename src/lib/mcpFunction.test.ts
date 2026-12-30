@@ -9,7 +9,7 @@ vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
 import source from '../../backend/functions/mcp/index.ts?raw';
 import { docSchema } from '../editor/docSchema';
 import { protoExtensions } from '../editor/proto';
-import { SheetStore } from '../editor/sheetStore';
+import { sealed, SheetStore, withIds } from '../editor/sheetStore';
 import { calc, parseGrid } from '../editor/sheetEngine';
 import { tasksOf } from '../editor/taskSync';
 import { fromBase64, toBase64 } from './pages';
@@ -68,7 +68,7 @@ describe('text from Claude in a document', () => {
   it('becomes what the editor would have made', () => {
     const doc = docOf(write(RICH));
     const node = shown(doc);
-    expect(node.content.content.map((n) => n.type.name)).toEqual(['heading', 'paragraph', 'bulletList', 'taskList', 'blockquote', 'heading', 'codeBlock', 'divider']);
+    expect(node.content.content.map((n) => n.type.name)).toEqual(['heading', 'paragraph', 'bulletList', 'taskList', 'blockquote', 'heading', 'codeBlock', 'divider', 'paragraph']);
     expect(node.child(0).attrs.level).toBe(2);
     const marks = new Map<string, string>();
     node.child(1).forEach((n) => n.marks.forEach((m) => marks.set(m.type.name, n.text!)));
@@ -148,7 +148,7 @@ describe('changing a page', () => {
     expect(shown(doc).textContent).toBe('TitelHallo zusammen am MontagMilchBrotKäseVon Anna');
     // The same again changes nothing
     Y.applyUpdate(doc, fromBase64(saved.undo!));
-    expect(shown(doc).childCount).toBe(4);
+    expect(shown(doc).childCount).toBe(5);
   });
 
   it('refuses blocks that somebody has changed, and then changes nothing', () => {
@@ -236,7 +236,7 @@ describe('tables', () => {
 
   it('get a name that formulas can use, also one of their own', () => {
     const p = open([write('Kosten je Teil:\nTable "Kosten"\n| Teil | Preis |\n|---|---|\n| Tor | 890 € |\n\nTabelle "Plan"\n\n| Teil | Menge |\n|---|---|\n| Tor | 2 |\n\n| Teil | Zusammen |\n|---|---|\n| Tor | =Kosten!B2*Plan!B2 |')]);
-    expect(p.blocks().map((b) => b.text.split('\n')[0].slice(0, 15))).toEqual(['Kosten je Teil:', 'Table "Kosten" ', 'Table "Plan" (r', 'Table "Tabelle1']);
+    expect(p.blocks().map((b) => b.text.split('\n')[0].slice(0, 15))).toEqual(['Kosten je Teil:', 'Table "Kosten" ', 'Table "Plan" (r', 'Table "Tabelle1', '']);
     expect(p.results()).toEqual(['Tabelle1: B2 = 1.780']);
     const table = (name: string) => [{ action: 'insert', text: `Table "${name}"\n| A | B |\n|---|---|\n| x | 1 |` }];
     expect(() => p.applyAll(table('kosten'))).toThrow(/already/);
@@ -249,6 +249,31 @@ describe('tables', () => {
     expect(p.blocks()[0].text).toMatch(/\nResults: C2 = 1\.780/);
     const total = open([write('| Teil | Preis |\n|---|---|\n| Tor | 890 € |\n| Zaun | 110 € |\n| Summe | 1 € |')]);
     expect(total.results()).toEqual(['Tabelle1: total B = 1.000,00 €']);
+  });
+
+  it('go back to the old value, also when the app has saved the page in between', () => {
+    const doc = docOf(page);
+    const el = doc.getXmlFragment('default').get(0) as Y.XmlElement;
+    const store = new SheetStore(doc);
+    const before = store.read(el.getAttribute('grid')!)!.grid;
+    const id = 'n:test';
+    const withIt = withIds(before);
+    el.setAttribute('grid', sealed(withIt, id));
+    const after = structuredClone(withIt);
+    after.rows[0].cells[0] = 'Pfahl';
+    store.save(id, withIt, after, 'anna');
+    const start = toBase64(Y.encodeStateAsUpdate(doc));
+
+    const p = open([start]);
+    const saved = p.applyAll([{ action: 'cells', block: p.blocks()[0].ref, cells: [{ cell: 'B2', value: '20' }, { cell: 'A4', value: 'Beton' }] }]);
+    const now = docOf(start, saved.data);
+    const node = now.getXmlFragment('default').get(0) as Y.XmlElement;
+    // Nothing left to do for the device that opens it next
+    expect(new SheetStore(now).isCurrent(node.getAttribute('grid')!)).toBe(true);
+    expect(gridOf(now).rows.map((r) => r.cells.slice(0, 2))).toEqual([['Pfahl', '20'], ['Tor', '1'], ['Beton', '']]);
+    node.setAttribute('grid', new SheetStore(now).copy(node.getAttribute('grid')!));
+    Y.applyUpdate(now, fromBase64(saved.undo!));
+    expect(gridOf(now).rows.map((r) => r.cells.slice(0, 2))).toEqual([['Pfahl', '12'], ['Tor', '1']]);
   });
 
   it('can not be replaced or deleted', () => {

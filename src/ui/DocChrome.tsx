@@ -971,11 +971,12 @@ export function useAuthors(pageId: string, ownerId: string, ctx: Ctx) {
               (SELECT coalesce(nullif(m.name, ''), m.email) FROM workspace_members m WHERE m.user_id = a.user_id ORDER BY m.workspace_id = (SELECT workspace_id FROM pages WHERE id = ?) DESC LIMIT 1),
               (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = a.user_id LIMIT 1)
             ) AS name
-     FROM (SELECT ? AS user_id, 0 AS o
+     -- The owner has created the page, except where Claude did it for them
+     FROM (SELECT ? AS user_id, 0 AS o WHERE NOT EXISTS (SELECT 1 FROM pages WHERE id = ? AND created_by = '${AGENT_ID}')
            UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL
            UNION SELECT user_id, 1 FROM page_contributors WHERE page_id = ?) a
      GROUP BY a.user_id ORDER BY min(a.o)`,
-    [pageId, ownerId, pageId, pageId]
+    [pageId, ownerId, pageId, pageId, pageId]
   );
   return rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.user_id === AGENT_ID ? 'Claude' : r.name || 'Jemand' }));
 }
