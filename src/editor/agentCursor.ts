@@ -1,13 +1,12 @@
 import * as Y from 'yjs';
 import type { Awareness } from 'y-protocols/awareness';
-import { AGENT, AGENT_ID } from '../lib/agent';
+import type { Agent } from '../lib/agents';
 import { LIVE } from './live';
 
 /**
- * Claude writes through the server and has no cursor of its own. When a change from it arrives in an open page, its
+ * Agents write through the server and have no cursor of their own. When a change from one arrives in an open page, its
  * cursor goes through the changed places here, so that one can see where it was. It exists on this device only.
  */
-const CLIENT = 1;
 const STEP = 650;
 const STAY = 6000;
 const MOST = 12;
@@ -81,8 +80,10 @@ function after(text: Y.XmlText, id: Y.ID | null): number {
 export const some = <T>(list: T[], most = MOST): T[] =>
   list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.round((i * (list.length - 1)) / (most - 1))]);
 
-/** Moves the cursor. Call `show` for every change of Claude, `stop` when the page closes. */
-export function agentCursor(awareness: Awareness) {
+/** Moves the cursor. Call `show` for every change of this agent, `stop` when the page closes. */
+export function agentCursor(awareness: Awareness, agent: Agent) {
+  // Far below the random numbers of real devices
+  const CLIENT = agent.bit;
   let queue: Stop[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -92,7 +93,7 @@ export function agentCursor(awareness: Awareness) {
     if (!stop && !had) return;
     if (stop) {
       const at = 'cursor' in stop ? { anchor: stop.cursor, head: stop.cursor } : null;
-      states.set(CLIENT, { user: { id: AGENT_ID, name: AGENT.name, color: '#1F1E1D' }, cursor: at, block: 'block' in stop ? stop.block : null });
+      states.set(CLIENT, { user: { id: agent.user_id, name: agent.name, color: '#1F1E1D' }, cursor: at, block: 'block' in stop ? stop.block : null });
       // Otherwise it counts as somebody whose connection broke off
       meta.set(CLIENT, { clock: 0, lastUpdated: Date.now() });
     } else {

@@ -57,7 +57,7 @@ import { mayManageFolders } from '../lib/groups';
 import { GroupMembers, Lock } from './group';
 import { initial, tone } from './people';
 import { useOnline, whoIsIn, type Online } from '../lib/presence';
-import { AGENT_ID } from '../lib/agent';
+import { agentNameSql } from '../lib/agents';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
 import { inboxItems, useInboxData } from './inbox';
@@ -116,8 +116,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   }, []);
   const active = useWatch<Active>(
     `SELECT DISTINCT u.created_by AS id,
-            CASE WHEN u.created_by = '${AGENT_ID}' THEN 'Claude'
-              ELSE coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) END AS name,
+            coalesce(${agentNameSql('u.created_by')}, nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) AS name,
             u.page_id
      FROM page_updates u LEFT JOIN workspace_members m ON m.user_id = u.created_by AND m.workspace_id = u.workspace_id
      WHERE replace(u.created_at, ' ', 'T') > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,

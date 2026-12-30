@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest';
+import { AGENTS } from '../lib/agents';
 import { tone } from './people';
 
 it('keeps black for agents', () => {
-  const agent = tone('c1a0de00-0000-4000-8000-000000000001').bg;
+  const agents = AGENTS.map((a) => tone(a.user_id).bg);
   const people = Array.from({ length: 500 }, (_, i) => tone('person-' + i).bg);
-  expect(agent).toMatch(/#1F1E1D$/);
+  for (const bg of agents) expect(bg).toMatch(/^url\(.*#1F1E1D$/);
+  expect(new Set(agents).size).toBe(AGENTS.length);
   expect(people.join()).not.toContain('#1F1E1D');
 });

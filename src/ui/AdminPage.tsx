@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useAgentReady } from '../lib/agent';
+import { useServer } from '../lib/agent';
 import {
   addSystemFolder,
   addToGroup,
@@ -755,7 +755,8 @@ function GroupBlock({ g, o, act, me }: Props & { g: Group }) {
 function Rules({ o, act }: Props) {
   const on = o.company.public_links;
   const agents = o.company.agents;
-  const agent = useAgentReady();
+  const server = useServer();
+  const names = server >= 21 ? 'Claude und ChatGPT' : 'Claude';
   return (
     <>
       <Head>Firma und Regeln</Head>
@@ -775,14 +776,14 @@ function Rules({ o, act }: Props) {
             }
           />
         </Row>
-        {agent && (
-          <Row label="Claude" hint={agents ? 'Ausschalten holt Claude aus allen Gruppen und Seiten' : 'Minichefs können Claude dann in ihre Gruppe holen, jeder verbindet sein eigenes'}>
+        {server >= 19 && (
+          <Row label="Agenten" hint={agents ? `Ausschalten holt ${names} aus allen Gruppen und Seiten` : `Minichefs können ${names} dann in ihre Gruppe holen, jeder verbindet sein eigenes Konto`}>
             <button
               className="k-sw"
               role="switch"
               aria-checked={agents}
-              aria-label="Claude"
-              onClick={() => act(() => setCompany({ agents: !agents }), agents ? 'Claude ist aus.' : 'Claude ist erlaubt.')}
+              aria-label="Agenten"
+              onClick={() => act(() => setCompany({ agents: !agents }), agents ? 'Agenten sind aus.' : 'Agenten sind erlaubt.')}
             />
           </Row>
         )}
@@ -824,9 +825,9 @@ function Log({ o }: Props) {
       case 'member_removed':
         return self ? `${a} ist aus ${g} gegangen` : `${a} hat ${p} aus ${g} entfernt`;
       case 'agent_added':
-        return `${a} hat Claude in ${g} geholt`;
+        return `${a} hat ${l.detail || 'Claude'} in ${g} geholt`;
       case 'agent_removed':
-        return `${a} hat Claude aus ${g} entfernt`;
+        return `${a} hat ${l.detail || 'Claude'} aus ${g} entfernt`;
       case 'lead_added':
         return `${a} hat ${self ? 'sich selbst' : p} zum Minichef von ${g} gemacht`;
       case 'lead_removed':
@@ -848,7 +849,7 @@ function Log({ o }: Props) {
       case 'unblocked':
         return `${a} hat ${p} entsperrt`;
       case 'rules_changed':
-        return `${a} hat ${/public_links=t/.test(l.detail) ? 'öffentliche Links erlaubt' : /public_links=f/.test(l.detail) ? 'öffentliche Links ausgeschaltet' : /agents=t/.test(l.detail) ? 'Claude erlaubt' : /agents=f/.test(l.detail) ? 'Claude ausgeschaltet' : 'den Namen der Firma geändert'}`;
+        return `${a} hat ${/public_links=t/.test(l.detail) ? 'öffentliche Links erlaubt' : /public_links=f/.test(l.detail) ? 'öffentliche Links ausgeschaltet' : /agents=t/.test(l.detail) ? 'Agenten erlaubt' : /agents=f/.test(l.detail) ? 'Agenten ausgeschaltet' : 'den Namen der Firma geändert'}`;
       default:
         return `${a}: ${l.action}`;
     }

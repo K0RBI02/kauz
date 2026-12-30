@@ -8,7 +8,7 @@ const workspaces = new Table({
   owner_id: column.text,
   kind: column.text, // 'personal' | 'team'
   company_id: column.text, // null = private account, or server before migration 015
-  agent: column.integer, // 1 = Claude is in this group, null = server before migration 019
+  agent: column.integer, // Which agents are in this group (agents.ts), null = server before migration 019
   auto_trash: column.integer, // 1 = trash empties itself after 30 days, null = server before migration 014
   created_at: column.text
 });
@@ -50,7 +50,7 @@ const pages = new Table(
     deadline_done: column.integer,
     ended_at: column.text,
     trash_at: column.text,
-    agent: column.integer, // 1 = Claude is in this private page
+    agent: column.integer, // Which agents are on this private page
     created_by: column.text,
     created_at: column.text,
     updated_at: column.text

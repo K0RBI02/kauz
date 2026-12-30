@@ -34,9 +34,9 @@ import { deviceName, forgetTrustHere, supabase, trustThisDevice } from '../lib/s
 import { ensureNotify, isAndroid, isApp, isDesktopApp } from '../lib/system';
 import { AUTO_TRASH, deviceSetting, setAutoTrash } from '../lib/trash';
 import { invoke } from '@tauri-apps/api/core';
-import { AGENT_URL, agentLinks, cutAgentLink, linkName, useAgentReady, type AgentLink } from '../lib/agent';
+import { AGENT_URL, agentLinks, cutAgentLink, linkName, useAgentReady, useServer, type AgentLink } from '../lib/agent';
 import { useRules } from '../lib/company';
-import { AgentRow } from './agent';
+import { AgentRows } from './agent';
 import { RequestRow, useRequests } from './requests';
 import { getCfg, setCfg, SHARE_BASE } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
@@ -47,7 +47,7 @@ const TABS = [
   ['team', 'Team'],
   ['devices', 'Geräte'],
   ['app', 'Diese App'],
-  ['claude', 'Claude'],
+  ['claude', 'Agenten'],
   ['links', 'Öffentliche Links'],
   ['data', 'Daten']
 ] as const;
@@ -87,7 +87,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
           {cur === 'team' && <Team ctx={ctx} />}
           {cur === 'devices' && <Devices ctx={ctx} />}
           {cur === 'app' && <AppTab />}
-          {cur === 'claude' && <Claude />}
+          {cur === 'claude' && <Agents />}
           {cur === 'links' && <Links />}
           {cur === 'data' && <Data ctx={ctx} />}
         </section>
@@ -537,9 +537,10 @@ const failed = (e: unknown) => {
   return /could not find the function|does not exist/i.test(m) ? 'Dafür fehlt auf dem Server noch die Datei 007_teams.sql.' : m;
 };
 
-// ── Claude ────────────────────────────────────────────────────────────────
+// ── Agents ────────────────────────────────────────────────────────────────
 
-function Claude() {
+function Agents() {
+  const both = useServer() >= 21;
   const [links, setLinks] = useState<AgentLink[]>([]);
   const load = () => agentLinks().then(setLinks, () => undefined);
   useEffect(() => {
@@ -550,9 +551,9 @@ function Claude() {
   }, []);
   return (
     <>
-      <Head>Claude</Head>
+      <Head>Agenten</Head>
       <div className="set-list">
-        <Row label="Adresse" hint="In Claude unter Einstellungen → Connectors als eigenen Connector eintragen">
+        <Row label="Adresse" hint={both ? 'In Claude oder ChatGPT als eigenen Connector (MCP) eintragen' : 'In Claude unter Einstellungen → Connectors als eigenen Connector eintragen'}>
           <button
             className="kb st-sbtn"
             onClick={() =>
@@ -800,7 +801,7 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
           );
         })}
 
-        <AgentRow ws={team.id} on={!!area?.agent} may={owner} company={false} className="set-row2" />
+        <AgentRows ws={team.id} here={area?.agent} may={owner} company={false} className="set-row2" />
         {invites?.map((i) => (
           <div key={i.id} className="set-row2">
             <span className="set-who">
