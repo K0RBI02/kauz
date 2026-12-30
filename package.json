@@ -6,7 +6,8 @@
     "build": "tsc && vite build",
     "test": "vitest run",
     "tauri": "tauri",
-    "build:web": "rolldown src/editor/webEntry.ts --format esm --file web/sheet.js"
+    "build:web": "rolldown src/editor/webEntry.ts --format esm --file web/sheet.js",
+    "build:mcp": "rolldown src/editor/mcpEntry.ts --format esm --file backend/functions/mcp/tables.js"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",

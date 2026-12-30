@@ -5,6 +5,7 @@
 // person behind it and where Claude has been added. This file only signs in, speaks MCP and turns pages into text and back.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import * as Y from 'npm:yjs@13.6.27';
+import { calc, SheetStore } from './tables.js';
 
 const AGENT = 'c1a0de00-0000-4000-8000-000000000001';
 const BASE = `${Deno.env.get('SUPABASE_URL')}/functions/v1/mcp`;
@@ -270,6 +271,34 @@ function writeSheet(el: Y.XmlElement, doc: Y.Doc): string {
   ].join('\n');
 }
 
+/** What the formulas of each table come to, calculated like in the app: all tables of the page know each other by name. */
+function resultsOf(sheets: Y.XmlElement[], doc: Y.Doc): Map<Y.XmlElement, string> {
+  const store = new SheetStore(doc);
+  const calcs: { el: Y.XmlElement; c: ReturnType<typeof calc> }[] = [];
+  const by = new Map<string, ReturnType<typeof calc>>();
+  const all = { byName: (name?: string) => (name ? by.get(name.toLowerCase()) : calcs[0]?.c) ?? null };
+  for (const el of sheets) {
+    const grid = store.read(String(attr(el, 'grid') ?? ''))?.grid;
+    if (!grid) continue;
+    const c = calc(grid, all);
+    calcs.push({ el, c });
+    if (!by.has(c.name.toLowerCase())) by.set(c.name.toLowerCase(), c);
+  }
+  const out = new Map<Y.XmlElement, string>();
+  for (const { el, c } of calcs) {
+    const cols = tableOf(el, doc)?.cols.length ?? 0;
+    const found: string[] = [];
+    for (let row = 2; row <= c.footRow; row++)
+      for (let ci = 0; ci < cols; ci++) {
+        if (!c.rawAt(ci, row).trim().startsWith('=')) continue;
+        const shown = c.display(ci, row);
+        if (shown) found.push(`${row === c.footRow ? `total ${COL(ci)}` : COL(ci) + row} = ${shown.replace(/\n/g, ' ')}`);
+      }
+    if (found.length) out.set(el, `${found.slice(0, 300).join('; ')}${found.length > 300 ? `; and ${found.length - 300} more` : ''}`);
+  }
+  return out;
+}
+
 function setCells(el: Y.XmlElement, doc: Y.Doc, cells: { cell: string; value: string }[]) {
   const t = tableOf(el, doc);
   if (!t) throw new Failed('This table can not be changed here.');
@@ -317,7 +346,12 @@ function readTable(lines: string[], name: string): Block {
 
 // ── Text into blocks ──────────────────────────────────────────────────────
 
-type Reader = { people: People; proto: boolean; unknown: Set<string>; tableName: () => string };
+type Reader = { people: People; proto: boolean; unknown: Set<string>; tableName: (wanted?: string) => string };
+
+const isTable = (lines: string[], i: number) => !!lines[i]?.trim().startsWith('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '');
+/** „Table "Kosten"“ right above a table names it */
+const below = (lines: string[], i: number) => (lines[i + 1]?.trim() ? i + 1 : i + 2);
+const nameAt = (lines: string[], i: number) => (isTable(lines, below(lines, i)) ? /^\s*(?:Table|Tabelle)\s+["„“”]([^"„“”]+)["„“”]:?\s*$/i.exec(lines[i])?.[1].trim() : undefined);
 
 /** Takes „@Name“ and „{bis 2026-12-31}“ off the end of a task. */
 function readTask(text: string, r: Reader) {
@@ -375,10 +409,12 @@ function readBlocks(input: string, r: Reader): Block[] {
       i++;
       continue;
     }
-    if (l.trim().startsWith('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '')) {
+    const named = nameAt(lines, i);
+    if (named || isTable(lines, i)) {
+      if (named) i = below(lines, i);
       const table: string[] = [];
       for (; i < lines.length && lines[i].trim().startsWith('|'); i++) table.push(lines[i]);
-      out.push(readTable(table, r.tableName()));
+      out.push(readTable(table, r.tableName(named)));
       continue;
     }
     if (/^\s*>/.test(l)) {
@@ -394,7 +430,7 @@ function readBlocks(input: string, r: Reader): Block[] {
       continue;
     }
     const text = [l.trim()];
-    for (i++; i < lines.length && lines[i].trim() && !/^\s*(#{1,6}\s|>|```|\||[-*+]\s|\d+[.)]\s|---)/.test(lines[i]); i++) text.push(lines[i].trim());
+    for (i++; i < lines.length && lines[i].trim() && !nameAt(lines, i) && !/^\s*(#{1,6}\s|>|```|\||[-*+]\s|\d+[.)]\s|---)/.test(lines[i]); i++) text.push(lines[i].trim());
     out.push({ name: 'paragraph', attrs: {}, pieces: readPieces(text.join(' ')) });
   }
   return out;
@@ -603,8 +639,18 @@ class Page {
     return `${id.client.toString(36)}.${id.clock.toString(36)}.${hash(this.write(el))}`;
   }
 
+  private sheets() {
+    return elements(this.root).filter((e) => e.nodeName === 'sheet');
+  }
+  /** Results of the formulas by table, for the answer after writing. */
+  results(): string[] {
+    const found = resultsOf(this.sheets(), this.doc);
+    return [...found].map(([el, s]) => `${tableOf(el, this.doc)?.name}: ${s}`);
+  }
+
   blocks() {
-    return elements(this.root).map((el) => ({ ref: this.ref(el), text: this.write(el), time: el.nodeName === 'line' ? clock(attr(el, 't')) : '' }));
+    const results = resultsOf(this.sheets(), this.doc);
+    return elements(this.root).map((el) => ({ ref: this.ref(el), text: this.write(el) + (results.has(el) ? `\nResults: ${results.get(el)}` : ''), time: el.nodeName === 'line' ? clock(attr(el, 't')) : '' }));
   }
   text() {
     return elements(this.root).map(this.write).filter(Boolean).join('\n');
@@ -620,12 +666,16 @@ class Page {
   }
 
   private read(text: string): Block[] {
-    const names = new Set(elements(this.root).filter((e) => e.nodeName === 'sheet').map((e) => tableOf(e, this.doc)?.name));
-    const tableName = () => {
+    const names = new Set(this.sheets().map((e) => tableOf(e, this.doc)?.name.toLowerCase()));
+    // The same rules as in the app, so that formulas can refer to the table
+    const tableName = (wanted?: string) => {
+      if (wanted && !/^[A-Za-zÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß_]*$/.test(wanted)) throw new Failed(`"${wanted}" is no name for a table. It has to start with a letter and may only have letters, digits and _.`);
+      if (wanted && names.has(wanted.toLowerCase())) throw new Failed(`There already is a table "${wanted}" on this page.`);
       let n = 1;
-      while (names.has(`Tabelle ${n}`)) n++;
-      names.add(`Tabelle ${n}`);
-      return `Tabelle ${n}`;
+      while (!wanted && names.has(`tabelle${n}`)) n++;
+      const name = wanted ?? `Tabelle${n}`;
+      names.add(name.toLowerCase());
+      return name;
     };
     const blocks = readBlocks(text, { people: this.people, proto: this.kind === 'proto', unknown: this.unknown, tableName });
     if (!blocks.length) throw new Failed('There is no text to write. To remove a block, use the action delete.');
@@ -717,7 +767,8 @@ const object = (properties: Record<string, unknown>, required: string[] = []) =>
 const READS = { readOnlyHint: true, openWorldHint: false };
 const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
-const FORMAT = `Text is Markdown: ## and ### headings, **bold**, *italic*, ~~strike~~, ==highlight==, \`code\`, links, lists, > quotes, --- dividers, | tables |.
+const FORMAT = `Text is Markdown: ## and ### headings, **bold**, *italic*, ~~strike~~, ==highlight==, \`code\`, links, lists, > quotes, --- dividers, | tables |. A line like Table "Kosten" right above a table names it (letters, digits and _).
+Formulas in tables: row 1 is the header, so the first value is in row 2. =B2*C2, =SUMME(B2:B4), also MIN, MAX, MITTELWERT, ANZAHL and WENN(B2>5;1;0), another table with =Kosten!B2.
 Tasks: "- [ ] Text @Name {bis 2026-12-31}", person and date are optional. In minutes every line is a point of its own: "! Text" is a decision, "- [ ] Text @Name" a task, everything else a note.`;
 
 type Loaded = { id: string; title: string; kind: string; may: string; ended: boolean; updated_at: string; updates: string[]; people: Person[]; comments: { author: string; text: string; at: string }[] };
@@ -727,6 +778,11 @@ async function load(tok: string, id: unknown): Promise<Loaded & { page: Page }> 
   return { ...p, page: new Page(p.updates, p.kind, p.people) };
 }
 const note = (page: Page) => (page.unknown.size ? `\nNobody on this page is called ${[...page.unknown].map((n) => '@' + n).join(', ')}, so this stayed plain text.` : '');
+/** What the formulas come to now, leaving out tables that calculate the same as before. */
+const calculated = (page: Page, before: string[] = []) => {
+  const now = page.results().filter((s) => !before.includes(s));
+  return now.length ? `\nThe formulas come to:\n<results>\n${now.join('\n')}\n</results>` : '';
+};
 const KIND: Record<string, string> = { doc: 'document', proto: 'minutes' };
 
 type Row = { id: string; title: string; kind: string; place: string; folder: string; may: string; updated_at: string; size: number };
@@ -837,9 +893,11 @@ const TOOLS: Tool[] = [
     run: async (tok, a) => {
       const p = await load(tok, a.page);
       if (p.may !== 'write') throw new Failed(p.ended ? 'The meeting has ended, the minutes can only be read.' : 'This page can only be read.');
+      const before = p.page.results();
       const { data, undo, tasks, gone } = p.page.applyAll(a.changes as Op[]);
+      const results = calculated(new Page([...p.updates, data], p.kind, p.people), before);
       await call('agent_write', { tok, pid: p.id, data, undo, tasks, gone, summary: String(a.summary ?? '') });
-      return `Saved. Read the page again before you change more, the references are different now.${note(p.page)}`;
+      return `Saved. Read the page again before you change more, the references are different now.${note(p.page)}${results}`;
     }
   },
   {
@@ -866,7 +924,7 @@ const TOOLS: Tool[] = [
       const page = new Page([], kind, [...place.people, { id: AGENT, name: 'Claude' }]);
       const { data, tasks } = page.applyAll([{ action: 'insert', after: 'end', text: String(a.text ?? '') }]);
       const id = await call('agent_create', { tok, place: a.place, folder: a.folder ?? null, kind, title: String(a.title), data, tasks, summary: 'Seite angelegt' });
-      return `Created "${a.title}" for ${person}, id ${id}. Opens in Kauz with kauz://${kind === 'proto' ? 'p' : 'd'}/${id}${note(page)}`;
+      return `Created "${a.title}" for ${person}, id ${id}. Opens in Kauz with kauz://${kind === 'proto' ? 'p' : 'd'}/${id}${note(page)}${calculated(new Page([data], kind, []))}`;
     }
   },
   {
