@@ -1020,4 +1020,45 @@ function niceStep(range, n = 4) {
 	const f = raw / p;
 	return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
-export { BAD_REF, LET, REFRE, applyStyle, barsFromGrid, calc, clone, colIdx, de, deleteCol, deleteRow, eur, fixFnSup, fxNum, fxText, insertCol, insertRow, isTextCol, linesFromGrid, looksDate, looksNum, mapRefs, newGrid, niceStep, norm, num, parseFormula, parseGrid, pct, refScan, renameRefs, rid, shiftNamedRefs, sortCol, unSup };
+/** The user's choice, otherwise euros as soon as a value is written with € or comes from a cell in that format. */
+function barsUnit(s, bars, R) {
+	if (s.scale !== "auto") return "number";
+	if (s.unit === "eur" || s.unit === "number") return s.unit;
+	const isEur = (raw) => {
+		const v = String(raw ?? "").trim();
+		if (!v.startsWith("=")) return /€\s*$/.test(v);
+		if (v.includes("/")) return false;
+		return Array.from(v.matchAll(REFRE())).some(([, name, col, row]) => {
+			const T = R.byName(name);
+			const ci = colIdx(col);
+			const r = Number(row);
+			return !!T && r >= 2 && r <= T.footRow && T.fmtOf(r - 2, ci, r === T.footRow) === "eur";
+		});
+	};
+	return bars.some((b) => isEur(b.v1) || isEur(b.v2)) ? "eur" : "number";
+}
+/** Values and axis of a bar chart as text. */
+function barsText(scale, unit, max) {
+	if (scale !== "auto") return {
+		value: (v) => pct(v * 100),
+		axis: [
+			"0 %",
+			"25 %",
+			"50 %",
+			"75 %",
+			"100 %"
+		]
+	};
+	const euro = unit === "eur";
+	return {
+		value: (v) => euro ? eur(v) : de(v, 2),
+		axis: [
+			0,
+			.25,
+			.5,
+			.75,
+			1
+		].map((f) => de(max * f, max * f < 10 ? 1 : 0) + (euro ? " €" : ""))
+	};
+}
+export { BAD_REF, LET, REFRE, applyStyle, barsFromGrid, barsText, barsUnit, calc, clone, colIdx, de, deleteCol, deleteRow, eur, fixFnSup, fxNum, fxText, insertCol, insertRow, isTextCol, linesFromGrid, looksDate, looksNum, mapRefs, newGrid, niceStep, norm, num, parseFormula, parseGrid, pct, refScan, renameRefs, rid, shiftNamedRefs, sortCol, unSup };

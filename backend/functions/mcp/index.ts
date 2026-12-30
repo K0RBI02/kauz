@@ -223,7 +223,7 @@ function writeBlock(el: Y.XmlElement, people: People, doc: Y.Doc, pad = ''): str
 // ── Tables ────────────────────────────────────────────────────────────────
 
 const COL = (i: number): string => (i >= 26 ? COL(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
-type Table = { id: string | null; name: string; cols: { id: string; name: string; foot: string }[]; rows: { k: string; p: number; cells: string[] }[] };
+type Table = { id: string | null; name: string; cols: { id: string; name: string; foot: string }[]; rows: { k: string; p: number; cells: string[]; added?: boolean }[] };
 
 /** A table lives in the node and, once somebody has changed it, cell by cell in the shared map (see sheetStore.ts). */
 function tableOf(el: Y.XmlElement, doc: Y.Doc): Table | null {
@@ -299,11 +299,11 @@ function resultsOf(sheets: Y.XmlElement[], doc: Y.Doc): Map<Y.XmlElement, string
   return out;
 }
 
-function setCells(el: Y.XmlElement, doc: Y.Doc, cells: { cell: string; value: string }[]) {
-  const t = tableOf(el, doc);
-  if (!t) throw new Failed('This table can not be changed here.');
-  const map = doc.getMap<unknown>('sheets');
-  const local = t.id ? null : JSON.parse(String(attr(el, 'grid')));
+type Field = [key: string, value: unknown];
+/** What setting cells comes down to. `t` takes the changes along, for the next cells of the same table. */
+function cellFields(t: Table, cells: { cell: string; value: string }[]) {
+  const set: Field[] = [];
+  const old: Field[] = []; // what undo goes back to
   for (const { cell: at, value } of cells) {
     const m = /^([A-Z]{1,2})(\d{1,4})$/.exec(String(at).trim().toUpperCase());
     const ci = m ? [...m[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 : -1;
@@ -311,18 +311,32 @@ function setCells(el: Y.XmlElement, doc: Y.Doc, cells: { cell: string; value: st
     if (!t.cols[ci] || ri < -1 || ri > t.rows.length) throw new Failed(`There is no cell ${at}. New rows go right below the last one.`);
     const col = t.cols[ci];
     if (ri === t.rows.length) {
-      const k = 'r' + id16().slice(0, 8);
-      t.rows.push({ k, p: (t.rows.at(-1)?.p ?? 0) + 1, cells: [] });
-      if (local) local.rows.push({ k, cells: local.cols.map(() => ''), st: local.cols.map(() => null) });
-      else map.set(`${t.id}|r:${k}`, t.rows.at(-1)!.p);
+      const row = { k: 'r' + id16().slice(0, 8), p: (t.rows.at(-1)?.p ?? 0) + 1, cells: t.cols.map(() => ''), added: true };
+      t.rows.push(row);
+      set.push([`r:${row.k}`, row.p]);
+      old.push([`r:${row.k}`, null]);
     }
-    const v = String(value);
-    if (local) {
-      if (ri < 0) local.cols[ci].name = v;
-      else local.rows[ri].cells[ci] = v;
-    } else map.set(ri < 0 ? `${t.id}|a:${col.id}:name` : `${t.id}|v:${t.rows[ri].k}:${col.id}`, v);
+    const row = t.rows[ri];
+    const key = ri < 0 ? `a:${col.id}:name` : `v:${row.k}:${col.id}`;
+    if (!row?.added) old.push([key, ri < 0 ? col.name : row.cells[ci]]);
+    set.push([key, String(value)]);
+    if (ri < 0) col.name = String(value);
+    else row.cells[ci] = String(value);
   }
-  if (local) el.setAttribute('grid', JSON.stringify(local));
+  return { set, old };
+}
+
+/** A table nobody has changed yet lives in the node only. */
+function setInNode(el: Y.XmlElement, set: Field[]) {
+  const grid = JSON.parse(String(attr(el, 'grid')));
+  const at = (id: string) => grid.cols.findIndex((c: { id?: string }, n: number) => String(c.id ?? n) === id);
+  for (const [key, value] of set) {
+    const [kind, a, b] = key.split(':');
+    if (kind === 'r') grid.rows.push({ k: a, cells: grid.cols.map(() => ''), st: grid.cols.map(() => null) });
+    else if (kind === 'a') grid.cols[at(a)].name = value;
+    else grid.rows.find((r: { k?: string }, n: number) => String(r.k ?? n) === a).cells[at(b)] = value;
+  }
+  el.setAttribute('grid', JSON.stringify(grid));
 }
 
 const NUMBER = /^-?\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?\s*(€|%)?$/;
@@ -337,7 +351,10 @@ function readTable(lines: string[], name: string): Block {
   const cols = head.map((h, i) => {
     const values = rows.map((r) => r[i]).filter(Boolean);
     const numbers = values.length > 0 && values.every((v) => v.startsWith('=') || NUMBER.test(v));
-    return { name: h, align: numbers && i > 0 ? 'right' : 'left', fmt: numbers ? (values.some((v) => v.includes('€')) ? 'eur' : 'number') : 'text' };
+    const eur = values.some((v) => v.includes('€'));
+    // As wide as the content, like a double click on the edge of the column. Amounts get cents and dots, a formula is about an amount
+    const longest = Math.max(h.length + 1, ...rows.map((r) => (r[i].startsWith('=') ? 11 : r[i].length + (numbers && eur ? 5 : 0))));
+    return { name: h, align: numbers && i > 0 ? 'right' : 'left', fmt: numbers ? (eur ? 'eur' : 'number') : 'text', w: Math.max(88, Math.min(360, Math.round(longest * 8.4 + 28))) };
   });
   const foot = cols.map((c, i) => (!total ? '' : c.fmt !== 'text' && NUMBER.test(total[i]) ? null : total[i]));
 
@@ -615,7 +632,7 @@ const toBase64 = (bytes: Uint8Array) => {
   return btoa(s);
 };
 
-type Op = { action: 'replace' | 'insert' | 'delete' | 'cells'; block?: string; after?: string; text?: string; cells?: { cell: string; value: string }[] };
+type Op = { action: 'replace' | 'insert' | 'delete' | 'cells'; block?: string; after?: string; text?: string; cells?: { cell: string; value: string }[]; fields?: Field[] };
 
 class Page {
   readonly doc = new Y.Doc();
@@ -696,7 +713,12 @@ class Page {
     if (op.action === 'cells') {
       if (list[i].nodeName !== 'sheet') throw new Failed('Cells can only be set in tables.');
       if (!op.cells?.length) throw new Failed('No cells given.');
-      return setCells(list[i], this.doc, op.cells);
+      const el = list[i];
+      const id = tableOf(el, this.doc)?.id;
+      if (!id) return setInNode(el, op.fields!);
+      for (const [key, value] of op.fields!) this.doc.getMap('sheets').set(`${id}|${key}`, value);
+      // Bring the copy in the page up to date as well, or the next device that opens it does so in the name of its user
+      return el.setAttribute('grid', new SheetStore(this.doc).copy(String(attr(el, 'grid'))));
     }
     if (FIXED.includes(list[i].nodeName)) throw new Failed('Tables and charts can not be replaced or deleted here, only cells of tables can be set. Ask the person to do it in Kauz.');
     if (op.action === 'delete') {
@@ -715,16 +737,25 @@ class Page {
   }
 
   /** All changes or none. Returns what has to be saved, and how to take it back. */
-  edit(run: () => void) {
+  edit(run: () => void, first?: () => void) {
     const before = tasksIn(this.doc);
+    const early: Uint8Array[] = [];
+    const note = (u: Uint8Array) => early.push(u);
+    this.doc.on('update', note);
+    if (first) this.doc.transact(first);
+    this.doc.off('update', note);
     const me = Symbol('claude');
     const undo = new Y.UndoManager([this.root, this.doc.getMap('sheets')], { trackedOrigins: new Set([me]), captureTimeout: 1e9 });
     let updates: Uint8Array[] = [];
     const collect = (u: Uint8Array) => updates.push(u);
     this.doc.on('update', collect);
-    this.doc.transact(run, me);
+    this.doc.transact(() => {
+      run();
+      // The editor wants an empty line after a table at the end. Otherwise whoever only looks at the page would add it
+      if (this.kind === 'doc' && elements(this.root).at(-1)?.nodeName !== 'paragraph') this.root.insert(this.root.length, [new Y.XmlElement('paragraph')]);
+    }, me);
     if (!updates.length) throw new Failed('Nothing has changed.');
-    const data = toBase64(Y.mergeUpdates(updates));
+    const data = toBase64(Y.mergeUpdates([...early, ...updates]));
     const after = tasksIn(this.doc);
     updates = [];
     undo.undo();
@@ -740,12 +771,26 @@ class Page {
   /** Blocks are looked up before anything changes, so that all refs are those Claude has read. */
   applyAll(ops: Op[]) {
     const order = ops.map((op) => ({ op, el: op.block ? elements(this.root)[this.find(op.block)] : null, after: op.after && !['start', 'end'].includes(op.after) ? elements(this.root)[this.find(op.after)] : null }));
+    // Like in the app: the values from before go into the shared map first, so that taking it back finds them there
+    const tables = new Map<Y.XmlElement, Table>();
+    const base: Field[] = [];
+    for (const { op, el } of order) {
+      if (op.action !== 'cells' || el?.nodeName !== 'sheet' || !op.cells?.length) continue;
+      const t = tables.get(el) ?? tableOf(el, this.doc);
+      if (!t) throw new Failed('This table can not be changed here.');
+      tables.set(el, t);
+      const { set, old } = cellFields(t, op.cells);
+      op.fields = set;
+      if (t.id) base.push(...old.map(([key, v]): Field => [`${t.id}|${key}`, v]));
+    }
+    const map = this.doc.getMap<unknown>('sheets');
+    const first = base.length ? () => base.forEach(([key, v]) => map.has(key) || map.set(key, v)) : undefined;
     return this.edit(() => {
       for (const { op, el, after } of order) {
         for (const x of [el, after]) if (x?._item?.deleted) throw new Failed('Two changes concern the same block.');
         this.apply({ ...op, block: el ? this.ref(el) : undefined, after: after ? this.ref(after) : op.after });
       }
-    });
+    }, first);
   }
   finish(id: string) {
     return this.edit(() => {
@@ -771,10 +816,12 @@ const FORMAT = `Text is Markdown: ## and ### headings, **bold**, *italic*, ~~str
 Formulas in tables: row 1 is the header, so the first value is in row 2. =B2*C2, =SUMME(B2:B4), also MIN, MAX, MITTELWERT, ANZAHL and WENN(B2>5;1;0), another table with =Kosten!B2.
 Tasks: "- [ ] Text @Name {bis 2026-12-31}", person and date are optional. In minutes every line is a point of its own: "! Text" is a decision, "- [ ] Text @Name" a task, everything else a note.`;
 
+const NO_PAGE =
+  'There is no such page, or Claude has not been added to it. In Kauz, the lead of a group adds Claude to the group, and private pages are opened for Claude under "Teilen".';
 type Loaded = { id: string; title: string; kind: string; may: string; ended: boolean; updated_at: string; updates: string[]; people: Person[]; comments: { author: string; text: string; at: string }[] };
 async function load(tok: string, id: unknown): Promise<Loaded & { page: Page }> {
   const [p] = (await call('agent_read', { tok, ids: [String(id)] })) as Loaded[];
-  if (!p) throw new Failed('There is no such page, or Claude has not been added to it. In Kauz, the lead of a group adds Claude to the group, and private pages are opened for Claude under "Teilen".');
+  if (!p) throw new Failed(NO_PAGE);
   return { ...p, page: new Page(p.updates, p.kind, p.people) };
 }
 const note = (page: Page) => (page.unknown.size ? `\nNobody on this page is called ${[...page.unknown].map((n) => '@' + n).join(', ')}, so this stayed plain text.` : '');
@@ -925,6 +972,18 @@ const TOOLS: Tool[] = [
       const { data, tasks } = page.applyAll([{ action: 'insert', after: 'end', text: String(a.text ?? '') }]);
       const id = await call('agent_create', { tok, place: a.place, folder: a.folder ?? null, kind, title: String(a.title), data, tasks, summary: 'Seite angelegt' });
       return `Created "${a.title}" for ${person}, id ${id}. Opens in Kauz with kauz://${kind === 'proto' ? 'p' : 'd'}/${id}${note(page)}${calculated(new Page([data], kind, []))}`;
+    }
+  },
+  {
+    name: 'trash_page',
+    title: 'Eigene Seite in den Papierkorb',
+    description: 'Puts a page into the trash, where the person can restore it. Works only for pages you have created for this person, as long as nobody else has changed, commented or shared them. Use it only if the person asks for it. Pages can not be deleted for good here.',
+    inputSchema: object({ page: text('ID of the page') }, ['page']),
+    annotations: { ...WRITES, destructiveHint: true },
+    run: async (tok, a) => {
+      const title = await call('agent_trash', { tok, pid: String(a.page) });
+      if (title === null) throw new Failed(NO_PAGE);
+      return `"${title || 'Ohne Titel'}" is in the trash now. The person can restore it in Kauz.`;
     }
   },
   {

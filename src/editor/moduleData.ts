@@ -1,6 +1,6 @@
 // Daten von Balkendiagramm und Graph aus einer Tabelle – ohne Oberfläche, damit App und die
 // öffentliche Leseseite (web/s.html) dasselbe rechnen.
-import { isTextCol, LET, type Grid } from './sheetEngine';
+import { colIdx, de, eur, isTextCol, LET, pct, REFRE, type Grid, type Registry } from './sheetEngine';
 
 export type BarData = { id: string; title: string; sub: string; v1: string; v2: string; color: number };
 export type LineData = { id: string; name: string; color: number; values: string[] };
@@ -50,4 +50,33 @@ export function niceStep(range: number, n = 4) {
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
   const f = raw / p;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+
+/** The user's choice, otherwise euros as soon as a value is written with € or comes from a cell in that format. */
+export function barsUnit(s: { unit?: string; scale?: string }, bars: Pick<BarData, 'v1' | 'v2'>[], R: Registry): 'eur' | 'number' {
+  if (s.scale !== 'auto') return 'number';
+  if (s.unit === 'eur' || s.unit === 'number') return s.unit;
+  const isEur = (raw: string) => {
+    const v = String(raw ?? '').trim();
+    if (!v.startsWith('=')) return /€\s*$/.test(v);
+    // A share of two amounts is no amount
+    if (v.includes('/')) return false;
+    return Array.from(v.matchAll(REFRE())).some(([, name, col, row]) => {
+      const T = R.byName(name);
+      const ci = colIdx(col);
+      const r = Number(row);
+      return !!T && r >= 2 && r <= T.footRow && T.fmtOf(r - 2, ci, r === T.footRow) === 'eur';
+    });
+  };
+  return bars.some((b) => isEur(b.v1) || isEur(b.v2)) ? 'eur' : 'number';
+}
+
+/** Values and axis of a bar chart as text. */
+export function barsText(scale: string | undefined, unit: 'eur' | 'number', max: number) {
+  if (scale !== 'auto') return { value: (v: number) => pct(v * 100), axis: ['0 %', '25 %', '50 %', '75 %', '100 %'] };
+  const euro = unit === 'eur';
+  return {
+    value: (v: number) => (euro ? eur(v) : de(v, 2)),
+    axis: [0, 0.25, 0.5, 0.75, 1].map((f) => de(max * f, max * f < 10 ? 1 : 0) + (euro ? ' €' : ''))
+  };
 }

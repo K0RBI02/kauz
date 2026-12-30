@@ -6,12 +6,12 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
-Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql` and `019_agent.sql` from `backend/migrations`, in this order. For Claude, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
+Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql`, `019_agent.sql` and `020_agent_trash.sql` from `backend/migrations`, in this order. For Claude, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
 
 ### Added
 
 - Claude can work in Kauz, as a user of its own that everybody sees. Connect your Claude under Settings → Claude, then it reads, writes and creates pages and does tasks given to it with @Claude.
-- Claude only gets where it was added: by the lead of a group, or by you for a single private page. It never sees more than you do, and it can't share, invite or delete pages. In a company, the administration allows it first.
+- Claude only gets where it was added: by the lead of a group, or by you for a single private page. It never sees more than you do, and it can't share, invite or delete pages for good. Only pages nobody but Claude has worked on can it put into the trash. In a company, the administration allows it first.
 - Everything Claude changed is listed at the page, with the person it was for, and can be taken back.
 - Kauz for companies: when registering, choose between private person and company. A company account belongs to the company, private accounts stay as they are.
 - The administration of a company has an entrance of its own on the sign-in screen, always protected by an authenticator app. It invites people, sets up groups with folders, sets the rules and blocks accounts, but sees no documents.
@@ -23,9 +23,14 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - In the trash of a group, only its lead deletes pages for good. All others disappear after 30 days.
 - Invite somebody by mail while adding them to a meeting. Whoever cannot open the minutes yet can be let in right there.
 - Dictation understands "Beschluss …", "Aufgabe für Anna …" and names, also when they were written down a little differently.
+- Exports show in the footer when the page was changed last ("Stand 30.12.2026, 16:03 Uhr").
+- Bar charts show euros if the table does, or if you choose so with a right click.
 
 ### Fixed
 
+- Whoever only looks at a page made by Claude is no longer listed as having worked on it.
+- Words are no longer split in the middle at the end of a line.
+- A deadline is exported as a date only, without "in 3 days".
 - The start page says "is in it right now" only while somebody has the page open. Before, it stayed for up to 15 minutes after the last change.
 - Who is active right now is shown next to the mentions again, and disappears as soon as somebody closes Kauz.
 - When somebody works in a table or chart, the others see a frame with the name around it. Before, the cursor just disappeared.
