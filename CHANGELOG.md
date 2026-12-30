@@ -6,10 +6,13 @@ Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
 
 ## [Unreleased]
 
-Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql` and `018_group_leads.sql` from `backend/migrations`, in this order. Older versions of the app keep working.
+Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql` and `019_agent.sql` from `backend/migrations`, in this order. For Claude, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
 
 ### Added
 
+- Claude can work in Kauz, as a user of its own that everybody sees. Connect your Claude under Settings → Claude, then it reads, writes and creates pages and does tasks given to it with @Claude.
+- Claude only gets where it was added: by the lead of a group, or by you for a single private page. It never sees more than you do, and it can't share, invite or delete pages. In a company, the administration allows it first.
+- Everything Claude changed is listed at the page, with the person it was for, and can be taken back.
 - Kauz for companies: when registering, choose between private person and company. A company account belongs to the company, private accounts stay as they are.
 - The administration of a company has an entrance of its own on the sign-in screen, always protected by an authenticator app. It invites people, sets up groups with folders, sets the rules and blocks accounts, but sees no documents.
 - People from outside join a company as guests with the account they already have, also in several companies.

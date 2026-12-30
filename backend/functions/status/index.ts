@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
       return n ?? 0;
     };
     const [accounts, teams, pages, protocols, devices, active24h, edits24h] = await Promise.all([
-      count('profiles'),
+      count('profiles', (q) => q.neq('email', 'claude@agent.invalid')),
       count('workspaces', (q) => q.eq('kind', 'team')),
       count('pages', (q) => q.is('trash_at', null).eq('kind', 'doc')),
       count('pages', (q) => q.is('trash_at', null).eq('kind', 'proto')),

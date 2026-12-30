@@ -1,7 +1,7 @@
 // Tasks from checklists and minutes. What counts is the content of the page, the table is a copy of it for the inbox.
 import * as Y from 'yjs';
 import { db, now } from './db';
-import { changePage } from './pages';
+import { changePage, fromBase64 } from './pages';
 
 export type TaskItem = { id: string; text: string; done: boolean; assignee?: string | null; due?: string | null };
 
@@ -69,6 +69,27 @@ export async function syncTasks(pageId: string, workspaceId: string, userId: str
     for (const r of gone) await tx.execute('DELETE FROM tasks WHERE id = ?', [r.id]);
   });
   return [...twice];
+}
+
+/** The same as tasksOf, for a page that no editor has open. */
+export function tasksIn(doc: Y.Doc): TaskItem[] {
+  const walker = doc.getXmlFragment('default').createTreeWalker((n) => n instanceof Y.XmlElement && (n.nodeName === 'taskItem' || n.nodeName === 'line'));
+  const text = (el: Y.XmlElement | undefined) =>
+    (el?.toArray() ?? []).map((c) => (c instanceof Y.XmlText ? (c.toDelta() as { insert: string }[]).map((d) => d.insert).join('') : '')).join('').trim();
+  return ([...walker] as unknown as Y.XmlElement[]).flatMap((n): TaskItem[] => {
+    const at = (key: string) => (n.getAttribute(key) as string | undefined) ?? null;
+    if (n.nodeName === 'line') return at('id') && at('kind') === 'task' ? [{ id: at('id')!, text: text(n), done: !!at('done'), assignee: at('assignee') }] : [];
+    return at('cid') && (at('who') || at('due')) ? [{ id: at('cid')!, text: text(n.get(0) as Y.XmlElement), done: !!at('checked'), assignee: at('who'), due: at('due') }] : [];
+  });
+}
+
+/** Brings the table in line with the content after a change that did not come from the editor. */
+export async function refreshTasks(pageId: string, workspaceId: string, userId: string) {
+  const rows = await db.getAll<{ data: string }>('SELECT data FROM page_updates WHERE page_id = ?', [pageId]);
+  const doc = new Y.Doc();
+  for (const r of rows) Y.applyUpdate(doc, fromBase64(r.data));
+  await syncTasks(pageId, workspaceId, userId, tasksIn(doc));
+  doc.destroy();
 }
 
 /** Item of a checklist or line of minutes that belongs to a task. */

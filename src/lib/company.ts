@@ -73,7 +73,7 @@ export async function dropCompanyWish() {
 
 // Rules of the own company, kept for the time without a connection
 const RULES = 'kauz.company';
-type Rules = Pick<MyCompany, 'id' | 'public_links'>;
+type Rules = Pick<MyCompany, 'id' | 'public_links' | 'agents'>;
 const readRules = (): Rules | null => {
   try {
     return JSON.parse(localStorage.getItem(RULES) ?? 'null');
@@ -88,7 +88,7 @@ export function useRules(active: boolean): Rules | null {
     if (!active) return;
     myCompany().then(
       (c) => {
-        const r = c && { id: c.id, public_links: c.public_links };
+        const r = c && { id: c.id, public_links: c.public_links, agents: c.agents };
         localStorage.setItem(RULES, JSON.stringify(r));
         setRules(r);
       },
@@ -151,7 +151,7 @@ export const setAdmin = call<{ person: string; on_: boolean }>('company_admin_se
 export const setBlocked = call<{ person: string; on_: boolean }>('company_block');
 /** Ends being a guest. The account itself stays. */
 export const removeGuest = call<{ person: string }>('company_guest_remove');
-export const setCompany = call<{ name?: string; public_links?: boolean }>('company_set');
+export const setCompany = call<{ name?: string; public_links?: boolean; agents?: boolean }>('company_set');
 export const createGroup = call<{ name: string; leads: string[]; folders: string[] }, string>('group_create');
 export const renameGroup = call<{ ws: string; name: string }>('group_rename');
 export const deleteGroup = call<{ ws: string; target: string | null }, number>('group_delete');

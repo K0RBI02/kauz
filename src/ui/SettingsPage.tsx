@@ -34,6 +34,9 @@ import { deviceName, forgetTrustHere, supabase, trustThisDevice } from '../lib/s
 import { ensureNotify, isAndroid, isApp, isDesktopApp } from '../lib/system';
 import { AUTO_TRASH, deviceSetting, setAutoTrash } from '../lib/trash';
 import { invoke } from '@tauri-apps/api/core';
+import { AGENT_URL, agentLinks, cutAgentLink, linkName, useAgentReady, type AgentLink } from '../lib/agent';
+import { useRules } from '../lib/company';
+import { AgentRow } from './agent';
 import { RequestRow, useRequests } from './requests';
 import { getCfg, setCfg, SHARE_BASE } from './cfg';
 import { ago, go, href, toast, useWatch } from './hooks';
@@ -44,6 +47,7 @@ const TABS = [
   ['team', 'Team'],
   ['devices', 'Geräte'],
   ['app', 'Diese App'],
+  ['claude', 'Claude'],
   ['links', 'Öffentliche Links'],
   ['data', 'Daten']
 ] as const;
@@ -54,7 +58,9 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
   const [company] = useWatch<{ id: string }>("SELECT id FROM workspaces WHERE owner_id = ? AND kind = 'personal' AND company_id IS NOT NULL LIMIT 1", [
     ctx.userId
   ]);
-  const tabs = TABS.filter(([id]) => (id !== 'links' || SHARE_BASE) && (id !== 'team' || !company));
+  const agent = useAgentReady();
+  const rules = useRules(!!company);
+  const tabs = TABS.filter(([id]) => (id !== 'links' || SHARE_BASE) && (id !== 'team' || !company) && (id !== 'claude' || (agent && (!company || rules?.agents))));
   const cur = tabs.some(([id]) => id === tab) ? tab : 'account';
   return (
     <>
@@ -81,6 +87,7 @@ export function SettingsBody({ tab, ctx }: { tab: string; ctx: Ctx }) {
           {cur === 'team' && <Team ctx={ctx} />}
           {cur === 'devices' && <Devices ctx={ctx} />}
           {cur === 'app' && <AppTab />}
+          {cur === 'claude' && <Claude />}
           {cur === 'links' && <Links />}
           {cur === 'data' && <Data ctx={ctx} />}
         </section>
@@ -530,6 +537,54 @@ const failed = (e: unknown) => {
   return /could not find the function|does not exist/i.test(m) ? 'Dafür fehlt auf dem Server noch die Datei 007_teams.sql.' : m;
 };
 
+// ── Claude ────────────────────────────────────────────────────────────────
+
+function Claude() {
+  const [links, setLinks] = useState<AgentLink[]>([]);
+  const load = () => agentLinks().then(setLinks, () => undefined);
+  useEffect(() => {
+    load();
+    // Connecting happens in the browser, this shows it when coming back
+    window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
+  }, []);
+  return (
+    <>
+      <Head>Claude</Head>
+      <div className="set-list">
+        <Row label="Adresse" hint="In Claude unter Einstellungen → Connectors als eigenen Connector eintragen">
+          <button
+            className="kb st-sbtn"
+            onClick={() =>
+              navigator.clipboard.writeText(AGENT_URL).then(
+                () => toast('Adresse kopiert.'),
+                () => toast(AGENT_URL)
+              )
+            }
+          >
+            Kopieren
+          </button>
+        </Row>
+        {links.map((l) => (
+          <Row key={l.id} label={linkName(l)} hint={`Verbunden seit ${new Date(l.created_at).toLocaleDateString('de-DE')} · zuletzt ${ago(l.last_at)}`}>
+            <button
+              className="kb st-sbtn danger"
+              onClick={() =>
+                cutAgentLink(l.id).then(
+                  () => (toast('Getrennt.'), load()),
+                  (e) => toast(`Das hat nicht geklappt: ${failed(e)}`)
+                )
+              }
+            >
+              Trennen
+            </button>
+          </Row>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function Team({ ctx }: { ctx: Ctx }) {
   const teams = useWatch<TeamRow>(
     `SELECT w.id, w.name, m.role AS my_role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
@@ -598,6 +653,7 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
     [team.id]
   );
   const [pages] = useWatch<{ n: number }>('SELECT count(*) AS n FROM pages WHERE workspace_id = ?', [team.id]);
+  const [area] = useWatch<{ agent: number | null }>('SELECT agent FROM workspaces WHERE id = ?', [team.id]);
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [emails, setEmails] = useState('');
   const [role, setRoleDraft] = useState<'editor' | 'viewer'>('editor');
@@ -744,6 +800,7 @@ function TeamBlock({ team, ctx }: { team: TeamRow; ctx: Ctx }) {
           );
         })}
 
+        <AgentRow ws={team.id} on={!!area?.agent} may={owner} company={false} className="set-row2" />
         {invites?.map((i) => (
           <div key={i.id} className="set-row2">
             <span className="set-who">
