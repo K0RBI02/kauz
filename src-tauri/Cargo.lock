@@ -2613,7 +2613,7 @@ dependencies = [
 
 [[package]]
 name = "kauz"
-version = "0.2.600"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "futures",

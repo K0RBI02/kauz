@@ -1,5 +1,5 @@
 # Kauz – Builds für Linux, Windows und Android.
-# Start: Tag pushen (git tag v0.2.0 && git push --tags) oder unter Actions → Release → „Run workflow“.
+# Start: Tag pushen (git tag v0.2.7.1 && git push --tags) oder unter Actions → Release → „Run workflow“.
 # Ergebnis: ein Entwurf unter Releases mit .AppImage/.deb/.rpm, .msi/.exe und .apk.
 #
 # Nötige Repository-Secrets (Settings → Secrets and variables → Actions):
@@ -38,11 +38,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # The version lives in package.json. A release tag has to match it.
+      # The version is in the file VERSION. A release tag has to match it.
       - name: Check version
         run: |
-          V=$(node -p "require('./package.json').version")
-          grep -qx "version = \"$V\"" src-tauri/Cargo.toml || { echo "Cargo.toml does not match $V"; exit 1; }
+          V=$(node scripts/version.mjs)
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$V" ]; then
             echo "Tag $GITHUB_REF_NAME does not match version $V"; exit 1
           fi
@@ -53,7 +52,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          V=$(node -p "require('./package.json').version")
+          V=$(node scripts/version.mjs)
           TAG="v$V"
           # Every build has a version of its own, so a version that has files already is never built again.
           # Publishing a draft creates its tag, which starts this workflow once more: nothing to do then.
@@ -61,7 +60,7 @@ jobs:
             --jq "[.[] | select(.tag_name==\"$TAG\")][0] // empty | \"\(.id) \(.assets | length)\"")" || true
           if [ "${FILES:-0}" -gt 0 ]; then
             if [ "$GITHUB_REF_TYPE" = "tag" ]; then echo "$V is built already"; exit 0; fi
-            echo "$V is built already. Raise the version first: feature = MINOR, bug fix = PATCH."; exit 1
+            echo "$V is built already. Raise it in VERSION first: RELEASE.MAJOR.FEATURE.PATCH."; exit 1
           fi
           if [ -z "$ID" ]; then
             ID=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
@@ -111,11 +110,8 @@ jobs:
 
       - run: npm ci
 
-      - name: Version and date for the Linux software center
-        shell: bash
-        run: |
-          V=$(node -p "require('./package.json').version")
-          sed -i -e "s/@VERSION@/$V/g" -e "s/@DATE@/$(date -u +%F)/" src-tauri/linux/dev.k0rbi02.kauz.metainfo.xml
+      - name: Put the version into the build
+        run: node scripts/version.mjs apply
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -169,13 +165,18 @@ jobs:
 
       - run: npm ci
 
-      # Android compares only the internal version code. Derived from the version it would collide
-      # from 0.1.1000 on (same code as 0.2.0), so it counts up with every build instead.
+      - name: Put the version into the build
+        run: node scripts/version.mjs apply
+
+      # Android compares only the internal version code. It counts up with every build.
       - name: Android version code
         run: |
           node -e "const f='src-tauri/tauri.conf.json',fs=require('fs'),c=JSON.parse(fs.readFileSync(f));c.bundle.android={...c.bundle.android,versionCode:2000+${{ github.run_number }}};fs.writeFileSync(f,JSON.stringify(c,null,2))"
       - name: Android-Projekt erzeugen
         run: npm run tauri android init -- --ci
+
+      - name: Version shown by Android
+        run: sed -i "s/versionName = .*/versionName = \"$(node scripts/version.mjs)\"/" src-tauri/gen/android/app/build.gradle.kts
 
       - name: App-Symbol (Kauz-Logo statt Tauri-Standard)
         run: cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
@@ -226,6 +227,24 @@ jobs:
         run: |
           # Den Entwurf hat der Job „release“ schon angelegt
           gh release upload "$TAG" out/*.apk --clobber || echo "Kein Release: APK liegt unten bei den Artifacts" 
+
+  # The files are named after the number for the installers: put the version in instead
+  names:
+    needs: [release, desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES: repos/${{ github.repository }}/releases
+        run: |
+          FROM=$(node scripts/version.mjs installer)
+          TO=$(node scripts/version.mjs)
+          gh api "$RELEASES/${{ needs.release.outputs.id }}/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' |
+          while read -r ID NAME; do
+            NEW="${NAME//$FROM/$TO}"
+            if [ "$NEW" != "$NAME" ]; then gh api -X PATCH "$RELEASES/assets/$ID" -f name="$NEW" --jq .name; fi
+          done
 
   # A failed build must not block its version: remove the incomplete draft
   tidy:

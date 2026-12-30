@@ -146,15 +146,15 @@ The **debug panel** shows the connection status, the upload queue, the time of t
 
 `.github/workflows/release.yml` builds Windows (`.msi`/`.exe`), Linux (`.AppImage`/`.deb`/`.rpm`) and Android (`.apk`) and stores everything as a **draft** under **Releases**. Drafts are not visible to the public.
 
-To start: push a tag (`git tag v0.2.0 && git push origin v0.2.0`) or use **Actions → Release → Run workflow** on any branch. The draft is called after its version, publishing it sets the tag.
+To start: push a tag (`git tag v0.2.7.1 && git push origin v0.2.7.1`) or use **Actions → Release → Run workflow** on any branch. The draft is called after its version, publishing it sets the tag.
 
 ### Version numbers
 
-`RELEASE.MAJOR.MINORPATCH`, the patch always has two digits: `0.2.0`, then `0.2.1` (patch 1), `0.2.100` (minor 1), `0.2.254` (minor 2, patch 54). `RELEASE` stays 0 during the beta. When a part goes up, everything behind it starts at 0 again.
+`RELEASE.MAJOR.FEATURE.PATCH`, e.g. `0.2.7.0` for a new feature and `0.2.7.1` for the fixes after it. `RELEASE` stays 0 during the beta, `MAJOR` is a big update. When a part goes up, everything behind it starts at 0 again.
 
-The version is set in `package.json` (Tauri reads it from there) and has to be the same in `src-tauri/Cargo.toml`. A release tag must match it, otherwise the build stops. Android's internal version code is separate and counts up with every build.
+The version is in the file `VERSION` and nowhere else. The release workflow puts it into the build (`node scripts/version.mjs apply`). A release tag must match it, otherwise the build stops. Installers accept only three numbers and only install over a lower one, so they get `0.2.701` for `0.2.7.1` (the patch goes up to 99). This number exists only during the build, but the `.msi`, `.deb` and `.rpm` package details show it. Android's internal version code is separate and counts up with every build.
 
-Every build has a version of its own. Raise it on the branch before building: a feature raises MINOR, a bug fix PATCH, also when a build is fixed after testing. A version that was built already is refused.
+Every build has a version of its own. Raise it in `VERSION` on the branch before building: a feature raises FEATURE, a bug fix PATCH, also when a build is fixed after testing. A version that was built already is refused.
 
 ### Checks
 
@@ -320,7 +320,7 @@ After running it, trusted devices may ask for the second factor once more. The S
 ```json
 {
   "service": "kauz", "status": "ok", "ok": true, "checked_at": "…",
-  "app_version": "v0.2.0", "app_released_at": "…",
+  "app_version": "v0.2.7.1", "app_released_at": "…",
   "database_ok": true, "database_ms": 41, "login_ok": true, "login_ms": 39, "sync_ok": true, "sync_ms": 23,
   "accounts": 2, "teams": 0, "documents": 5, "protocols": 3, "devices": 2, "devices_active_24h": 2, "edits_24h": 181
 }

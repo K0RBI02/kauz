@@ -2,7 +2,6 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Kauz",
   "mainBinaryName": "kauz",
-  "version": "../package.json",
   "identifier": "dev.k0rbi02.kauz",
   "build": {
     "beforeDevCommand": "npm run dev",
