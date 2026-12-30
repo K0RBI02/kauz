@@ -222,7 +222,7 @@ function writeBlock(el: Y.XmlElement, people: People, doc: Y.Doc, pad = ''): str
 // ── Tables ────────────────────────────────────────────────────────────────
 
 const COL = (i: number): string => (i >= 26 ? COL(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
-type Table = { id: string | null; name: string; cols: { id: string; name: string; foot: string | null }[]; rows: { k: string; p: number; cells: string[] }[] };
+type Table = { id: string | null; name: string; cols: { id: string; name: string; foot: string }[]; rows: { k: string; p: number; cells: string[] }[] };
 
 /** A table lives in the node and, once somebody has changed it, cell by cell in the shared map (see sheetStore.ts). */
 function tableOf(el: Y.XmlElement, doc: Y.Doc): Table | null {
@@ -245,7 +245,7 @@ function tableOf(el: Y.XmlElement, doc: Y.Doc): Table | null {
   };
   const cols = places('c', g.cols, 'id').map(([id]) => {
     const i = g.cols.findIndex((c: { id?: string }, n: number) => String(c.id ?? n) === id);
-    return { id, i, name: String(get(`a:${id}:name`, g.cols[i]?.name) ?? ''), foot: (get(`a:${id}:foot`, g.foot?.[i]) ?? null) as string | null };
+    return { id, i, name: String(get(`a:${id}:name`, g.cols[i]?.name) ?? ''), foot: String(get(`a:${id}:foot`, g.foot?.[i]) ?? (get(`a:${id}:fmt`, g.cols[i]?.fmt) === 'text' ? '' : '(sum)')) };
   });
   const rows = places('r', g.rows, 'k').map(([k, p]) => {
     const r = g.rows.find((x: { k?: string }, n: number) => String(x.k ?? n) === k);
@@ -266,7 +266,7 @@ function writeSheet(el: Y.XmlElement, doc: Y.Doc): string {
     `|${'---|'.repeat(t.cols.length + 1)}`,
     row('1', t.cols.map((c) => c.name)),
     ...t.rows.map((r, i) => row(String(i + 2), r.cells)),
-    ...(t.cols.some((c) => c.foot) ? [row('total', t.cols.map((c) => c.foot ?? ''))] : [])
+    ...(t.cols.some((c) => c.foot) ? [row('total', t.cols.map((c) => c.foot))] : [])
   ].join('\n');
 }
 
@@ -302,13 +302,17 @@ function readTable(lines: string[], name: string): Block {
   const split = (l: string) => l.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|').replace(/<br>/g, '\n').replace(/\*\*/g, ''));
   const [head, , ...body] = lines.map(split);
   const rows = body.map((r) => head.map((_h, i) => r[i] ?? ''));
+  // Kauz adds up by itself, but only where a total was meant
+  const total = rows.length > 1 && /^(summe|gesamt|total|sum)\b/i.test(rows.at(-1)![0]) ? rows.pop()! : null;
   const none = head.map(() => null);
   const cols = head.map((h, i) => {
     const values = rows.map((r) => r[i]).filter(Boolean);
     const numbers = values.length > 0 && values.every((v) => v.startsWith('=') || NUMBER.test(v));
     return { name: h, align: numbers && i > 0 ? 'right' : 'left', fmt: numbers ? (values.some((v) => v.includes('€')) ? 'eur' : 'number') : 'text' };
   });
-  return { name: 'sheet', attrs: { grid: JSON.stringify({ name, cols, rows: rows.map((cells) => ({ k: 'r' + id16().slice(0, 8), cells, st: none })), foot: none, footSt: none, headSt: none, note: '' }) } };
+  const foot = cols.map((c, i) => (!total ? '' : c.fmt !== 'text' && NUMBER.test(total[i]) ? null : total[i]));
+
+  return { name: 'sheet', attrs: { grid: JSON.stringify({ name, cols, rows: rows.map((cells) => ({ k: 'r' + id16().slice(0, 8), cells, st: none })), foot, footSt: none, headSt: none, note: '' }) } };
 }
 
 // ── Text into blocks ──────────────────────────────────────────────────────

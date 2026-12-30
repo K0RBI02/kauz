@@ -1,6 +1,7 @@
 // Eingang: Anfragen, die auf eine Entscheidung warten (Team-Einladungen, Anmelde-Codes für andere Geräte)
 import { useEffect, useState } from 'react';
 import { answerTeamInvite, approveRequest, issueCode, myTeamInvites, rejectRequest, type MyInvite } from '../lib/team';
+import { answerConnect, useConnectRequest, type ConnectRequest } from '../lib/agent';
 import { deviceName } from '../lib/sync';
 import { useGroupNotices, type Notice } from './group';
 import { ago, toast, ts, useWatch } from './hooks';
@@ -34,7 +35,7 @@ export async function pickNumber(id: string, n: number) {
   );
 }
 
-export type Req = { key: string; type: 'team'; inv: MyInvite } | { key: string; type: 'login'; req: AuthReq } | { key: string; type: 'notice'; note: Notice; read: () => void };
+export type Req = { key: string; type: 'team'; inv: MyInvite } | { key: string; type: 'login'; req: AuthReq } | { key: string; type: 'agent'; con: ConnectRequest } | { key: string; type: 'notice'; note: Notice; read: () => void };
 
 const ROLE: Record<string, string> = { owner: 'verwalten', editor: 'bearbeiten', viewer: 'kommentieren' };
 
@@ -55,6 +56,7 @@ export function useRequests(userId: string): { items: Req[]; reload: () => void 
   }, [userId]);
 
   const notices = useGroupNotices(userId);
+  const con = useConnectRequest();
 
   const reqs = useWatch<AuthReq>(
     "SELECT id, device, created_at, num FROM auth_reqs WHERE user_id = ? AND status IN ('pending', 'shown', 'locked') ORDER BY created_at DESC",
@@ -66,6 +68,7 @@ export function useRequests(userId: string): { items: Req[]; reload: () => void 
 
   return {
     items: [
+      ...(con ? [{ key: 'c' + con.id, type: 'agent' as const, con }] : []),
       ...logins.map((req) => ({ key: 'a' + req.id, type: 'login' as const, req })),
       ...invites.map((inv) => ({ key: 'i' + inv.id, type: 'team' as const, inv })),
       ...notices.items.map((note) => ({ key: 'n' + note.key, type: 'notice' as const, note, read: () => notices.read(note.key) }))
@@ -99,7 +102,26 @@ export function RequestRow({ r, reload, mobile }: { r: Req; reload: () => void; 
   };
 
   let lead: string, text: string, meta: string, acts: React.ReactNode;
-  if (r.type === 'notice') {
+  if (r.type === 'agent') {
+    const { con } = r;
+    lead = con.name;
+    text = 'möchte sich mit deinem Kauz verbinden';
+    meta = `Nur bestätigen, wenn du das gerade selbst gestartet hast · zurück zu ${con.host}`;
+    acts = (
+      <>
+        <button className={mobile ? 'm-tap m-rq-b' : 'kb st-sbtn'} disabled={busy} onClick={() => run(() => answerConnect(con, false).then(() => toast('Abgelehnt.')))}>
+          Ablehnen
+        </button>
+        <button
+          className={mobile ? 'm-tap m-rq-b dark' : 'kb st-sbtn dark'}
+          disabled={busy}
+          onClick={() => run(() => answerConnect(con, true).then(() => toast(`${con.name} ist verbunden.`)))}
+        >
+          Verbinden
+        </button>
+      </>
+    );
+  } else if (r.type === 'notice') {
     lead = r.note.who || 'Jemand';
     text = `aus der Administration ist jetzt in „${r.note.group}“`;
     meta = ago(r.note.at);

@@ -13,6 +13,7 @@ import { SheetStore } from '../editor/sheetStore';
 import { parseGrid } from '../editor/sheetEngine';
 import { tasksOf } from '../editor/taskSync';
 import { fromBase64, toBase64 } from './pages';
+import { tasksIn } from './tasks';
 
 type Op = { action: string; block?: string; after?: string; text?: string; cells?: { cell: string; value: string }[] };
 type Saved = { data: string; undo: string | null; tasks: { id: string }[]; gone: string[] };
@@ -78,6 +79,7 @@ describe('text from Claude in a document', () => {
       { text: 'Beton bestellen', done: false, assignee: ANNA, due: '2026-12-31' },
       { text: 'Teil', done: false, assignee: 'claude', due: null }
     ]);
+    expect(tasksIn(doc)).toEqual(tasksOf(node));
   });
 
   it('reads the same again', () => {
@@ -200,6 +202,12 @@ describe('tables', () => {
       [['Material', 'text'], ['Menge', 'number'], ['Preis', 'eur']],
       [['Pfosten', '12', '1.234,50 €'], ['Tor', '1', '=B2*2']]
     ]);
+  });
+
+  it('only add up where a total was written', () => {
+    expect(gridOf(docOf(page)).foot).toEqual(['', '', '']);
+    const g = gridOf(docOf(write('| Material | Preis |\n|---|---|\n| Pfosten | 240 € |\n| Tor | 890 € |\n| **Summe** | 1.130 € |')));
+    expect([g.rows.length, g.foot]).toEqual([2, ['Summe', null]]);
   });
 
   it('take cells and new rows, also when others have worked in them', () => {

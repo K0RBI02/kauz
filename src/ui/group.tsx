@@ -1,6 +1,7 @@
 // Groups of a company in everyday use: who is in, and the lead adds and removes people right there.
 import { useEffect, useState } from 'react';
 import { addToGroup, groupLog, removeFromGroup, useColleagues } from '../lib/company';
+import { AgentRow } from './agent';
 import { toast, ts, useWatch } from './hooks';
 import { initial, tone } from './people';
 
@@ -46,6 +47,7 @@ type Row = { user_id: string; name: string; email: string; role: string };
 
 export function GroupMembers({ ws, userId }: { ws: string; userId: string }) {
   const members = useWatch<Row>('SELECT user_id, name, email, role FROM workspace_members WHERE workspace_id = ? ORDER BY role DESC, name', [ws]);
+  const [group] = useWatch<{ agent: number | null }>('SELECT agent FROM workspaces WHERE id = ?', [ws]);
   const colleagues = useColleagues(true);
   const [busy, setBusy] = useState(false);
   const lead = members.find((m) => m.user_id === userId)?.role === 'owner';
@@ -94,6 +96,7 @@ export function GroupMembers({ ws, userId }: { ws: string; userId: string }) {
           </div>
         );
       })}
+      <AgentRow ws={ws} on={!!group?.agent} may={lead} company />
       {lead && others.length > 0 && (
         <select
           className="set-field"

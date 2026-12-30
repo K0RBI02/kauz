@@ -9,6 +9,8 @@ import { useColleagues, useRules } from '../lib/company';
 import { mayLink, mayMove, ownsPage, type Area } from '../lib/groups';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
+import { AGENT_ID } from '../lib/agent';
+import { AgentLog, AgentRow } from './agent';
 import { createPortal } from 'react-dom';
 import { anchorOf, anchorText, blocksOf, domOf, findBlock, type Block } from '../editor/commentAnchor';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
@@ -391,7 +393,7 @@ export function ShareMenu({
   isOwner,
   ownerName
 }: {
-  page: { id: string; title?: string; workspace_id: string; ws_kind: string | null; folder_id?: string | null };
+  page: { id: string; title?: string; workspace_id: string; ws_kind: string | null; folder_id?: string | null; agent?: number | null };
   ctx: Ctx;
   /** Teilen (Personen, Team, Link) darf nur der Eigentümer der Seite; Export alle außer „kann lesen“ */
   isOwner: boolean;
@@ -691,6 +693,13 @@ export function ShareMenu({
                   </div>
                 );
               })}
+              <AgentRow
+                {...(page.ws_kind === 'team' ? { ws: page.workspace_id } : { page: page.id })}
+                on={!!page.agent}
+                may={page.ws_kind === 'team' ? me?.role === 'owner' : isOwner}
+                company={!!company}
+                className="kperson"
+              />
             </div>
             {page.ws_kind === 'team' && !company && me?.role === 'owner' && others.length > 0 && (
               <p style={{ margin: 0, fontSize: 12, color: '#6B6863' }}>
@@ -968,7 +977,7 @@ export function useAuthors(pageId: string, ownerId: string, ctx: Ctx) {
      GROUP BY a.user_id ORDER BY min(a.o)`,
     [pageId, ownerId, pageId, pageId]
   );
-  return rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.name || 'Jemand' }));
+  return rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.user_id === AGENT_ID ? 'Claude' : r.name || 'Jemand' }));
 }
 
 export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId: string; ctx: Ctx }) {
@@ -995,6 +1004,23 @@ export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId:
         )}
       </span>
       <span className="knames">{names}</span>
+    </span>
+  );
+}
+
+/** Only there if Claude has changed something on this page. */
+export function AgentChip({ page, userId, canEdit }: { page: { id: string; workspace_id: string }; userId: string; canEdit: boolean }) {
+  const pop = usePop();
+  const [n] = useWatch<{ n: number }>('SELECT count(*) AS n FROM page_updates WHERE page_id = ? AND created_by = ?', [page.id, AGENT_ID]);
+  if (!n?.n) return null;
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }}>
+      <button className="kb kchip" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open}>
+        Von Claude geändert
+      </button>
+      <KPop state={pop} label="Änderungen von Claude" style={{ left: 0, top: 'calc(100% + 6px)', width: 380, padding: 12, gap: 8, zIndex: 30 }}>
+        <AgentLog page={page} userId={userId} canEdit={canEdit} />
+      </KPop>
     </span>
   );
 }

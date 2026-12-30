@@ -206,6 +206,35 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `016_company_guests.sql` | External people are guests with an account of their own. From here on, the app shows companies. | – |
 | `017_company_leaving.sql` | Leaving a company: accounts are deleted 30 days after they were blocked, groups survive every account. | – |
 | `018_group_leads.sql` | The lead of a group has the rights of the owner on every page of the group. | – |
+| `019_agent.sql` | Claude as a user, connected through [MCP](#claude-019-mcp) | – |
+
+### Claude (019, MCP)
+
+Claude is a user of its own: visible, but nobody can sign in to it. Everybody connects their own Claude to it.
+
+**Setting it up**
+
+1. Run `019_agent.sql`.
+2. In Supabase, under **Edge Functions → Deploy a new function → Via Editor**, create a function `mcp`, name the file `index.ts`, paste `backend/functions/mcp/index.ts` and deploy. Then switch off **Verify JWT** in its details: the function checks its own keys. (Or with the CLI: `npx supabase functions deploy mcp --no-verify-jwt`, if the file is in `supabase/functions/mcp/`.)
+3. In Claude, add a custom connector with the address `https://<project>.supabase.co/functions/v1/mcp`. Kauz shows it under **Settings → Claude**. Leave the advanced fields empty.
+4. Click **Connect**. The browser opens Kauz, which asks whether you want this.
+
+Claude Code: `claude mcp add --transport http kauz https://<project>.supabase.co/functions/v1/mcp`, then `/mcp` to connect.
+
+**What it may do**
+
+- It reaches a page if it was added there **and** the person using it may open the page. It writes only where that person may write. Ended minutes are read-only.
+- The lead adds it to a group. In a private folder, the owner opens single pages for it. In a company, the administration allows it first; switching it off removes it everywhere.
+- It reads, searches, edits and creates pages and ticks off tasks. There is no function for sharing, inviting, managing, moving or deleting pages. Tables and charts can't be deleted, only cells set.
+- `@Claude` is an ordinary task. It is done when somebody asks their Claude for it.
+- Every change is listed at the page with the person it was for, and can be taken back for 30 days.
+
+**How it is protected**
+
+- The key Claude gets only works for this function, not for the API, sync or the account. The built-in OAuth server of Supabase is not used on purpose: its tokens have all rights of the person.
+- Keys last an hour and are renewed. Only their hashes are stored. A renewal key that is used twice cuts the connection.
+- Only Claude (claude.ai, Claude Code) can connect, and it gets the answer only at its own address.
+- The rules are in the functions `agent_…` of the database. `mcp` can call them, the app can't.
 
 ### Public links
 

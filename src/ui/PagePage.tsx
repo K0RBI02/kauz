@@ -14,10 +14,12 @@ import { go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './h
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
+import { AGENT, AGENT_HERE } from '../lib/agent';
 import { initial, tone } from './people';
 import { useKnownPeople } from './protoPeople';
 import type * as Y from 'yjs';
 import {
+  AgentChip,
   AuthorsChip,
   CommentLayer,
   CreatedChip,
@@ -36,6 +38,7 @@ type Row = {
   id: string;
   workspace_id: string;
   ws_kind: string | null;
+  agent: number | null;
   company: string | null;
   my_role: string | null;
   may_file: number;
@@ -60,7 +63,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   useScrollLine();
   usePresencePage(id);
   const [row] = useWatch<Row>(
-    `SELECT p.id, p.workspace_id, w.kind AS ws_kind, w.company_id AS company,
+    `SELECT p.id, p.workspace_id, w.kind AS ws_kind, w.company_id AS company, ${AGENT_HERE} AS agent,
             ${MY_ROLE} AS my_role, ${MAY_FILE} AS may_file,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
@@ -77,8 +80,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      UNION SELECT pm.user_id, pm.name, pm.email FROM page_members pm WHERE pm.page_id = ?`,
     [id, id]
   );
+  const withAgent = row?.agent ? [...members, AGENT] : members;
   const known = useKnownPeople(userId);
-  const everyone = [...members, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
+  const everyone = [...members, AGENT, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const sync = useSyncStatus();
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<LineInfo[]>([]);
@@ -227,7 +231,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                 setCompose={setCompose}
                 onAdd={(body, a) => addComment(row.id, userId, ctx.name, body, a)}
                 onResolve={(cid) => resolveComment(cid, true)}
-                people={members}
+                people={withAgent}
               />
             )}
             <Outline
@@ -240,6 +244,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               <div className="kmeta">
                 <CreatedChip id={row.id} created={row.created_at} isOwner={isOwner && canEdit} />
                 <AuthorsChip pageId={row.id} ownerId={row.owner_id} ctx={ctx} />
+                <AgentChip page={row} userId={userId} canEdit={canEdit} />
                 <DeadlineChip id={row.id} deadline={row.deadline} done={!!row.deadline_done} canEdit={canEdit && effMode === 'edit'} />
               </div>
               <div className="kdocbody">
@@ -251,7 +256,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   userName={ctx.name}
                   readOnly={readOnly || effMode !== 'edit'}
                   onReady={onReady}
-                  people={members}
+                  people={withAgent}
                 />
               </div>
               <PrintEnd />
@@ -268,7 +273,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   const startDoc = async () => {
     const nid = await protoToDoc({
       lines,
-      members,
+      members: withAgent,
       title: row.title,
       protoId: row.id,
       // With a share of just this page the document goes into the private area
@@ -379,6 +384,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             readOnly={!!row.trash_at || viewer}
             mayShare={isOwner}
           />
+          <div className="pr-agent">
+            <AgentChip page={row} userId={userId} canEdit={!readOnly} />
+          </div>
           <div style={{ marginTop: 18 }}>
             <ProtoEditor
               key={row.id}
@@ -388,7 +396,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               userName={ctx.name}
               readOnly={readOnly}
               onLines={setLines}
-              members={members}
+              members={withAgent}
               editorRef={protoApi}
               onDoc={onProtoDoc}
               startWriting

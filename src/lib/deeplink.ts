@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core';
+import { openConnectLink } from './agent';
 import { openJoinLink } from './company';
 import { openResetLink } from './reset';
 import { queueAction } from './system';
@@ -23,7 +24,7 @@ export async function listenDeepLinks(): Promise<() => void> {
           return;
         }
         if (/^kauz:\/\/\/?reset\b/.test(u.trim())) return openResetLink(u.trim());
-        if (openJoinLink(u)) return;
+        if (openJoinLink(u) || openConnectLink(u)) return;
         const r = routeOf(u);
         if (r) {
           location.hash = r;

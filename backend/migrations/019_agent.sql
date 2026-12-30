@@ -278,6 +278,21 @@ begin
   perform set_config('kauz.server', '', true);
 end $$;
 
+/** Switched off for a company: Claude leaves everywhere, so nobody finds it back in later without having added it. */
+create function public.agents_off_() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare prev text := current_setting('kauz.server', true);
+begin
+  if old.agents and not new.agents then
+    perform set_config('kauz.server', '1', true);
+    update public.pages p set agent = 0 from public.workspaces w where w.id = p.workspace_id and w.company_id = new.id and p.agent = 1;
+    update public.workspaces set agent = 0 where company_id = new.id and agent = 1;
+    perform set_config('kauz.server', coalesce(prev, ''), true);
+  end if;
+  return null;
+end $$;
+create trigger agents_off after update of agents on public.companies for each row execute function public.agents_off_();
+
 /** What Claude did on a page. How to take it back only for people who may write there. */
 create function public.agent_history(pid text) returns table (id uuid, person text, summary text, undo text, undone_at timestamptz, created_at timestamptz)
 language sql stable security definer set search_path = '' as $$
@@ -407,7 +422,7 @@ end $$;
 do $$
 declare f record;
 begin
-  for f in select p.oid::regprocedure as sig, p.proname as name from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'agent\_%' or p.proname = 'agents_allowed_') loop
+  for f in select p.oid::regprocedure as sig, p.proname as name from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'agent\_%' or p.proname like 'agents\_%') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     if f.name in ('agent_request', 'agent_answer', 'agent_links', 'agent_unlink', 'agent_group', 'agent_page', 'agent_history', 'agent_undone') then
       execute format('grant execute on function %s to authenticated', f.sig);
