@@ -1,6 +1,6 @@
 {
   "name": "kauz",
-  "version": "0.2.101",
+  "version": "0.2.600",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

@@ -1,6 +1,6 @@
 [package]
 name = "kauz"
-version = "0.2.101"
+version = "0.2.600"
 edition = "2021"
 
 [lib]
