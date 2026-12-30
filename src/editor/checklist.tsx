@@ -188,16 +188,24 @@ const svgPlus = (
   </svg>
 );
 
+/** Names at the checklist items, also where nobody can change them. */
+export function useChipNames(editor: Editor | null, people: Person[], me: string) {
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const m = chkMeta(editor);
+    m.people = people;
+    m.me = me;
+    editor.view.dispatch(editor.state.tr.setMeta('kchips', 1).setMeta('addToHistory', false));
+  }, [editor, people, me]);
+}
+
 export function ChecklistLayer({ editor, people, me }: { editor: Editor; people: Person[]; me: string }) {
   const [hov, setHov] = useState<{ pos: number; x: number; y: number; who: boolean; due: boolean } | null>(null);
   const [pop, setPop] = useState<{ pos: number; kind: 'who' | 'due'; x: number; y: number; up: boolean; left: boolean } | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
 
-  // Personen bekannt machen und Chips neu zeichnen
   useEffect(() => {
     const m = chkMeta(editor);
-    m.people = people;
-    m.me = me;
     m.open = (pos, kind, r) => {
       const H = kind === 'due' ? 390 : 230,
         W = kind === 'due' ? 290 : 200;
@@ -206,8 +214,7 @@ export function ChecklistLayer({ editor, people, me }: { editor: Editor; people:
       setHov(null);
       setPop({ pos, kind, x: Math.max(8, Math.round(left ? r.left : r.right - W)), y: Math.round(up ? window.innerHeight - r.top + 6 : r.bottom + 6), up, left });
     };
-    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('kchips', 1));
-  }, [editor, people, me]);
+  }, [editor]);
 
   useEffect(() => {
     const mv = (e: MouseEvent) => {

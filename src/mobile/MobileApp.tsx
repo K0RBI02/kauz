@@ -1,5 +1,5 @@
 import { PrintEnd } from '../ui/printEnd';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GroupMembers, Lock } from '../ui/group';
 import { agentOf, AGENTS, AGENTS_HERE, agentsIn } from '../lib/agents';
 import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
@@ -947,6 +947,8 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
         : { label: 'PRIVAT', bg: '#E7E7E3', ink: '#3F3C39' };
   const reader = row?.my_role === 'reader';
   const viewer = row?.my_role === 'viewer';
+  const known = useKnownPeople(ctx.userId);
+  const names = useMemo(() => [...AGENTS, ...known], [known]);
   const dn =
     row?.deadline && !row.deadline_done ? Math.round((new Date(row.deadline + 'T00:00:00').getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
   // Seite eines anderen Bereichs, die nur mit mir geteilt ist: kein eigener Ordner
@@ -1018,7 +1020,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     <span>{crumb}</span>
                   </div>
                   <div className="mbody">
-                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly mayUndo={!reader && !viewer} />
+                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly people={names} mayUndo={!reader && !viewer} />
                   </div>
                 </>
               )}

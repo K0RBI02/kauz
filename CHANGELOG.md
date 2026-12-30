@@ -34,6 +34,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 
 - Bar charts have round steps on the axis, and no line runs through the values any more.
 - Line charts show euros like bar charts do.
+- Documents on the phone show the names at tasks. Before, it said "Jemand".
 - An exported PDF carries the title of the page. Before, it was always called "Kauz".
 - Whoever only looks at a page made by Claude is no longer listed as having worked on it.
 - Words are no longer split in the middle at the end of a line.

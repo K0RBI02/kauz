@@ -12,7 +12,7 @@ import { usePageDoc, type Props } from '../editor/usePageDoc';
 import { migrateDoc } from '../editor/migrate';
 import { useTableCopies } from '../editor/tables';
 import { useUndo } from '../editor/undo';
-import { ChecklistLayer, type Person } from '../editor/checklist';
+import { ChecklistLayer, useChipNames, type Person } from '../editor/checklist';
 import { useTaskSync } from '../editor/taskSync';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { AgentMarks } from '../ui/agentMarks';
@@ -24,6 +24,8 @@ export function Editor(props: EProps) {
   if (!loaded) return <div className="kbody" aria-busy="true" />;
   return <LoadedEditor key={props.pageId} ydoc={ydoc} awareness={awareness} readOnly={!!props.readOnly} mayUndo={props.mayUndo ?? !props.readOnly} onReady={props.onReady} people={props.people} ids={props} />;
 }
+
+const NOBODY: Person[] = [];
 
 const ALIGNS = [
   ['left', 'Linksbündig', 'M4 6h16M4 10h10M4 14h16M4 18h10'],
@@ -62,6 +64,7 @@ function LoadedEditor({
     },
     [ydoc]
   );
+  useChipNames(editor, people ?? NOBODY, ids.userId);
   useTableCopies(editor);
   useUndo(editor);
   useEffect(() => {
