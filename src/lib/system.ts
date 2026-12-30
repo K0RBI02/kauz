@@ -116,6 +116,16 @@ export async function notify(title: string, body: string) {
   n.sendNotification({ title, body });
 }
 
+/** The web view writes the title of the document into the PDF, so it is the one of the page meanwhile. */
+function named(title: string, done: () => void): () => void {
+  const before = document.title;
+  document.title = title || 'Kauz';
+  return () => {
+    document.title = before;
+    done();
+  };
+}
+
 /**
  * Seite drucken oder als PDF speichern. Am PC das Druckfenster des Browsers, unter Android
  * der Druckdienst des Systems (dort gibt es „Als PDF speichern“ und echte Drucker).
@@ -123,8 +133,9 @@ export async function notify(title: string, body: string) {
  */
 export async function printPage(title: string) {
   // bei Trennern: erst fragen, welche Abschnitte mit sollen
-  const done = await prepareParts('Drucken');
-  if (!done) return;
+  const ready = await prepareParts('Drucken');
+  if (!ready) return;
+  const done = named(title, ready);
   if (isApp() && isAndroid()) {
     try {
       await invoke('plugin:dictate|print_page', { title: title || 'Kauz' });
@@ -151,8 +162,9 @@ export async function printPage(title: string) {
 
 /** Seite direkt als PDF in „Downloads“ speichern und öffnen, ohne Druckdialog (Android, Windows, Linux). Gibt den Dateinamen zurück. */
 export async function savePdf(title: string, onStart?: () => void): Promise<string | null> {
-  const done = await prepareParts('PDF speichern');
-  if (!done) return null;
+  const ready = await prepareParts('PDF speichern');
+  if (!ready) return null;
+  const done = named(title, ready);
   onStart?.();
   try {
     if (isApp() && isAndroid()) {
