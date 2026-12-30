@@ -6119,16 +6119,29 @@ body.chrome .st-hdr {
   .kmeta.print-only {
     display: flex !important;
   }
+  .screen-only {
+    display: none !important;
+  }
+  .kdue {
+    background: #e7e7e3 !important;
+    color: #55524e !important;
+  }
   .print-end {
     display: none !important;
   }
   .webkitgtk .print-end {
-    display: block !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
     margin-top: 28pt;
     padding-top: 10pt;
     border-top: 0.5pt solid #d6d5d0;
     font-size: 11pt;
     color: #1f1e1d;
+  }
+  .print-end span:last-child {
+    font-size: 7.5pt;
+    color: #716d67;
   }
   .kart h1.title,
   .pr-main h1.title,

@@ -1,3 +1,4 @@
+import { PrintEnd } from '../ui/printEnd';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GroupMembers, Lock } from '../ui/group';
 import { AGENT, AGENT_HERE } from '../lib/agent';
@@ -789,11 +790,12 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
     company: string | null;
     n: number;
     created_at: string;
+    updated_at: string;
     owner_id: string;
     my_role: string | null;
     in_ws: number;
   }>(
-    `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, w.company_id AS company, p.created_at, p.owner_id,
+    `SELECT p.title, p.workspace_id, f.name AS folder, p.deadline, p.deadline_done, w.kind AS ws_kind, w.company_id AS company, p.created_at, p.updated_at, p.owner_id,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id) AS n,
             ${MY_ROLE} AS my_role,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
@@ -970,6 +972,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
             <div ref={page} className="mpage" style={{ width: PAGE_W, transform: `scale(${z})` }}>
               {row && (
                 <>
+                  <PrintEnd updated={row.updated_at} />
                   <h1 className="mpage-t">{row.title || 'Ohne Titel'}</h1>
                   {/* Druck/PDF: Kopf wie am Rechner (Erstellt, Beteiligte, Frist) */}
                   <div className="kmeta print-only">
@@ -1217,6 +1220,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     folder: string | null;
     trash_at: string | null;
     created_at: string;
+    updated_at: string;
     owner_id: string;
     my_role: string | null;
     in_ws: number;
@@ -1224,7 +1228,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     company: string | null;
     agent: number | null;
   }>(
-    `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.owner_id,
+    `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.updated_at, p.owner_id,
             ${MY_ROLE} AS my_role, w.kind AS ws_kind, w.company_id AS company, ${AGENT_HERE} AS agent,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
@@ -1477,6 +1481,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
           </div>
         )}
         <ProtoSummary lines={lines} nameOf={nameOf} />
+        <PrintEnd updated={row.updated_at} />
       </main>
     </div>
   );

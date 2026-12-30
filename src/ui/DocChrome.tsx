@@ -1015,7 +1015,7 @@ export function AgentChip({ page, userId, canEdit }: { page: { id: string; works
   const [n] = useWatch<{ n: number }>('SELECT count(*) AS n FROM page_updates WHERE page_id = ? AND created_by = ?', [page.id, AGENT_ID]);
   if (!n?.n) return null;
   return (
-    <span style={{ position: 'relative', display: 'inline-flex' }}>
+    <span className="screen-only" style={{ position: 'relative', display: 'inline-flex' }}>
       <button className="kb kchip" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open}>
         Von Claude geändert
       </button>
@@ -1053,7 +1053,7 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
     <span style={{ position: 'relative', display: 'inline-flex' }}>
       {chip ? (
         <button
-          className="kb kchip"
+          className="kb kchip kdue"
           onClick={pop.toggle}
           disabled={!canEdit}
           aria-haspopup="dialog"
@@ -1070,8 +1070,16 @@ export function DeadlineChip({ id, deadline, done, canEdit }: { id: string; dead
               <path d="M5 12l5 5 9-10" />
             </svg>
           )}
-          <span style={{ textDecoration: done ? 'line-through' : undefined }}>{chip.label}</span>
-          {chip.rest && <span style={{ opacity: 0.75 }}>· {chip.rest}</span>}
+          <span className="screen-only" style={{ textDecoration: done ? 'line-through' : undefined }}>
+            {chip.label}
+          </span>
+          {chip.rest && (
+            <span className="screen-only" style={{ opacity: 0.75 }}>
+              · {chip.rest}
+            </span>
+          )}
+          {/* On paper „in 3 days“ would be wrong tomorrow */}
+          <span className="print-only">Frist {new Date(deadline + 'T00:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
         </button>
       ) : (
         <button className="kb kchip-add" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open} aria-label="Frist hinzufügen">

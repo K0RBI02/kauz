@@ -1,3 +1,4 @@
+import { PrintEnd } from './printEnd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Wordmark } from '../components/Wordmark';
 import { ownsPage } from '../lib/groups';
@@ -259,7 +260,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   people={withAgent}
                 />
               </div>
-              <PrintEnd />
+              <PrintEnd updated={row.updated_at} />
             </div>
           </article>
         </div>
@@ -403,6 +404,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             />
           </div>
           <ProtoSummary className="print-only" lines={lines} nameOf={(id) => assigneeName(id, everyone, userId)} />
+          <PrintEnd updated={row.updated_at} />
         </section>
         <ProtoSide lines={lines} members={everyone} meId={userId} />
       </main>
@@ -567,15 +569,5 @@ function Title({ id, title, readOnly, kind }: { id: string; title: string; readO
         if (e.key === 'Escape') ref.current?.blur();
       }}
     />
-  );
-}
-
-
-/** Linux (WebKitGTK) kann keine Fußzeile im Seitenrand drucken: dort steht das Logo am Ende. */
-function PrintEnd() {
-  return (
-    <div className="print-only print-end" aria-hidden="true">
-      <Wordmark className="wordmark" />
-    </div>
   );
 }
