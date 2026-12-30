@@ -1,8 +1,13 @@
+import { agentIcon } from './agentIcons';
+
 /**
  * Farben für Personen-Avatare. Jede Person hat überall dieselbe Farbe, fest aus ihrer ID –
  * auch für sich selbst (vorher war „du“ immer blau, dadurch sah jedes Konto blau aus).
  */
 const AGENT_ID = 'c1a0de00-0000-4000-8000-000000000001';
+const ICON = agentIcon('claude');
+/** Black belongs to agents. The icon covers the initial, which stays for screen readers. */
+const AGENT_TONE = ICON ? { bg: `${ICON} center / 62% no-repeat #1F1E1D`, fg: 'transparent' } : { bg: '#1F1E1D', fg: '#F2F3F1' };
 const TONES = [
   { bg: '#C9DDF2', fg: '#1F3B5C' }, // Blau
   { bg: '#F3DDB4', fg: '#5C3D0E' }, // Amber
@@ -22,7 +27,7 @@ const hash = (s: string) => {
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function tone(id: string, _meId?: string) {
-  if (id === AGENT_ID) return { bg: '#1F1E1D', fg: '#F2F3F1' };
+  if (id === AGENT_ID) return AGENT_TONE;
   return TONES[hash(id || '?') % TONES.length];
 }
 
