@@ -10,16 +10,16 @@ import source from '../../backend/functions/mcp/index.ts?raw';
 import { docSchema } from '../editor/docSchema';
 import { protoExtensions } from '../editor/proto';
 import { SheetStore } from '../editor/sheetStore';
-import { parseGrid } from '../editor/sheetEngine';
+import { calc, parseGrid } from '../editor/sheetEngine';
 import { tasksOf } from '../editor/taskSync';
 import { fromBase64, toBase64 } from './pages';
 import { tasksIn } from './tasks';
 
 type Op = { action: string; block?: string; after?: string; text?: string; cells?: { cell: string; value: string }[] };
 type Saved = { data: string; undo: string | null; tasks: { id: string }[]; gone: string[] };
-type Page = { doc: Y.Doc; blocks(): { ref: string; text: string }[]; text(): string; applyAll(ops: Op[]): Saved; finish(id: string): Saved };
+type Page = { doc: Y.Doc; blocks(): { ref: string; text: string }[]; text(): string; results(): string[]; applyAll(ops: Op[]): Saved; finish(id: string): Saved };
 const js = (await transformWithOxc(source.replace(/^import .*$/gm, ''), 'mcp.ts')).code;
-const Page = new Function('Deno', 'createClient', 'Y', `${js}\nreturn Page;`)({ env: { get: () => '' }, serve: () => undefined }, () => ({}), Y) as new (
+const Page = new Function('Deno', 'createClient', 'Y', 'calc', 'SheetStore', `${js}\nreturn Page;`)({ env: { get: () => '' }, serve: () => undefined }, () => ({}), Y, calc, SheetStore) as new (
   updates: string[],
   kind: string,
   people: { id: string; name: string }[]
@@ -198,7 +198,7 @@ describe('tables', () => {
     expect(parseGrid(json)).not.toBeNull();
     const g = gridOf(docOf(page));
     expect([g.name, g.cols.map((c) => [c.name, c.fmt]), g.rows.map((r) => r.cells)]).toEqual([
-      'Tabelle 1',
+      'Tabelle1',
       [['Material', 'text'], ['Menge', 'number'], ['Preis', 'eur']],
       [['Pfosten', '12', '1.234,50 €'], ['Tor', '1', '=B2*2']]
     ]);
@@ -215,7 +215,7 @@ describe('tables', () => {
     const doc = docOf(page);
     const store = new SheetStore(doc);
     const el = doc.getXmlFragment('default').get(0) as Y.XmlElement;
-    const id = store.newId('Tabelle 1', () => false);
+    const id = store.newId('Tabelle1', () => false);
     const raw = JSON.parse(el.getAttribute('grid')!);
     el.setAttribute('grid', JSON.stringify({ ...raw, id, cols: raw.cols.map((c: object, i: number) => ({ ...c, id: 'c' + i, p: i + 1 })), rows: raw.rows.map((r: object, i: number) => ({ ...r, p: i + 1 })) }));
     doc.getMap('sheets').set(`${id}|v:${raw.rows[0].k}:c1`, '15');
@@ -232,6 +232,23 @@ describe('tables', () => {
       expect(back.rows).toHaveLength(2);
       expect(back.rows[0].cells[2]).toBe('1.234,50 €');
     }
+  });
+
+  it('get a name that formulas can use, also one of their own', () => {
+    const p = open([write('Kosten je Teil:\nTable "Kosten"\n| Teil | Preis |\n|---|---|\n| Tor | 890 € |\n\nTabelle "Plan"\n\n| Teil | Menge |\n|---|---|\n| Tor | 2 |\n\n| Teil | Zusammen |\n|---|---|\n| Tor | =Kosten!B2*Plan!B2 |')]);
+    expect(p.blocks().map((b) => b.text.split('\n')[0].slice(0, 15))).toEqual(['Kosten je Teil:', 'Table "Kosten" ', 'Table "Plan" (r', 'Table "Tabelle1']);
+    expect(p.results()).toEqual(['Tabelle1: B2 = 1.780']);
+    const table = (name: string) => [{ action: 'insert', text: `Table "${name}"\n| A | B |\n|---|---|\n| x | 1 |` }];
+    expect(() => p.applyAll(table('kosten'))).toThrow(/already/);
+    expect(() => p.applyAll(table('Meine Kosten'))).toThrow(/no name/);
+  });
+
+  it('show what the formulas come to', () => {
+    const p = open([write('| Teil | Menge | Summe |\n|---|---|---|\n| Tor | 2 | =B2*890 |\n| Zaun | 3 | =B3/0 |\n| Text | 1 | =OJE( |')]);
+    expect(p.results()).toEqual(['Tabelle1: C2 = 1.780; C3 = #FEHLER; C4 = #FEHLER']);
+    expect(p.blocks()[0].text).toMatch(/\nResults: C2 = 1\.780/);
+    const total = open([write('| Teil | Preis |\n|---|---|\n| Tor | 890 € |\n| Zaun | 110 € |\n| Summe | 1 € |')]);
+    expect(total.results()).toEqual(['Tabelle1: total B = 1.000,00 €']);
   });
 
   it('can not be replaced or deleted', () => {

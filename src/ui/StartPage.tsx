@@ -34,7 +34,7 @@ type PageRow = {
   owner_name: string | null;
   ws_owner: string | null;
 };
-type Active = { id: string; name: string | null; page_id: string; team: number };
+type Active = { id: string; name: string | null; page_id: string };
 type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number; purge: number };
 type FolderRow = {
   id: string;
@@ -56,7 +56,8 @@ import type { Ctx } from './platform';
 import { mayManageFolders } from '../lib/groups';
 import { GroupMembers, Lock } from './group';
 import { initial, tone } from './people';
-import { useOnline, type Online } from '../lib/presence';
+import { useOnline, whoIsIn, type Online } from '../lib/presence';
+import { AGENT_ID } from '../lib/agent';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
 import { inboxItems, useInboxData } from './inbox';
@@ -107,7 +108,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     [deviceSetting(), userId, userId]
   );
   const inbox = useInboxData(userId, ctx.name);
-  // „gerade aktiv“: wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
+  // Wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
   const [since, setSince] = useState(() => new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16));
   useEffect(() => {
     const t = setInterval(() => setSince(new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16)), 60000);
@@ -115,23 +116,15 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   }, []);
   const active = useWatch<Active>(
     `SELECT DISTINCT u.created_by AS id,
-            coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) AS name,
-            u.page_id,
-            CASE WHEN EXISTS (SELECT 1 FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id AND w.kind = 'team'
-                              WHERE t.user_id = u.created_by
-                                AND t.workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?)) THEN 1 ELSE 0 END AS team
+            CASE WHEN u.created_by = '${AGENT_ID}' THEN 'Claude'
+              ELSE coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) END AS name,
+            u.page_id
      FROM page_updates u LEFT JOIN workspace_members m ON m.user_id = u.created_by AND m.workspace_id = u.workspace_id
      WHERE replace(u.created_at, ' ', 'T') > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,
-    [userId, since, userId]
+    [since, userId]
   );
-  // „gerade aktiv“ oben: nur Leute aus meinen Teams (nicht wer nur in einer geteilten Seite ist)
+  // Who from my teams has Kauz open right now
   const live = useOnline();
-  const activePeople: Online[] = Array.from(
-    new Map<string, Online>([
-      ...active.filter((a) => a.team).map((a) => [a.id, { id: a.id, name: a.name || 'Jemand', page: a.page_id }] as [string, Online]),
-      ...live.map((o) => [o.id, o] as [string, Online])
-    ]).values()
-  );
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const { mentions } = inbox;
@@ -145,7 +138,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   return (
     <>
-      <Header ctx={ctx} name={Name} pages={pages} onNew={newPage} online={activePeople} />
+      <Header ctx={ctx} name={Name} pages={pages} onNew={newPage} />
       <main className="st">
         {settings !== undefined ? (
           <SettingsBody tab={settings} ctx={ctx} />
@@ -175,10 +168,15 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                     {mentions.length === 1 ? '1 Erwähnung' : `${mentions.length} Erwähnungen`}
                   </button>
                 )}
+                {live.length > 0 && (
+                  <span className="chip st-live">
+                    <PresenceFaces people={live} label="gerade aktiv" />
+                  </span>
+                )}
               </div>
             </div>
 
-            <Continue pages={pages} onOpen={open} onNew={newPage} active={active} userId={userId} ctx={ctx} />
+            <Continue pages={pages} onOpen={open} onNew={newPage} active={active} live={live} userId={userId} ctx={ctx} />
 
             <div className="split">
               <section aria-live="polite" style={{ minWidth: 0 }}>
@@ -252,13 +250,11 @@ function Header({
   name,
   pages,
   onNew,
-  online
 }: {
   ctx: Ctx;
   name: string;
   pages: PageRow[];
   onNew: (kind: PageKind, folderId?: string | null, title?: string) => void;
-  online: Online[];
 }) {
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
@@ -459,7 +455,7 @@ function Header({
         )}
       </div>
 
-      <ProfileMenu ctx={ctx} name={name} online={online} />
+      <ProfileMenu ctx={ctx} name={name} />
     </header>
   );
 }
@@ -477,6 +473,7 @@ function Continue({
   onOpen,
   onNew,
   active,
+  live,
   userId,
   ctx
 }: {
@@ -484,6 +481,7 @@ function Continue({
   onOpen: (p: PageRow) => void;
   onNew: (kind: PageKind) => void;
   active: Active[];
+  live: Online[];
   userId: string;
   ctx: Ctx;
 }) {
@@ -525,14 +523,10 @@ function Continue({
   }
 
   const d = hero.deadline && !hero.deadline_done ? due(hero.deadline) : null;
-  const inHero = Array.from(new Map(active.filter((a) => a.page_id === hero.id).map((a) => [a.id, a])).values());
-  const names = inHero.map((a) => (a.name || 'Jemand').split(/\s/)[0]);
-  const who =
-    names.length === 1
-      ? `${names[0]} ist gerade drin`
-      : names.length > 1
-        ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]} sind gerade drin`
-        : '';
+  // Whoever has the page open comes first, then who has written in it a moment ago
+  const here = live.filter((o) => o.page === hero.id);
+  const inHero = here.length ? here : Array.from(new Map(active.filter((a) => a.page_id === hero.id).map((a) => [a.id, a])).values());
+  const who = whoIsIn(inHero.map((a) => a.name || 'Jemand'), here.length > 0);
   return (
     <div className="st-cont" style={rest.length ? undefined : { gridTemplateColumns: 'minmax(0,1fr)' }}>
       <div
@@ -994,7 +988,7 @@ function NewFolder({
  * Profil nach links, der Pfeil zeigt nach rechts und rechts daneben fahren die Symbole aus.
  * Alles bleibt in der Kopfzeile. Klick aufs Profil öffnet die Einstellungen.
  */
-function ProfileMenu({ ctx, name, online }: { ctx: Ctx; name: string; online: Online[] }) {
+function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
   const items: [string, () => void][] = [
     ['Einstellungen', () => go('#/settings')],
     ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
@@ -1003,7 +997,6 @@ function ProfileMenu({ ctx, name, online }: { ctx: Ctx; name: string; online: On
   ];
   return (
     <div className="st-mewrap">
-      <PresenceFaces people={online} label="Gerade aktiv" compact />
       <button className="st-mebtn" title={ctx.email} onClick={() => go('#/settings')}>
         <span className="avatar">{initial(name || '?')}</span>
         <span className="st-pname">{name}</span>
