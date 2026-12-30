@@ -154,7 +154,7 @@ To start: push a tag (`git tag v0.2.0 && git push origin v0.2.0`) or use **Actio
 
 The version is set in `package.json` (Tauri reads it from there) and has to be the same in `src-tauri/Cargo.toml`. A release tag must match it, otherwise the build stops. Android's internal version code is separate and counts up with every build.
 
-Test builds of the same version have the same number. If an installer says it is already installed, reinstall it, e.g. `sudo dnf reinstall ./Kauz-*.rpm`.
+Test builds are named after their number and branch, not after a version. Only the latest one stays under Releases. Their installers still carry the version of the last release, so if an installer says it is already installed, reinstall it, e.g. `sudo dnf reinstall ./Kauz-*.rpm`.
 
 ### Checks
 

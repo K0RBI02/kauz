@@ -51,10 +51,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('test-{0}', github.run_number) }}
         run: |
-          NAME="Kauz $(node -p "require('./package.json').version")"
-          [ "$GITHUB_REF_TYPE" = "tag" ] || NAME="$NAME – test build $GITHUB_RUN_NUMBER"
+          # Only a release has the version as its name. A test build already contains more than that version.
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            NAME="Kauz $(node -p "require('./package.json').version")"
+          else
+            NAME="Kauz test build $GITHUB_RUN_NUMBER – $GITHUB_REF_NAME"
+          fi
           # vorhandenen Entwurf nehmen (erneutes Ausführen), sonst neu anlegen; die ID direkt aus der Antwort
           ID=$(gh api "repos/$GH_REPO/releases?per_page=50" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
           if [ -z "$ID" ]; then
@@ -213,7 +217,30 @@ jobs:
       - name: An den Release hängen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('test-{0}', github.run_number) }}
         run: |
           # Den Entwurf hat der Job „release“ schon angelegt
           gh release upload "$TAG" out/*.apk --clobber || echo "Kein Release: APK liegt unten bei den Artifacts" 
+
+  # Keep a single test build under Releases: a finished one replaces the older ones, a failed one
+  # removes itself. Releases with a version are never touched.
+  tidy:
+    needs: [release, desktop, android]
+    if: always() && github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          OK: ${{ needs.desktop.result == 'success' && needs.android.result == 'success' }}
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq '.[] | select(.draft and (.tag_name | test("^test-[0-9]+$"))) | "\(.id) \(.tag_name)"' |
+          while read -r ID TAG; do
+            N=${TAG#test-}
+            if { [ "$OK" = "true" ] && [ "$N" -lt "$GITHUB_RUN_NUMBER" ]; } ||
+               { [ "$OK" != "true" ] && [ "$N" -eq "$GITHUB_RUN_NUMBER" ]; }; then
+              gh api -X DELETE "repos/$GH_REPO/releases/$ID"
+              echo "removed $TAG"
+            fi
+          done
