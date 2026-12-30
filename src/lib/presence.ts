@@ -102,3 +102,11 @@ export function useTeamPresence(meId: string, name: string, teamIds: string[]) {
     };
   }, [key, meId]);
 }
+
+/** "Anna und Bert sind gerade drin", or "war" for those who have written a moment ago and are gone again. */
+export function whoIsIn(names: string[], now: boolean): string {
+  const first = names.map((n) => n.split(/\s/)[0]);
+  if (!first.length) return '';
+  const list = first.length > 1 ? `${first.slice(0, -1).join(', ')} und ${first.at(-1)}` : first[0];
+  return `${list} ${now ? (first.length > 1 ? 'sind' : 'ist') : first.length > 1 ? 'waren' : 'war'} gerade drin`;
+}

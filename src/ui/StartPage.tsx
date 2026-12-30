@@ -56,7 +56,8 @@ import type { Ctx } from './platform';
 import { mayManageFolders } from '../lib/groups';
 import { GroupMembers, Lock } from './group';
 import { initial, tone } from './people';
-import { useOnline, type Online } from '../lib/presence';
+import { useOnline, whoIsIn, type Online } from '../lib/presence';
+import { AGENT_ID } from '../lib/agent';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
 import { inboxItems, useInboxData } from './inbox';
@@ -115,7 +116,8 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
   }, []);
   const active = useWatch<Active>(
     `SELECT DISTINCT u.created_by AS id,
-            coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) AS name,
+            CASE WHEN u.created_by = '${AGENT_ID}' THEN 'Claude'
+              ELSE coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) END AS name,
             u.page_id,
             CASE WHEN EXISTS (SELECT 1 FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id AND w.kind = 'team'
                               WHERE t.user_id = u.created_by
@@ -178,7 +180,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
               </div>
             </div>
 
-            <Continue pages={pages} onOpen={open} onNew={newPage} active={active} userId={userId} ctx={ctx} />
+            <Continue pages={pages} onOpen={open} onNew={newPage} active={active} live={live} userId={userId} ctx={ctx} />
 
             <div className="split">
               <section aria-live="polite" style={{ minWidth: 0 }}>
@@ -477,6 +479,7 @@ function Continue({
   onOpen,
   onNew,
   active,
+  live,
   userId,
   ctx
 }: {
@@ -484,6 +487,7 @@ function Continue({
   onOpen: (p: PageRow) => void;
   onNew: (kind: PageKind) => void;
   active: Active[];
+  live: Online[];
   userId: string;
   ctx: Ctx;
 }) {
@@ -525,14 +529,10 @@ function Continue({
   }
 
   const d = hero.deadline && !hero.deadline_done ? due(hero.deadline) : null;
-  const inHero = Array.from(new Map(active.filter((a) => a.page_id === hero.id).map((a) => [a.id, a])).values());
-  const names = inHero.map((a) => (a.name || 'Jemand').split(/\s/)[0]);
-  const who =
-    names.length === 1
-      ? `${names[0]} ist gerade drin`
-      : names.length > 1
-        ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]} sind gerade drin`
-        : '';
+  // Whoever has the page open comes first, then who has written in it a moment ago
+  const here = live.filter((o) => o.page === hero.id);
+  const inHero = here.length ? here : Array.from(new Map(active.filter((a) => a.page_id === hero.id).map((a) => [a.id, a])).values());
+  const who = whoIsIn(inHero.map((a) => a.name || 'Jemand'), here.length > 0);
   return (
     <div className="st-cont" style={rest.length ? undefined : { gridTemplateColumns: 'minmax(0,1fr)' }}>
       <div
