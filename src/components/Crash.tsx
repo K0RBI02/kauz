@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { Empty } from '../ui/empty';
 
 /** Fängt Abstürze beim Zeichnen ab, damit nie ein weißes Fenster bleibt. */
 export class Crash extends Component<{ children: ReactNode }, { err: Error | null }> {
@@ -13,8 +14,7 @@ export class Crash extends Component<{ children: ReactNode }, { err: Error | nul
     if (!this.state.err) return this.props.children;
     return (
       <div className="login" style={{ flexDirection: 'column', gap: 14, textAlign: 'center' }}>
-        <p style={{ margin: 0, fontFamily: 'var(--serif)', fontSize: 24, color: '#1f1e1d' }}>Da ist etwas schiefgelaufen</p>
-        <p style={{ margin: 0, fontSize: 14, color: '#6b6863', maxWidth: 420 }}>Deine Daten sind sicher. Lade die Ansicht neu, dann geht es normal weiter.</p>
+        <Empty scene="crash" title="Das hat nicht geklappt." text="Deine Daten sind sicher. Lade die Ansicht neu, dann geht es normal weiter." />
         <button className="kb st-sbtn dark" onClick={() => location.reload()}>
           Neu laden
         </button>
