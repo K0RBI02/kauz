@@ -52,31 +52,37 @@ export function niceStep(range: number, n = 4) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
-/** The user's choice, otherwise euros as soon as a value is written with € or comes from a cell in that format. */
-export function barsUnit(s: { unit?: string; scale?: string }, bars: Pick<BarData, 'v1' | 'v2'>[], R: Registry): 'eur' | 'number' {
-  if (s.scale !== 'auto') return 'number';
-  if (s.unit === 'eur' || s.unit === 'number') return s.unit;
-  const isEur = (raw: string) => {
-    const v = String(raw ?? '').trim();
-    if (!v.startsWith('=')) return /€\s*$/.test(v);
-    // A share of two amounts is no amount
-    if (v.includes('/')) return false;
-    return Array.from(v.matchAll(REFRE())).some(([, name, col, row]) => {
-      const T = R.byName(name);
-      const ci = colIdx(col);
-      const r = Number(row);
-      return !!T && r >= 2 && r <= T.footRow && T.fmtOf(r - 2, ci, r === T.footRow) === 'eur';
-    });
-  };
-  return bars.some((b) => isEur(b.v1) || isEur(b.v2)) ? 'eur' : 'number';
+/** Written with € or taken from a cell in that format? */
+function isEuro(raw: string, R: Registry): boolean {
+  const v = String(raw ?? '').trim();
+  if (!v.startsWith('=')) return /€\s*$/.test(v);
+  // A share of two amounts is no amount
+  if (v.includes('/')) return false;
+  return Array.from(v.matchAll(REFRE())).some(([, name, col, row]) => {
+    const T = R.byName(name);
+    const r = Number(row);
+    return !!T && r >= 2 && r <= T.footRow && T.fmtOf(r - 2, colIdx(col), r === T.footRow) === 'eur';
+  });
 }
 
-/** Values and axis of a bar chart as text. */
-export function barsText(scale: string | undefined, unit: 'eur' | 'number', max: number) {
-  if (scale !== 'auto') return { value: (v: number) => pct(v * 100), axis: ['0 %', '25 %', '50 %', '75 %', '100 %'] };
+/** Unit of a chart: the user's choice, otherwise euros as soon as one of the values is an amount. */
+export function unitOf(s: { unit?: string }, values: string[], R: Registry): 'eur' | 'number' {
+  if (s.unit === 'eur' || s.unit === 'number') return s.unit;
+  return values.some((v) => isEuro(v, R)) ? 'eur' : 'number';
+}
+export const barsUnit = (s: { unit?: string; scale?: string }, bars: Pick<BarData, 'v1' | 'v2'>[], R: Registry) =>
+  s.scale === 'auto' ? unitOf(s, bars.flatMap((b) => [b.v1, b.v2]), R) : 'number';
+
+/** Values and axis of a bar chart. `top` is the end of the axis, `at` the place of a mark from 0 to 1. */
+export function barsAxis(scale: string | undefined, unit: 'eur' | 'number', max: number) {
+  if (scale !== 'auto') return { value: (v: number) => pct(v * 100), top: 1, marks: [0, 0.25, 0.5, 0.75, 1].map((at) => ({ at, text: `${at * 100} %` })) };
   const euro = unit === 'eur';
+  const step = niceStep(max > 0 ? max : 1);
+  const n = Math.max(1, Math.ceil(max / step - 1e-9));
+  const digits = Number.isInteger(step) ? 0 : 2;
   return {
     value: (v: number) => (euro ? eur(v) : de(v, 2)),
-    axis: [0, 0.25, 0.5, 0.75, 1].map((f) => de(max * f, max * f < 10 ? 1 : 0) + (euro ? ' €' : ''))
+    top: n * step,
+    marks: Array.from({ length: n + 1 }, (_, i) => ({ at: i / n, text: de(i * step, digits) + (euro ? ' €' : '') }))
   };
 }

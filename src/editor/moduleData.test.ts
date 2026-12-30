@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barsFromGrid, barsText, barsUnit } from './moduleData';
+import { barsFromGrid, barsAxis, barsUnit, unitOf } from './moduleData';
 import { calc, newGrid, type Registry } from './sheetEngine';
 
 const g = newGrid('Kosten');
@@ -23,9 +23,19 @@ describe('unit of a bar chart', () => {
     expect(barsUnit({ scale: 'pct', unit: 'eur' }, [{ v1: '25 €', v2: '' }], reg)).toBe('number');
   });
   it('is written at values and axis', () => {
-    const t = barsText('auto', 'eur', 1000);
-    expect([t.value(890), t.axis.at(-1)]).toEqual(['890,00 €', '1.000 €']);
-    expect(barsText('auto', 'number', 1000).value(890)).toBe('890');
-    expect(barsText('pct', 'number', 1).value(0.5)).toBe('50 %');
+    const marks = (max: number, unit: 'eur' | 'number' = 'number') => barsAxis('auto', unit, max).marks.map((m) => m.text);
+    expect(barsAxis('auto', 'eur', 1000).value(890)).toBe('890,00 €');
+    expect(barsAxis('auto', 'number', 1000).value(890)).toBe('890');
+    expect(barsAxis('pct', 'number', 1).value(0.5)).toBe('50 %');
+    // Round steps, and the highest bar still fits
+    expect(marks(1369.49, 'eur')).toEqual(['0 €', '500 €', '1.000 €', '1.500 €']);
+    expect(marks(1000)).toEqual(['0', '250', '500', '750', '1.000']);
+    expect(marks(0.7)).toEqual(['0', '0,2', '0,4', '0,6', '0,8']);
+    expect(marks(0).length).toBeGreaterThan(1);
+    for (const max of [3, 7.5, 99, 100, 101, 4321]) expect(barsAxis('auto', 'number', max).top).toBeGreaterThanOrEqual(max);
+  });
+  it('is found for lines as well', () => {
+    expect(unitOf({}, ['=Kosten!C2', '=Kosten!B2'], reg)).toBe('eur');
+    expect(unitOf({ unit: 'number' }, ['5 €'], reg)).toBe('number');
   });
 });

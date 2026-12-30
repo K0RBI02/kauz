@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { barsFromGrid, barsText, barsUnit } from './moduleData';
+import { barsFromGrid, barsAxis, barsUnit } from './moduleData';
 import { footnoteText } from './footnotes';
 import { colIdx, isTextCol, fxNum, fxText, LET, refScan, rid, type Registry } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, type MenuItem } from './modules';
@@ -145,9 +145,9 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const auto = spec.scale === 'auto';
   const vals = spec.bars.map((b) => ({ a: fxNum(b.v1, reg), b: fxNum(b.v2, reg) }));
   const maxV = auto ? Math.max(0, ...vals.map((v) => Math.max(okN(v.a) ? v.a : 0, okN(v.b) ? v.b : 0))) : 1;
-  const toPct = (v: number | null) => (!okN(v) || maxV <= 0 ? 0 : clamp((v / maxV) * 100));
   const unit = barsUnit(spec, spec.bars, reg);
-  const { value: fmtV, axis } = barsText(spec.scale, unit, maxV);
+  const { value: fmtV, top, marks } = barsAxis(spec.scale, unit, maxV);
+  const toPct = (v: number | null) => (okN(v) ? clamp((v / top) * 100) : 0);
 
   const firstRef = (b: Bar) => {
     const m = /(?:([A-Za-zÄÖÜäöüß_][A-Za-z0-9ÄÖÜäöüß_]*)!)?([A-Za-z])(\d+)/.exec(String(b.v1 || '').trim().startsWith('=') ? b.v1 : '');
@@ -368,10 +368,9 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
         <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column' }}>
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
             <div aria-hidden="true" className="kgridl">
-              <span style={{ borderLeft: '1px solid #CFCBC5' }} />
-              <span style={{ borderLeft: '1px solid #DCD9D4' }} />
-              <span style={{ borderLeft: '1px solid #DCD9D4' }} />
-              <span style={{ borderLeft: '1px solid #DCD9D4', borderRight: '1px solid #CFCBC5' }} />
+              {marks.map((m) => (
+                <span key={m.at} style={{ left: m.at * 100 + '%', background: m.at % 1 ? '#DCD9D4' : '#CFCBC5' }} />
+              ))}
             </div>
             {rows.map((r) => {
               const sel = editable && openBar === r.b.id;
@@ -407,12 +406,16 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                     <span role="img" aria-label={r.aria} className="ktrack">
                       <span className="kbar" style={{ width: r.darkW + '%', background: r.c1 }} />
                       <span className="kbar" style={{ width: r.lightW + '%', background: r.c2 }} />
+                      {/* The lines go over the bars, but below the value */}
+                      {marks.map((m) => m.at * 100 < r.bb && <span key={m.at} className="kbarline" style={{ left: m.at * 100 + '%' }} />)}
                       <span
                         className="kblab"
                         style={{
                           left: r.inside ? 'auto' : `calc(${r.bb}% + 10px)`,
                           right: r.inside ? `calc(${100 - r.a}% + 8px)` : 'auto',
                           color: r.inside ? '#F2F3F1' : '#1F1E1D',
+                          // No line behind the value
+                          background: r.inside && !r.lightW ? r.c1 : undefined,
                           textAlign: r.inside ? 'right' : 'left'
                         }}
                       >
@@ -443,17 +446,14 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
                 {stored.source && !tb ? `Die Tabelle „${stored.source}“ gibt es nicht mehr${editable ? ' – im Daten-Menü eine andere wählen.' : '.'}` : 'Noch keine Balken.'}
               </p>
             )}
-            <div aria-hidden="true" className="kgridl" style={{ zIndex: 2 }}>
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} style={{ borderLeft: '1px solid rgba(242, 243, 241,0.45)', borderRight: i === 3 ? '1px solid rgba(242, 243, 241,0.45)' : undefined }} />
-              ))}
-            </div>
           </div>
           <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: '150px minmax(0, 1fr)', columnGap: 18, marginTop: 6 }}>
             <span />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--mono)', fontSize: 11, color: '#6B6863' }}>
-              {axis.map((t, i) => (
-                <span key={i}>{t}</span>
+            <div className="kaxis">
+              {marks.map((m) => (
+                <span key={m.at} style={{ left: m.at * 100 + '%', transform: `translateX(${m.at === 0 ? 0 : m.at === 1 ? -100 : -50}%)` }}>
+                  {m.text}
+                </span>
               ))}
             </div>
           </div>

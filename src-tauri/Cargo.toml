@@ -1,6 +1,7 @@
 [package]
 name = "kauz"
-version = "0.2.600"
+# Placeholder, the version of Kauz is in the file VERSION
+version = "0.0.1"
 edition = "2021"
 
 [lib]

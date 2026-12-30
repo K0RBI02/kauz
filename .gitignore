@@ -1,3 +1,6 @@
 node_modules
 dist
 .env
+
+# Written by scripts/version.mjs apply
+src-tauri/version.nsh

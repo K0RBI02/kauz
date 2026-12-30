@@ -4363,9 +4363,35 @@ thead .kresize:hover::after {
   right: 0;
   top: 0;
   bottom: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   pointer-events: none;
+}
+.kgridl > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.kgridl > span:last-child {
+  margin-left: -1px;
+}
+.kbarline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(242, 243, 241, 0.45);
+}
+.kaxis {
+  position: relative;
+  height: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #6b6863;
+}
+.kaxis > span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
 }
 .kcrow {
   position: relative;
@@ -4386,7 +4412,8 @@ thead .kresize:hover::after {
   position: relative;
   display: flex;
   height: 26px;
-  background: rgba(31, 30, 29, 0.045);
+  /* Solid, so that no line runs behind the value next to the bar */
+  background: #E9E9E6;
 }
 .kbar {
   transition: width 0.3s ease;
@@ -6123,6 +6150,9 @@ body.chrome .st-hdr {
   }
   .screen-only {
     display: none !important;
+  }
+  .ktrack {
+    background: #f5f5f4 !important;
   }
   .kdue {
     background: #e7e7e3 !important;

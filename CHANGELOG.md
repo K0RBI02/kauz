@@ -2,7 +2,7 @@
 
 What changes for people using Kauz. Kauz is in beta: things can break and data can be lost.
 
-Versions follow `RELEASE.MAJOR.MINORPATCH`, the patch always has two digits.
+Versions follow `RELEASE.MAJOR.FEATURE.PATCH`.
 
 ## [Unreleased]
 
@@ -30,6 +30,9 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 
 ### Fixed
 
+- Bar charts have round steps on the axis, and no line runs through the values any more.
+- Line charts show euros like bar charts do.
+- An exported PDF carries the title of the page. Before, it was always called "Kauz".
 - Whoever only looks at a page made by Claude is no longer listed as having worked on it.
 - Words are no longer split in the middle at the end of a line.
 - A deadline is exported as a date only, without "in 3 days".
@@ -44,7 +47,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - New minutes are called "Meeting" with the date, and writing starts right in the first line.
 - On the phone, a tap on the clock stops it.
 
-## [0.2.101] - 2026-12-28
+## [0.2.1.1] - 2026-12-28
 
 Safer public links and the new keys of Supabase.
 
@@ -59,7 +62,7 @@ Running your own server? Replace the functions `share` and `status` with the new
 
 - Public links no longer send along text that was deleted from the document.
 
-## [0.2.100] - 2026-12-28
+## [0.2.1.0] - 2026-12-28
 
 Mostly fixes: tables, sync, sharing, meeting minutes and dictation.
 
@@ -110,7 +113,7 @@ Running your own server? Run `backend/migrations/014_page_rules.sql`, add `kauz:
 - New folders can be named right away, and people who can only read no longer see "New page".
 - Phone: a link to a page that no longer exists says so instead of showing a blank screen, and tasks show the folder of their page.
 
-## [0.2.0] - 2026-12-28
+## [0.2.0.0] - 2026-12-28
 
 The first version with a changelog. The features are the same as in test build 0.1.105.
 

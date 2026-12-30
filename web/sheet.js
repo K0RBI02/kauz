@@ -1020,45 +1020,50 @@ function niceStep(range, n = 4) {
 	const f = raw / p;
 	return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
-/** The user's choice, otherwise euros as soon as a value is written with € or comes from a cell in that format. */
-function barsUnit(s, bars, R) {
-	if (s.scale !== "auto") return "number";
-	if (s.unit === "eur" || s.unit === "number") return s.unit;
-	const isEur = (raw) => {
-		const v = String(raw ?? "").trim();
-		if (!v.startsWith("=")) return /€\s*$/.test(v);
-		if (v.includes("/")) return false;
-		return Array.from(v.matchAll(REFRE())).some(([, name, col, row]) => {
-			const T = R.byName(name);
-			const ci = colIdx(col);
-			const r = Number(row);
-			return !!T && r >= 2 && r <= T.footRow && T.fmtOf(r - 2, ci, r === T.footRow) === "eur";
-		});
-	};
-	return bars.some((b) => isEur(b.v1) || isEur(b.v2)) ? "eur" : "number";
+/** Written with € or taken from a cell in that format? */
+function isEuro(raw, R) {
+	const v = String(raw ?? "").trim();
+	if (!v.startsWith("=")) return /€\s*$/.test(v);
+	if (v.includes("/")) return false;
+	return Array.from(v.matchAll(REFRE())).some(([, name, col, row]) => {
+		const T = R.byName(name);
+		const r = Number(row);
+		return !!T && r >= 2 && r <= T.footRow && T.fmtOf(r - 2, colIdx(col), r === T.footRow) === "eur";
+	});
 }
-/** Values and axis of a bar chart as text. */
-function barsText(scale, unit, max) {
+/** Unit of a chart: the user's choice, otherwise euros as soon as one of the values is an amount. */
+function unitOf(s, values, R) {
+	if (s.unit === "eur" || s.unit === "number") return s.unit;
+	return values.some((v) => isEuro(v, R)) ? "eur" : "number";
+}
+const barsUnit = (s, bars, R) => s.scale === "auto" ? unitOf(s, bars.flatMap((b) => [b.v1, b.v2]), R) : "number";
+/** Values and axis of a bar chart. `top` is the end of the axis, `at` the place of a mark from 0 to 1. */
+function barsAxis(scale, unit, max) {
 	if (scale !== "auto") return {
 		value: (v) => pct(v * 100),
-		axis: [
-			"0 %",
-			"25 %",
-			"50 %",
-			"75 %",
-			"100 %"
-		]
-	};
-	const euro = unit === "eur";
-	return {
-		value: (v) => euro ? eur(v) : de(v, 2),
-		axis: [
+		top: 1,
+		marks: [
 			0,
 			.25,
 			.5,
 			.75,
 			1
-		].map((f) => de(max * f, max * f < 10 ? 1 : 0) + (euro ? " €" : ""))
+		].map((at) => ({
+			at,
+			text: `${at * 100} %`
+		}))
+	};
+	const euro = unit === "eur";
+	const step = niceStep(max > 0 ? max : 1);
+	const n = Math.max(1, Math.ceil(max / step - 1e-9));
+	const digits = Number.isInteger(step) ? 0 : 2;
+	return {
+		value: (v) => euro ? eur(v) : de(v, 2),
+		top: n * step,
+		marks: Array.from({ length: n + 1 }, (_, i) => ({
+			at: i / n,
+			text: de(i * step, digits) + (euro ? " €" : "")
+		}))
 	};
 }
-export { BAD_REF, LET, REFRE, applyStyle, barsFromGrid, barsText, barsUnit, calc, clone, colIdx, de, deleteCol, deleteRow, eur, fixFnSup, fxNum, fxText, insertCol, insertRow, isTextCol, linesFromGrid, looksDate, looksNum, mapRefs, newGrid, niceStep, norm, num, parseFormula, parseGrid, pct, refScan, renameRefs, rid, shiftNamedRefs, sortCol, unSup };
+export { BAD_REF, LET, REFRE, applyStyle, barsAxis, barsFromGrid, barsUnit, calc, clone, colIdx, de, deleteCol, deleteRow, eur, fixFnSup, fxNum, fxText, insertCol, insertRow, isTextCol, linesFromGrid, looksDate, looksNum, mapRefs, newGrid, niceStep, norm, num, parseFormula, parseGrid, pct, refScan, renameRefs, rid, shiftNamedRefs, sortCol, unSup, unitOf };
