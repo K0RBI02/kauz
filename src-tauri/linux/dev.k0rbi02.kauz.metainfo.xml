@@ -64,8 +64,8 @@
   <releases>
     <release version="@VERSION@" date="@DATE@">
       <description>
-        <p>Beta test build @BUILD@.</p>
-        <p xml:lang="de">Beta-Testbuild @BUILD@.</p>
+        <p>Beta version @VERSION@.</p>
+        <p xml:lang="de">Beta-Version @VERSION@.</p>
       </description>
     </release>
   </releases>

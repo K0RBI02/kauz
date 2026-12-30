@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       id: ${{ steps.rel.outputs.id }}
+      tag: ${{ steps.rel.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,26 +52,29 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('test-{0}', github.run_number) }}
         run: |
-          # Only a release has the version as its name. A test build already contains more than that version.
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            NAME="Kauz $(node -p "require('./package.json').version")"
-          else
-            NAME="Kauz test build $GITHUB_RUN_NUMBER – $GITHUB_REF_NAME"
+          V=$(node -p "require('./package.json').version")
+          TAG="v$V"
+          # Every build has a version of its own, so a version that has files already is never built again.
+          # Publishing a draft creates its tag, which starts this workflow once more: nothing to do then.
+          read -r ID FILES <<< "$(gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name==\"$TAG\")][0] // empty | \"\(.id) \(.assets | length)\"")" || true
+          if [ "${FILES:-0}" -gt 0 ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then echo "$V is built already"; exit 0; fi
+            echo "$V is built already. Raise the version first: feature = MINOR, bug fix = PATCH."; exit 1
           fi
-          # vorhandenen Entwurf nehmen (erneutes Ausführen), sonst neu anlegen; die ID direkt aus der Antwort
-          ID=$(gh api "repos/$GH_REPO/releases?per_page=50" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)
           if [ -z "$ID" ]; then
             ID=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="$NAME" -f body="ACHTUNG: BETA. Test build, not for real use – data loss is possible. Linux, Windows and Android are in the files below." \
+              -f name="Kauz $V" -f body="ACHTUNG: BETA. Not for real use – data loss is possible. Linux, Windows and Android are in the files below." \
               -F draft=true -F prerelease=true --jq .id)
           fi
           test -n "$ID"
           echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   desktop:
     needs: release
+    if: needs.release.outputs.id != ''
     strategy:
       fail-fast: false
       matrix:
@@ -111,7 +115,7 @@ jobs:
         shell: bash
         run: |
           V=$(node -p "require('./package.json').version")
-          sed -i -e "s/@VERSION@/$V/" -e "s/@DATE@/$(date -u +%F)/" -e "s/@BUILD@/${{ github.run_number }}/" src-tauri/linux/dev.k0rbi02.kauz.metainfo.xml
+          sed -i -e "s/@VERSION@/$V/g" -e "s/@DATE@/$(date -u +%F)/" src-tauri/linux/dev.k0rbi02.kauz.metainfo.xml
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -136,6 +140,7 @@ jobs:
 
   android:
     needs: release
+    if: needs.release.outputs.id != ''
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -217,30 +222,19 @@ jobs:
       - name: An den Release hängen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('test-{0}', github.run_number) }}
+          TAG: ${{ needs.release.outputs.tag }}
         run: |
           # Den Entwurf hat der Job „release“ schon angelegt
           gh release upload "$TAG" out/*.apk --clobber || echo "Kein Release: APK liegt unten bei den Artifacts" 
 
-  # Keep a single test build under Releases: a finished one replaces the older ones, a failed one
-  # removes itself. Releases with a version are never touched.
+  # A failed build must not block its version: remove the incomplete draft
   tidy:
     needs: [release, desktop, android]
-    if: always() && github.ref_type != 'tag'
+    if: always() && needs.release.outputs.id != '' && (needs.desktop.result != 'success' || needs.android.result != 'success')
     runs-on: ubuntu-latest
     steps:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          OK: ${{ needs.desktop.result == 'success' && needs.android.result == 'success' }}
+          RELEASE: repos/${{ github.repository }}/releases/${{ needs.release.outputs.id }}
         run: |
-          gh api "repos/$GH_REPO/releases?per_page=100" \
-            --jq '.[] | select(.draft and (.tag_name | test("^test-[0-9]+$"))) | "\(.id) \(.tag_name)"' |
-          while read -r ID TAG; do
-            N=${TAG#test-}
-            if { [ "$OK" = "true" ] && [ "$N" -lt "$GITHUB_RUN_NUMBER" ]; } ||
-               { [ "$OK" != "true" ] && [ "$N" -eq "$GITHUB_RUN_NUMBER" ]; }; then
-              gh api -X DELETE "repos/$GH_REPO/releases/$ID"
-              echo "removed $TAG"
-            fi
-          done
+          if [ "$(gh api "$RELEASE" --jq .draft)" = "true" ]; then gh api -X DELETE "$RELEASE"; fi
