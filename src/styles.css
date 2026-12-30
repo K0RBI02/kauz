@@ -916,7 +916,8 @@ nav.areas {
   line-height: 1.5;
   color: var(--ink-2);
   overflow-wrap: anywhere;
-  hyphens: auto;
+  /* Web views split words in the wrong place (“bezahlt-.”), so only whole words wrap */
+  hyphens: manual;
 }
 .kbody > *:first-child {
   margin-top: 0;
@@ -1188,7 +1189,8 @@ nav.areas {
   color: var(--ink-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  /* Web views split words in the wrong place (“bezahlt-.”), so only whole words wrap */
+  hyphens: manual;
 }
 .pr-ph {
   position: absolute;
