@@ -12,6 +12,7 @@ import { protoExtensions } from '../editor/proto';
 import { sealed, SheetStore, withIds } from '../editor/sheetStore';
 import { calc, parseGrid } from '../editor/sheetEngine';
 import { tasksOf } from '../editor/taskSync';
+import { some, stopsOf } from '../editor/agentCursor';
 import { fromBase64, toBase64 } from './pages';
 import { tasksIn } from './tasks';
 
@@ -279,5 +280,46 @@ describe('tables', () => {
   it('can not be replaced or deleted', () => {
     const p = open([page]);
     expect(() => p.applyAll([{ action: 'delete', block: p.blocks()[0].ref }])).toThrow(/Tables/);
+  });
+});
+
+describe('the cursor of Claude', () => {
+  /** What stands at each place: the text before it in its block, or the name of the block */
+  const places = (doc: Y.Doc, update: string) =>
+    stopsOf(doc, fromBase64(update)).map((s) => {
+      const rel = Y.createRelativePositionFromJSON('cursor' in s ? s.cursor : s.block);
+      const at = Y.createAbsolutePositionFromRelativePosition(rel, doc)!;
+      if (!('cursor' in s)) return ((at.type as Y.XmlFragment).toArray()[at.index] as Y.XmlElement).nodeName;
+      return (at.type as Y.XmlText).toDelta().map((d: { insert: string }) => d.insert).join('').slice(0, at.index) + '|';
+    });
+  const base = write('## Titel\nHallo Welt\n\n- [ ] Milch\n- [ ] Brot\n\n| Teil | Menge |\n|---|---|\n| Tor | 1 |\n\nEnde');
+
+  it('goes where something has changed, from top to bottom', () => {
+    const p = open([base]);
+    const [, line, list, table] = p.blocks();
+    const saved = p.applyAll([
+      { action: 'insert', after: 'end', text: 'Ganz unten' },
+      { action: 'cells', block: table.ref, cells: [{ cell: 'B2', value: '5' }] },
+      { action: 'replace', block: line.ref, text: 'Hallo schöne Welt' },
+      { action: 'replace', block: list.ref, text: '- [ ] Milch\n- [x] Brot' }
+    ]);
+    expect(places(docOf(base, saved.data), saved.data)).toEqual(['Hallo schöne |', 'Brot|', 'sheet', 'Ganz unten|']);
+  });
+
+  it('is found again if the change came in another way before, and leaves out what is gone', () => {
+    const p = open([base]);
+    const saved = p.applyAll([{ action: 'insert', after: 'start', text: 'Neu' }]);
+    const doc = docOf(base, saved.data);
+    Y.applyUpdate(doc, fromBase64(saved.data));
+    expect(places(doc, saved.data)).toEqual(['Neu|']);
+    doc.getXmlFragment('default').delete(0, 1);
+    expect(places(doc, saved.data)).toEqual([]);
+    expect(places(docOf(base), saved.data)).toEqual([]);
+  });
+
+  it('does not visit hundreds of places', () => {
+    const l = some(Array.from({ length: 200 }, (_, i) => i));
+    expect([l.length, l[0], l.at(-1)]).toEqual([12, 0, 199]);
+    expect(some([1, 2])).toEqual([1, 2]);
   });
 });

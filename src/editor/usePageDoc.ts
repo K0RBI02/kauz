@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { db } from '../lib/db';
 import { compactPage, fromBase64, saveUpdate } from '../lib/pages';
 import { LIVE, useLive } from './live';
+import { agentCursor, stopsOf, type Stop } from './agentCursor';
+import { AGENT_ID } from '../lib/agent';
 import { configMissing } from '../lib/sync';
 
 const REMOTE = Symbol('remote');
@@ -16,6 +18,7 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
   const [loaded, setLoaded] = useState(false);
   // schon im Dokument enthaltene Updates (geladen oder selbst gespeichert) – nicht noch einmal laden
   const applied = useMemo(() => new Set<string>(), [ydoc]);
+  const agent = useRef<{ show: (stops: Stop[]) => void } | null>(null);
 
   // Eingehende Updates (lokal gespeicherte und vom Server) anwenden.
   useEffect(() => {
@@ -24,6 +27,7 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
     // Nur die IDs beobachten und nur neue Updates nachladen. Vorher kamen bei jedem Speichern
     // alle Updates der Seite samt Inhalt zurück – bei großen Dokumenten der Grund fürs Ruckeln.
     let busy = Promise.resolve();
+    let open = false;
     db.watch(
       'SELECT id FROM page_updates WHERE page_id = ?',
       [pageId],
@@ -34,17 +38,20 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
             const fresh = ids.filter((id) => !applied.has(id));
             for (let i = 0; i < fresh.length; i += 200) {
               const part = fresh.slice(i, i + 200);
-              const rows = await db.getAll<{ id: string; data: string }>(
-                `SELECT id, data FROM page_updates WHERE id IN (${part.map(() => '?').join(',')})`,
+              const rows = await db.getAll<{ id: string; data: string; created_by: string | null }>(
+                `SELECT id, data, created_by FROM page_updates WHERE id IN (${part.map(() => '?').join(',')})`,
                 part
               );
               for (const r of rows) {
                 if (applied.has(r.id)) continue;
                 applied.add(r.id);
                 if (abort.signal.aborted) return;
-                Y.applyUpdate(ydoc, fromBase64(r.data), REMOTE);
+                const data = fromBase64(r.data);
+                Y.applyUpdate(ydoc, data, REMOTE);
+                if (open && r.created_by === AGENT_ID) agent.current?.show(stopsOf(ydoc, data));
               }
             }
+            open = true;
             if (!abort.signal.aborted) setLoaded(true);
           });
         },
@@ -102,6 +109,15 @@ export function usePageDoc({ pageId, workspaceId, userId, userName }: Props) {
 
   // Live-Kanal erst, wenn der Stand geladen ist (sonst schickt "hello" einen leeren Stand)
   const awareness = useLive(pageId, ydoc, { id: userId, name: userName ?? '' }, loaded && !configMissing);
+
+  useEffect(() => {
+    const c = agentCursor(awareness);
+    agent.current = c;
+    return () => {
+      agent.current = null;
+      c.stop();
+    };
+  }, [awareness]);
 
   useEffect(() => () => ydoc.destroy(), [ydoc]);
 
