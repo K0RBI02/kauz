@@ -774,7 +774,7 @@ Tasks: "- [ ] Text @Name {bis 2026-12-31}", person and date are optional. In min
 type Loaded = { id: string; title: string; kind: string; may: string; ended: boolean; updated_at: string; updates: string[]; people: Person[]; comments: { author: string; text: string; at: string }[] };
 async function load(tok: string, id: unknown): Promise<Loaded & { page: Page }> {
   const [p] = (await call('agent_read', { tok, ids: [String(id)] })) as Loaded[];
-  if (!p) throw new Failed('There is no such page, or Claude has not been added to it. In Kauz, the lead of a group adds Claude to the group, and private pages are opened for Claude under "Teilen".');
+  if (!p) throw new Failed(NO_PAGE);
   return { ...p, page: new Page(p.updates, p.kind, p.people) };
 }
 const note = (page: Page) => (page.unknown.size ? `\nNobody on this page is called ${[...page.unknown].map((n) => '@' + n).join(', ')}, so this stayed plain text.` : '');
@@ -816,6 +816,8 @@ const TOOLS: Tool[] = [
       const rows = (await call('agent_pages', { tok })) as Row[];
       if (!rows.length) return 'No pages yet. In Kauz, the lead of a group adds Claude to the group, and private pages are opened for Claude under "Teilen".';
       const words = String(a.query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+const NO_PAGE =
+  'There is no such page, or Claude has not been added to it. In Kauz, the lead of a group adds Claude to the group, and private pages are opened for Claude under "Teilen".';
       if (!words.length) return rows.slice(0, 50).map(rowText).join('\n');
       const hits: string[] = [];
       const has = (s: string) => words.every((w) => s.toLowerCase().includes(w));
@@ -972,6 +974,18 @@ const denied = () =>
 
 type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 
+  {
+    name: 'trash_page',
+    title: 'Eigene Seite in den Papierkorb',
+    description: 'Puts a page into the trash, where the person can restore it. Works only for pages you have created for this person, as long as nobody else has changed, commented or shared them. Use it only if the person asks for it. Pages can not be deleted for good here.',
+    inputSchema: object({ page: text('ID of the page') }, ['page']),
+    annotations: { ...WRITES, destructiveHint: true },
+    run: async (tok, a) => {
+      const title = await call('agent_trash', { tok, pid: String(a.page) });
+      if (title === null) throw new Failed(NO_PAGE);
+      return `"${title || 'Ohne Titel'}" is in the trash now. The person can restore it in Kauz.`;
+    }
+  },
 async function mcp(req: Request): Promise<Response> {
   const tok = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!tok) return denied();

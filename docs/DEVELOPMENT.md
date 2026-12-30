@@ -207,6 +207,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `017_company_leaving.sql` | Leaving a company: accounts are deleted 30 days after they were blocked, groups survive every account. | – |
 | `018_group_leads.sql` | The lead of a group has the rights of the owner on every page of the group. | – |
 | `019_agent.sql` | Claude as a user, connected through [MCP](#claude-019-mcp) | – |
+| `020_agent_trash.sql` | Claude may put pages into the trash that only it has worked on | – |
 
 ### Claude (019, MCP)
 
@@ -214,7 +215,7 @@ Claude is a user of its own: visible, but nobody can sign in to it. Everybody co
 
 **Setting it up**
 
-1. Run `019_agent.sql`.
+1. Run `019_agent.sql` and `020_agent_trash.sql`.
 2. In Supabase, under **Edge Functions → Deploy a new function → Via Editor**, create a function `mcp`, name the file `index.ts` and paste `backend/functions/mcp/index.ts`. Add a second file `tables.js` with the content of `backend/functions/mcp/tables.js`, then deploy. Switch off **Verify JWT** in its details: the function checks its own keys. (Or with the CLI: `npx supabase functions deploy mcp --no-verify-jwt`, if both files are in `supabase/functions/mcp/`.)
 3. In Claude, add a custom connector with the address `https://<project>.supabase.co/functions/v1/mcp`. Kauz shows it under **Settings → Claude**. Leave the advanced fields empty.
 4. Click **Connect**. The browser opens Kauz, where the question waits in the inbox. The device running Kauz has to be signed in.
@@ -225,7 +226,9 @@ Claude Code: `claude mcp add --transport http kauz https://<project>.supabase.co
 
 - It reaches a page if it was added there **and** the person using it may open the page. It writes only where that person may write. Ended minutes are read-only.
 - The lead adds it to a group. In a private folder, the owner opens single pages for it. In a company, the administration allows it first; switching it off removes it everywhere.
-- It reads, searches, edits and creates pages and ticks off tasks. There is no function for sharing, inviting, managing, moving or deleting pages. Tables and charts can't be deleted, only cells set.
+- It reads, searches, edits and creates pages and ticks off tasks. There is no function for sharing, inviting, managing, moving or deleting pages for good.
+- It puts a page into the trash only if it has created it for this person and nobody else has done anything on it since (`agent_own`).
+- Tables and charts can't be deleted, only cells set.
 - It sees what formulas come to, calculated with the same core as in the app. After changes in `src/editor/sheetEngine.ts` or `sheetStore.ts`, run `npm run build:mcp` and deploy `mcp` again.
 - `@Claude` is an ordinary task. It is done when somebody asks their Claude for it.
 - Every change is listed at the page with the person it was for, and can be taken back for 30 days.
