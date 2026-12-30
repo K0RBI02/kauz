@@ -4,9 +4,9 @@
 import { useEffect, useState } from 'react';
 import { Node, mergeAttributes, type Editor } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
-import { barsFromGrid } from './moduleData';
+import { barsFromGrid, barsText, barsUnit } from './moduleData';
 import { footnoteText } from './footnotes';
-import { colIdx, de, isTextCol, fxNum, fxText, LET, pct, refScan, rid, type Registry } from './sheetEngine';
+import { colIdx, isTextCol, fxNum, fxText, LET, refScan, rid, type Registry } from './sheetEngine';
 import { CtxMenu, DataOverlay, getActiveFx, IC, ModBar, setActiveFx, trackFx, useActiveFx, useCtxMenu, useEditable, type MenuItem } from './modules';
 import { tableByName, tables, useRegistry } from './tables';
 import { Note, showRow } from './sheet';
@@ -22,6 +22,8 @@ export type Bar = { id: string; title: string; sub: string; v1: string; v2: stri
 export type Spec = {
   bars: Bar[];
   scale: 'pct' | 'auto';
+  /** Missing: depends on where the values come from, see barsUnit */
+  unit?: 'eur' | 'number';
   sort: 'table' | 'desc' | 'asc';
   legend: boolean;
   lg1: string;
@@ -51,6 +53,7 @@ export function parseSpec(s: unknown): Spec | null {
     return {
       bars: Array.isArray(o.bars) ? o.bars : [],
       scale: o.scale === 'auto' ? 'auto' : 'pct',
+      unit: o.unit === 'eur' || o.unit === 'number' ? o.unit : undefined,
       sort: o.sort === 'desc' || o.sort === 'asc' ? o.sort : 'table',
       legend: o.legend !== false,
       lg1: o.lg1 ?? 'Wert',
@@ -143,7 +146,8 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
   const vals = spec.bars.map((b) => ({ a: fxNum(b.v1, reg), b: fxNum(b.v2, reg) }));
   const maxV = auto ? Math.max(0, ...vals.map((v) => Math.max(okN(v.a) ? v.a : 0, okN(v.b) ? v.b : 0))) : 1;
   const toPct = (v: number | null) => (!okN(v) || maxV <= 0 ? 0 : clamp((v / maxV) * 100));
-  const fmtV = (v: number) => (auto ? de(v, 2) : pct(v * 100));
+  const unit = barsUnit(spec, spec.bars, reg);
+  const { value: fmtV, axis } = barsText(spec.scale, unit, maxV);
 
   const firstRef = (b: Bar) => {
     const m = /(?:([A-Za-zÄÖÜäöüß_][A-Za-z0-9ÄÖÜäöüß_]*)!)?([A-Za-z])(\d+)/.exec(String(b.v1 || '').trim().startsWith('=') ? b.v1 : '');
@@ -183,7 +187,6 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
     };
   });
   const rows = openBar || spec.sort === 'table' ? rows0 : rows0.slice().sort((x, y) => (spec.sort === 'desc' ? y.sortA - x.sortA || y.sortB - x.sortB : x.sortA - y.sortA || x.sortB - y.sortB));
-  const axis = auto ? [0, 0.25, 0.5, 0.75, 1].map((f) => de(maxV * f, maxV * f < 10 ? 1 : 0)) : ['0 %', '25 %', '50 %', '75 %', '100 %'];
   const hasAdd = vals.some((v) => okN(v.b));
   const dot = BARCOL[spec.bars[0]?.color ?? 0] ?? BARCOL[0];
   const defName = names[0] ?? 'Tabelle1';
@@ -293,6 +296,13 @@ function ChartView({ node, editor, getPos, deleteNode }: ReactNodeViewProps) {
       out.push({ sep: true });
     } else if (own) out.push({ label: 'Neuer Balken', run: addBar }, { sep: true });
     out.push({ head: 'Skala' }, ...scales.map(([v, l]) => ({ label: l, on: spec.scale === v, run: () => save({ scale: v }) })));
+    if (auto)
+      out.push(
+        { sep: true },
+        { head: 'Werte als' },
+        { label: 'Zahl', on: unit === 'number', run: () => save({ unit: 'number' }) },
+        { label: 'Währung (€)', on: unit === 'eur', run: () => save({ unit: 'eur' }) }
+      );
     out.push(
       { sep: true },
       { head: 'Reihenfolge' },

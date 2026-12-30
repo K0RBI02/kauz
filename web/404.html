@@ -87,7 +87,7 @@
 <main id="main"><p class="msg">Lade …</p></main>
 <script type="module">
   import * as Y from 'https://esm.sh/yjs@13.6.27';
-  import { calc, parseGrid, fxNum, fxText, de, pct, barsFromGrid, linesFromGrid, niceStep } from '/sheet.js';
+  import { calc, parseGrid, fxNum, fxText, de, pct, barsFromGrid, linesFromGrid, niceStep, barsText, barsUnit } from '/sheet.js';
   let REG = { byName: () => null };
 
   const main = document.getElementById('main');
@@ -200,7 +200,7 @@
     const vals = bars.map((b) => ({ a: fxNum(b.v1, REG), b: fxNum(b.v2, REG) }));
     const maxV = auto ? Math.max(0, ...vals.map((v) => Math.max(ok(v.a) ? v.a : 0, ok(v.b) ? v.b : 0))) : 1;
     const toP = (v) => (!ok(v) || maxV <= 0 ? 0 : Math.max(0, Math.min(100, v / maxV * 100)));
-    const fmt = (v) => (auto ? de(v, 2) : pct(v * 100));
+    const { value: fmt, axis: marks } = barsText(s.scale, barsUnit(s, bars, REG), maxV);
     let rows = bars.map((b, i) => ({ b, v: vals[i] }));
     if (s.sort === 'desc') rows.sort((x, y) => (y.v.a ?? -1e9) - (x.v.a ?? -1e9));
     if (s.sort === 'asc') rows.sort((x, y) => (x.v.a ?? -1e9) - (y.v.a ?? -1e9));
@@ -210,7 +210,7 @@
       const lab = ok(v.a) ? `<b>${fmt(v.a)}</b>${ok(v.b) && bb > a ? ' <span>bis ' + fmt(v.b) + '</span>' : ''}` : '–';
       return `<div class="crow"><div><b>${esc(fnPlain(fxText(b.title, REG)) || 'Ohne Titel')}</b><small>${esc(fnPlain(fxText(b.sub, REG)))}</small></div><span class="trk"><i style="width:${a}%;background:${c1}"></i><i style="width:${bb - a}%;background:${c2}"></i><em style="left:calc(${bb}% + 8px)">${lab}</em></span></div>`;
     }).join('');
-    const axis = (auto ? [0, .25, .5, .75, 1].map((f) => de(maxV * f, maxV * f < 10 ? 1 : 0)) : ['0 %', '25 %', '50 %', '75 %', '100 %']).map((t) => `<span>${t}</span>`).join('');
+    const axis = marks.map((t) => `<span>${t}</span>`).join('');
     const c = BARCOL[(bars[0] && +bars[0].color) || 0] || BARCOL[0];
     const leg = s.legend !== false ? `<span class="leg"><i style="background:${c[0]}"></i>${esc(s.lg1 ?? 'Wert')}${vals.some((v) => ok(v.b)) ? `<i style="background:${c[1]}"></i>${esc(s.lg2 ?? 'Zusatz')}` : ''}</span>` : '<span></span>';
     return `<div class="mod">${out}<div class="axis"><span></span><div>${axis}</div></div><div class="foot">${leg}${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}</div></div>`;
