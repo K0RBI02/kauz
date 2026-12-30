@@ -1,7 +1,7 @@
 import { PrintEnd } from '../ui/printEnd';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GroupMembers, Lock } from '../ui/group';
-import { AGENT, AGENT_HERE } from '../lib/agent';
+import { agentOf, AGENTS, AGENTS_HERE, agentsIn } from '../lib/agents';
 import { AuthorsChip, CreatedChip, DeadlineChip, roleLabel } from '../ui/DocChrome';
 import { ownsPage } from '../lib/groups';
 import { PeoplePicker, useAttendees, useKnownPeople } from '../ui/protoPeople';
@@ -1229,7 +1229,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     agent: number | null;
   }>(
     `SELECT p.title, p.workspace_id, p.ended_at, p.folder_id, f.name AS folder, p.trash_at, p.created_at, p.updated_at, p.owner_id,
-            ${MY_ROLE} AS my_role, w.kind AS ws_kind, w.company_id AS company, ${AGENT_HERE} AS agent,
+            ${MY_ROLE} AS my_role, w.kind AS ws_kind, w.company_id AS company, ${AGENTS_HERE} AS agent,
             (SELECT count(*) FROM workspace_members m WHERE m.workspace_id = p.workspace_id AND m.user_id = ?) AS in_ws
      FROM pages p LEFT JOIN folders f ON f.id = p.folder_id LEFT JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?`,
     [ctx.userId, ctx.userId, ctx.userId, id]
@@ -1258,13 +1258,13 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const everyone = [...members, AGENT, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
+  const everyone = [...members, ...AGENTS, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const { ids: people, ...attendees } = useAttendees({
     ydoc: doc,
     pageId: id,
     ownerId: row?.owner_id ?? '',
     meId: ctx.userId,
-    people: everyone.filter((p) => p !== AGENT),
+    people: everyone.filter((p) => !agentOf(p.user_id)),
     access: members,
     readOnly: !row || !!row.trash_at || row.my_role === 'reader' || row.my_role === 'viewer',
     mayShare: !!row && ownsPage({ company: row.company, kind: row.ws_kind, role: row.my_role }, row.owner_id, ctx.userId)
@@ -1469,7 +1469,7 @@ function MProto({ id, ctx }: { id: string; ctx: Ctx }) {
             userId={ctx.userId}
             userName={ctx.name}
             readOnly={readOnly}
-            members={row.agent ? [...members, AGENT] : members}
+            members={row.agent ? [...members, ...agentsIn(row.agent)] : members}
             onLines={setLines}
             editorRef={api}
             onDoc={onDoc}

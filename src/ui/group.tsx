@@ -1,7 +1,7 @@
 // Groups of a company in everyday use: who is in, and the lead adds and removes people right there.
 import { useEffect, useState } from 'react';
 import { addToGroup, groupLog, removeFromGroup, useColleagues } from '../lib/company';
-import { AgentRow } from './agent';
+import { AgentRows } from './agent';
 import { toast, ts, useWatch } from './hooks';
 import { initial, tone } from './people';
 
@@ -96,7 +96,7 @@ export function GroupMembers({ ws, userId }: { ws: string; userId: string }) {
           </div>
         );
       })}
-      <AgentRow ws={ws} on={!!group?.agent} may={lead} company />
+      <AgentRows ws={ws} here={group?.agent} may={lead} company />
       {lead && others.length > 0 && (
         <select
           className="set-field"

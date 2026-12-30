@@ -9,8 +9,8 @@ import { useColleagues, useRules } from '../lib/company';
 import { mayLink, mayMove, ownsPage, type Area } from '../lib/groups';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
-import { AGENT_ID } from '../lib/agent';
-import { AgentLog, AgentRow } from './agent';
+import { AGENT_IDS, agentNameSql, agentOf } from '../lib/agents';
+import { AgentLog, AgentRows } from './agent';
 import { createPortal } from 'react-dom';
 import { anchorOf, anchorText, blocksOf, domOf, findBlock, type Block } from '../editor/commentAnchor';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
@@ -693,9 +693,9 @@ export function ShareMenu({
                   </div>
                 );
               })}
-              <AgentRow
+              <AgentRows
                 {...(page.ws_kind === 'team' ? { ws: page.workspace_id } : { page: page.id })}
-                on={!!page.agent}
+                here={page.agent}
                 may={page.ws_kind === 'team' ? me?.role === 'owner' : isOwner}
                 company={!!company}
                 className="kperson"
@@ -971,14 +971,14 @@ export function useAuthors(pageId: string, ownerId: string, ctx: Ctx) {
               (SELECT coalesce(nullif(m.name, ''), m.email) FROM workspace_members m WHERE m.user_id = a.user_id ORDER BY m.workspace_id = (SELECT workspace_id FROM pages WHERE id = ?) DESC LIMIT 1),
               (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = a.user_id LIMIT 1)
             ) AS name
-     -- The owner has created the page, except where Claude did it for them
-     FROM (SELECT ? AS user_id, 0 AS o WHERE NOT EXISTS (SELECT 1 FROM pages WHERE id = ? AND created_by = '${AGENT_ID}')
+     -- The owner has created the page, except where an agent did it for them
+     FROM (SELECT ? AS user_id, 0 AS o WHERE NOT EXISTS (SELECT 1 FROM pages WHERE id = ? AND created_by IN (${AGENT_IDS}))
            UNION SELECT DISTINCT created_by, 1 FROM page_updates WHERE page_id = ? AND created_by IS NOT NULL
            UNION SELECT user_id, 1 FROM page_contributors WHERE page_id = ?) a
      GROUP BY a.user_id ORDER BY min(a.o)`,
     [pageId, ownerId, pageId, pageId, pageId]
   );
-  return rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : r.user_id === AGENT_ID ? 'Claude' : r.name || 'Jemand' }));
+  return rows.map((r) => ({ id: r.user_id, name: r.user_id === ctx.userId ? ctx.name || 'Du' : agentOf(r.user_id)?.name || r.name || 'Jemand' }));
 }
 
 export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId: string; ctx: Ctx }) {
@@ -1009,17 +1009,18 @@ export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId:
   );
 }
 
-/** Only there if Claude has changed something on this page. */
+/** Only there if an agent has changed something on this page. */
 export function AgentChip({ page, userId, canEdit }: { page: { id: string; workspace_id: string }; userId: string; canEdit: boolean }) {
   const pop = usePop();
-  const [n] = useWatch<{ n: number }>('SELECT count(*) AS n FROM page_updates WHERE page_id = ? AND created_by = ?', [page.id, AGENT_ID]);
-  if (!n?.n) return null;
+  const rows = useWatch<{ name: string }>(`SELECT DISTINCT ${agentNameSql('created_by')} AS name FROM page_updates WHERE page_id = ? AND created_by IN (${AGENT_IDS}) ORDER BY name`, [page.id]);
+  if (!rows.length) return null;
+  const names = rows.map((r) => r.name).join(' und ');
   return (
     <span className="screen-only" style={{ position: 'relative', display: 'inline-flex' }}>
       <button className="kb kchip" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open}>
-        Von Claude geändert
+        Von {names} geändert
       </button>
-      <KPop state={pop} label="Änderungen von Claude" style={{ left: 0, top: 'calc(100% + 6px)', width: 380, padding: 12, gap: 8, zIndex: 30 }}>
+      <KPop state={pop} label={`Änderungen von ${names}`} style={{ left: 0, top: 'calc(100% + 6px)', width: 380, padding: 12, gap: 8, zIndex: 30 }}>
         <AgentLog page={page} userId={userId} canEdit={canEdit} />
       </KPop>
     </span>

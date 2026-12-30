@@ -15,7 +15,7 @@ import { go, href, toast, ts, useScrollLine, useSyncStatus, useWatch } from './h
 import type { Ctx } from './platform';
 import { SearchModal } from './SearchModal';
 import { Clock, Dabei, protoDateLine, ProtoSummary, assigneeName, useProtoPause } from './ProtoChrome';
-import { AGENT, AGENT_HERE } from '../lib/agent';
+import { AGENTS, AGENTS_HERE, agentsIn } from '../lib/agents';
 import { initial, tone } from './people';
 import { useKnownPeople } from './protoPeople';
 import type * as Y from 'yjs';
@@ -64,7 +64,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
   useScrollLine();
   usePresencePage(id);
   const [row] = useWatch<Row>(
-    `SELECT p.id, p.workspace_id, w.kind AS ws_kind, w.company_id AS company, ${AGENT_HERE} AS agent,
+    `SELECT p.id, p.workspace_id, w.kind AS ws_kind, w.company_id AS company, ${AGENTS_HERE} AS agent,
             ${MY_ROLE} AS my_role, ${MAY_FILE} AS may_file,
             p.kind, p.title, p.owner_id, p.folder_id, f.name AS folder, p.from_page_id,
             s.title AS from_title, s.kind AS from_kind,
@@ -81,9 +81,9 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
      UNION SELECT pm.user_id, pm.name, pm.email FROM page_members pm WHERE pm.page_id = ?`,
     [id, id]
   );
-  const withAgent = row?.agent ? [...members, AGENT] : members;
+  const withAgent = row?.agent ? [...members, ...agentsIn(row.agent)] : members;
   const known = useKnownPeople(userId);
-  const everyone = [...members, AGENT, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
+  const everyone = [...members, ...AGENTS, ...known.filter((k) => !members.some((m) => m.user_id === k.user_id))];
   const sync = useSyncStatus();
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<LineInfo[]>([]);
