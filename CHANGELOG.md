@@ -26,6 +26,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - Invite somebody by mail while adding them to a meeting. Whoever cannot open the minutes yet can be let in right there.
 - Dictation understands "Beschluss …", "Aufgabe für Anna …" and names, also when they were written down a little differently.
 - When Claude changes a page you have open, you see its cursor go through the changed places, and a frame around tables. Claude has its icon as a profile picture.
+- Little drawings where there is nothing: in an empty inbox, folder or trash, when a search finds nothing, and for pages that are gone.
 - Exports show in the footer when the page was changed last ("Stand 30.12.2026, 16:03 Uhr").
 - Bar charts show euros if the table does, or if you choose so with a right click.
 

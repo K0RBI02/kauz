@@ -17,6 +17,7 @@ import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
 import { useAgentNews } from '../lib/agent';
+import { Empty } from '../ui/empty';
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
@@ -176,7 +177,8 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
                 ))}
               </section>
             )}
-            <section>
+            {!todo.length && !ments.length && <Empty scene="inbox" title="Heute nichts los." text="Nichts wartet auf dich." />}
+            <section hidden={!todo.length && !ments.length}>
               <div className="m-sec2">
                 <h2>Aufgaben</h2>
                 <span>{todo.length || ''}</span>
@@ -186,7 +188,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
               ))}
               {!todo.length && <p className="m-none">Gerade nichts für dich zu tun.</p>}
             </section>
-            <section>
+            <section hidden={!todo.length && !ments.length}>
               <div className="m-sec2">
                 <h2>Neu für dich</h2>
                 <span>{ments.length || ''}</span>
@@ -333,7 +335,11 @@ function MSearch({ ctx }: { ctx: Ctx }) {
           aria-label="Suchen"
         />
       </div>
-      <p className="m-reshead">{q.trim() ? (rows.length ? `${rows.length} Treffer` : 'Keine Treffer') : 'Zuletzt geöffnet'}</p>
+      {q.trim() && !rows.length ? (
+        <Empty small scene="search" title={`Nichts gefunden für „${q.trim()}“`} text="Vielleicht heißt es anders?" />
+      ) : (
+        <p className="m-reshead">{q.trim() ? `${rows.length} Treffer` : 'Zuletzt geöffnet'}</p>
+      )}
       {rows.map((r) => (
         <button key={r.id} className="m-tap m-res" onClick={() => go(href.page(r.kind, r.id))}>
           <span style={{ fontSize: 15, fontWeight: 500 }}>{r.title || 'Ohne Titel'}</span>
@@ -507,11 +513,13 @@ function MFolder({ id, ctx }: { id: string; ctx: Ctx }) {
         </div>
       ))}
       {!pages.length && (
-        <p style={{ margin: '12px 4px', fontSize: 14, color: '#6B6863' }}>
-          {id === 'trash' ? 'Der Papierkorb ist leer.' : id === 'shared' ? 'Noch hat niemand etwas mit dir geteilt.' : 'Noch leer.'}
-        </p>
+        <>
+          {id === 'trash' && <Empty scene="trash" title="Alles aufgeräumt." text="Der Papierkorb ist leer." />}
+          {id === 'shared' && <Empty scene="shared" title="Neben dir ist noch frei." text="Noch hat niemand etwas mit dir geteilt." />}
+          {id !== 'trash' && id !== 'shared' && <Empty scene="folder" title="Noch ein weißes Blatt." />}
+        </>
       )}
-      {id === 'trash' && <p style={{ margin: '16px 4px 0', fontSize: 12.5, color: '#6B6863' }}>Endgültig löschen geht am Rechner im Papierkorb.</p>}
+      {id === 'trash' && pages.length > 0 && <p style={{ margin: '16px 4px 0', fontSize: 12.5, color: '#6B6863' }}>Endgültig löschen geht am Rechner im Papierkorb.</p>}
     </div>
   );
 }
@@ -767,9 +775,7 @@ function MPage({ id, kind, ctx }: { id: string; kind: PageKind; ctx: Ctx }) {
         </a>
       </header>
       {waited && (
-        <p className="empty" style={{ margin: '12px 16px' }}>
-          Diese Seite gibt es nicht oder sie ist noch nicht synchronisiert.
-        </p>
+        <Empty scene="gone" title="Hier war mal was." text="Die Seite gibt es nicht mehr, oder sie ist noch nicht synchronisiert." />
       )}
     </>
   );

@@ -558,6 +558,44 @@ h2.serif {
   font-weight: 500;
   color: var(--mute);
 }
+.nix {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 16px 40px;
+  text-align: center;
+}
+.nix-pic svg {
+  display: block;
+  width: 232px;
+  max-width: 100%;
+}
+.nix-t {
+  margin: 14px 0 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: var(--serif);
+  font-size: 24px;
+  line-height: 1.2;
+  color: #1f1e1d;
+}
+.nix-m {
+  margin: 6px 0 0;
+  max-width: 300px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #6b6863;
+}
+.nix[data-small] {
+  padding: 8px 12px 10px;
+}
+.nix[data-small] .nix-pic svg {
+  width: 156px;
+}
+.nix[data-small] .nix-t {
+  margin-top: 8px;
+  font-size: 19px;
+}
 .empty {
   margin: 12px 0 0 12px;
   font-size: 15px;
@@ -3674,11 +3712,6 @@ nav.areas {
   font-size: 13px;
   color: #6b6863;
   text-align: center;
-}
-.sk-empty b {
-  font-size: 15px;
-  font-weight: 500;
-  color: #1f1e1d;
 }
 .sk-rel {
   border-top: 1px solid #E1E0DB;
@@ -7330,6 +7363,15 @@ input.kdiv-name::placeholder {
   margin: 10px 0 14px;
   padding: 0;
   white-space: normal;
+}
+@media print {
+  .agm-below {
+    display: none !important;
+  }
+  .agm-on {
+    background: none;
+    box-shadow: none;
+  }
 }
 .m-lines .agm-spot {
   left: auto;
