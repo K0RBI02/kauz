@@ -20,7 +20,6 @@ import { initial, tone } from './people';
 import { useKnownPeople } from './protoPeople';
 import type * as Y from 'yjs';
 import {
-  AgentChip,
   AuthorsChip,
   CommentLayer,
   CreatedChip,
@@ -245,7 +244,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
               <div className="kmeta">
                 <CreatedChip id={row.id} created={row.created_at} isOwner={isOwner && canEdit} />
                 <AuthorsChip pageId={row.id} ownerId={row.owner_id} ctx={ctx} />
-                <AgentChip page={row} userId={userId} canEdit={canEdit} />
                 <DeadlineChip id={row.id} deadline={row.deadline} done={!!row.deadline_done} canEdit={canEdit && effMode === 'edit'} />
               </div>
               <div className="kdocbody">
@@ -256,6 +254,7 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
                   userId={userId}
                   userName={ctx.name}
                   readOnly={readOnly || effMode !== 'edit'}
+                  mayUndo={canEdit}
                   onReady={onReady}
                   people={withAgent}
                 />
@@ -385,9 +384,6 @@ export function PagePage({ id, ctx }: { id: string; ctx: Ctx }) {
             readOnly={!!row.trash_at || viewer}
             mayShare={isOwner}
           />
-          <div className="pr-agent">
-            <AgentChip page={row} userId={userId} canEdit={!readOnly} />
-          </div>
           <div style={{ marginTop: 18 }}>
             <ProtoEditor
               key={row.id}

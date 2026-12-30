@@ -10,7 +10,7 @@ import { mayLink, mayMove, ownsPage, type Area } from '../lib/groups';
 import { cancelPageInvite, listPageInvites, movePageToWorkspace, removePageMember, setPageRole, type PageInvite } from '../lib/team';
 import { getCfg, SHARE_BASE } from './cfg';
 import { AGENT_IDS, agentNameSql, agentOf } from '../lib/agents';
-import { AgentLog, AgentRows } from './agent';
+import { AgentRows } from './agent';
 import { createPortal } from 'react-dom';
 import { anchorOf, anchorText, blocksOf, domOf, findBlock, type Block } from '../editor/commentAnchor';
 import { go, href, toast, usePop, useSyncStatus, useWatch } from './hooks';
@@ -1005,24 +1005,6 @@ export function AuthorsChip({ pageId, ownerId, ctx }: { pageId: string; ownerId:
         )}
       </span>
       <span className="knames">{names}</span>
-    </span>
-  );
-}
-
-/** Only there if an agent has changed something on this page. */
-export function AgentChip({ page, userId, canEdit }: { page: { id: string; workspace_id: string }; userId: string; canEdit: boolean }) {
-  const pop = usePop();
-  const rows = useWatch<{ name: string }>(`SELECT DISTINCT ${agentNameSql('created_by')} AS name FROM page_updates WHERE page_id = ? AND created_by IN (${AGENT_IDS}) ORDER BY name`, [page.id]);
-  if (!rows.length) return null;
-  const names = rows.map((r) => r.name).join(' und ');
-  return (
-    <span className="screen-only" style={{ position: 'relative', display: 'inline-flex' }}>
-      <button className="kb kchip" onClick={pop.toggle} aria-haspopup="dialog" aria-expanded={pop.open}>
-        Von {names} geändert
-      </button>
-      <KPop state={pop} label={`Änderungen von ${names}`} style={{ left: 0, top: 'calc(100% + 6px)', width: 380, padding: 12, gap: 8, zIndex: 30 }}>
-        <AgentLog page={page} userId={userId} canEdit={canEdit} />
-      </KPop>
     </span>
   );
 }

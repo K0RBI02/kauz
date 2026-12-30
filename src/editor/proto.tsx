@@ -1,3 +1,4 @@
+import { AgentMarks } from '../ui/agentMarks';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { InputRule, mergeAttributes, Node, type JSONContent } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
@@ -639,6 +640,7 @@ function LoadedProto({
 
   return (
     <>
+      {editor && <AgentMarks editor={editor} page={{ id: pageId, workspace_id: workspaceId }} userId={userId} mayUndo={!readOnly} />}
       <People.Provider value={people}>
         <EditorContent editor={editor} />
       </People.Provider>

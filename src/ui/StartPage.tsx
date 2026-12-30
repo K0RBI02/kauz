@@ -60,6 +60,7 @@ import { useOnline, whoIsIn, type Online } from '../lib/presence';
 import { agentNameSql } from '../lib/agents';
 import { PresenceFaces } from './presenceUi';
 import { AuthorsChip } from './DocChrome';
+import { useAgentNews } from '../lib/agent';
 import { inboxItems, useInboxData } from './inbox';
 import { RequestRow, useRequests, type Req } from './requests';
 
@@ -127,7 +128,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const { mentions } = inbox;
-  const feed = inboxItems(inbox.pages, inbox.tasks, mentions, open, userId);
+  const feed = inboxItems(inbox.pages, inbox.tasks, mentions, open, userId, useAgentNews());
   const rq = useRequests(userId);
   const feedN = feed.reduce((n, g) => n + g.items.length, 0) + rq.items.length;
   const newPage = async (kind: PageKind, folderId?: string | null, title?: string) =>

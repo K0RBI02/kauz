@@ -15,13 +15,14 @@ import { useUndo } from '../editor/undo';
 import { ChecklistLayer, type Person } from '../editor/checklist';
 import { useTaskSync } from '../editor/taskSync';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
+import { AgentMarks } from '../ui/agentMarks';
 
-type EProps = Props & { onReady?: (e: TEditor | null) => void; people?: Person[] };
+type EProps = Props & { /** Whoever may change the page can take changes of agents back, also while only reading */ mayUndo?: boolean; onReady?: (e: TEditor | null) => void; people?: Person[] };
 
 export function Editor(props: EProps) {
   const { ydoc, loaded, awareness } = usePageDoc(props);
   if (!loaded) return <div className="kbody" aria-busy="true" />;
-  return <LoadedEditor key={props.pageId} ydoc={ydoc} awareness={awareness} readOnly={!!props.readOnly} onReady={props.onReady} people={props.people} ids={props} />;
+  return <LoadedEditor key={props.pageId} ydoc={ydoc} awareness={awareness} readOnly={!!props.readOnly} mayUndo={props.mayUndo ?? !props.readOnly} onReady={props.onReady} people={props.people} ids={props} />;
 }
 
 const ALIGNS = [
@@ -35,6 +36,7 @@ function LoadedEditor({
   ydoc,
   awareness,
   readOnly,
+  mayUndo,
   onReady,
   people,
   ids
@@ -42,6 +44,7 @@ function LoadedEditor({
   ydoc: Y.Doc;
   awareness: Awareness;
   readOnly: boolean;
+  mayUndo: boolean;
   onReady?: (e: TEditor | null) => void;
   people?: Person[];
   ids: Props;
@@ -93,6 +96,7 @@ function LoadedEditor({
   return (
     <>
       {!readOnly && <FmtBar editor={editor} />}
+      <AgentMarks editor={editor} page={{ id: ids.pageId, workspace_id: ids.workspaceId }} userId={ids.userId} mayUndo={mayUndo} />
       <EditorContent editor={editor} />
       {!readOnly && <ChecklistLayer editor={editor} people={people ?? []} me={ids.userId} />}
     </>

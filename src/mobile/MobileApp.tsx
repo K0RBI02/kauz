@@ -16,6 +16,7 @@ import { printPage, savePdf } from '../lib/system';
 import { issueCode, rejectRequest } from '../lib/team';
 import { SHARE_BASE } from '../ui/cfg';
 import { ago, dateLine, go, greeting, href, toast, Toaster, ts, useRoute, useWatch } from '../ui/hooks';
+import { useAgentNews } from '../lib/agent';
 import { inboxItems, useInboxData, whenOf } from '../ui/inbox';
 import { numChoices, pickNumber, RequestRow, useRequests } from '../ui/requests';
 import { initial, tone } from '../ui/people';
@@ -79,7 +80,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
   const scrolled = useScrolled();
   const { tasks, mentions, pages } = useInboxData(ctx.userId, ctx.name);
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
-  const feed = inboxItems(pages, tasks, mentions, open, ctx.userId).flatMap((g) => g.items);
+  const feed = inboxItems(pages, tasks, mentions, open, ctx.userId, useAgentNews()).flatMap((g) => g.items);
   const todo = feed.filter((x) => x.ic !== 'person');
   const rq = useRequests(ctx.userId);
   const [seen, setSeen] = useState<string[]>(() => {
@@ -93,8 +94,8 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
     .filter((x) => x.ic === 'person' && !seen.includes(x.key))
     .map((x) => ({
       ...x,
-      doneLabel: 'Als gelesen markieren',
-      done: () => {
+      doneLabel: x.doneLabel ?? 'Als gelesen markieren',
+      done: x.done ?? (() => {
         const n = [...seen, x.key].slice(-200);
         setSeen(n);
         try {
@@ -102,7 +103,7 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
         } catch {
           /* egal */
         }
-      }
+      })
     }));
   const [fname] = useWatch<{ name: string }>('SELECT name FROM folders WHERE id = ?', [folder ?? ''], !!folder && folder !== 'trash' && folder !== 'shared');
   const title =
@@ -187,13 +188,13 @@ function MShell({ ctx, tab, folder }: { ctx: Ctx; tab: string; folder: string | 
             </section>
             <section>
               <div className="m-sec2">
-                <h2>Erwähnungen</h2>
+                <h2>Neu für dich</h2>
                 <span>{ments.length || ''}</span>
               </div>
               {ments.map((x) => (
                 <FeedRow key={x.key} x={x} />
               ))}
-              {!ments.length && <p className="m-none">Niemand hat dich erwähnt.</p>}
+              {!ments.length && <p className="m-none">Nichts Neues.</p>}
             </section>
           </>
         )}
@@ -1011,7 +1012,7 @@ function MDoc({ id, ctx }: { id: string; ctx: Ctx }) {
                     <span>{crumb}</span>
                   </div>
                   <div className="mbody">
-                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly />
+                    <Editor pageId={id} workspaceId={row.workspace_id} userId={ctx.userId} userName={ctx.name} readOnly mayUndo={!reader && !viewer} />
                   </div>
                 </>
               )}
