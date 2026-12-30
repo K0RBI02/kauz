@@ -34,7 +34,7 @@ type PageRow = {
   owner_name: string | null;
   ws_owner: string | null;
 };
-type Active = { id: string; name: string | null; page_id: string; team: number };
+type Active = { id: string; name: string | null; page_id: string };
 type TrashRow = { id: string; kind: PageKind; title: string; trash_at: string; auto: number; purge: number };
 type FolderRow = {
   id: string;
@@ -108,7 +108,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     [deviceSetting(), userId, userId]
   );
   const inbox = useInboxData(userId, ctx.name);
-  // „gerade aktiv“: wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
+  // Wer in den letzten 15 Minuten an etwas geschrieben hat (minütlich neu)
   const [since, setSince] = useState(() => new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16));
   useEffect(() => {
     const t = setInterval(() => setSince(new Date(Date.now() - 15 * 60000).toISOString().slice(0, 16)), 60000);
@@ -118,22 +118,13 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
     `SELECT DISTINCT u.created_by AS id,
             CASE WHEN u.created_by = '${AGENT_ID}' THEN 'Claude'
               ELSE coalesce(nullif(m.name, ''), m.email, (SELECT coalesce(nullif(pm.name, ''), pm.email) FROM page_members pm WHERE pm.user_id = u.created_by LIMIT 1)) END AS name,
-            u.page_id,
-            CASE WHEN EXISTS (SELECT 1 FROM workspace_members t JOIN workspaces w ON w.id = t.workspace_id AND w.kind = 'team'
-                              WHERE t.user_id = u.created_by
-                                AND t.workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = ?)) THEN 1 ELSE 0 END AS team
+            u.page_id
      FROM page_updates u LEFT JOIN workspace_members m ON m.user_id = u.created_by AND m.workspace_id = u.workspace_id
      WHERE replace(u.created_at, ' ', 'T') > ? AND u.created_by IS NOT NULL AND u.created_by <> ?`,
-    [userId, since, userId]
+    [since, userId]
   );
-  // „gerade aktiv“ oben: nur Leute aus meinen Teams (nicht wer nur in einer geteilten Seite ist)
+  // Who from my teams has Kauz open right now
   const live = useOnline();
-  const activePeople: Online[] = Array.from(
-    new Map<string, Online>([
-      ...active.filter((a) => a.team).map((a) => [a.id, { id: a.id, name: a.name || 'Jemand', page: a.page_id }] as [string, Online]),
-      ...live.map((o) => [o.id, o] as [string, Online])
-    ]).values()
-  );
 
   const open = (p: { id: string; kind: PageKind }) => go(href.page(p.kind, p.id));
   const { mentions } = inbox;
@@ -147,7 +138,7 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
 
   return (
     <>
-      <Header ctx={ctx} name={Name} pages={pages} onNew={newPage} online={activePeople} />
+      <Header ctx={ctx} name={Name} pages={pages} onNew={newPage} />
       <main className="st">
         {settings !== undefined ? (
           <SettingsBody tab={settings} ctx={ctx} />
@@ -176,6 +167,11 @@ export function StartPage({ route, ctx, settings }: { route: Extract<Route, { na
                     </span>
                     {mentions.length === 1 ? '1 Erwähnung' : `${mentions.length} Erwähnungen`}
                   </button>
+                )}
+                {live.length > 0 && (
+                  <span className="chip st-live">
+                    <PresenceFaces people={live} label="gerade aktiv" />
+                  </span>
                 )}
               </div>
             </div>
@@ -254,13 +250,11 @@ function Header({
   name,
   pages,
   onNew,
-  online
 }: {
   ctx: Ctx;
   name: string;
   pages: PageRow[];
   onNew: (kind: PageKind, folderId?: string | null, title?: string) => void;
-  online: Online[];
 }) {
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
@@ -461,7 +455,7 @@ function Header({
         )}
       </div>
 
-      <ProfileMenu ctx={ctx} name={name} online={online} />
+      <ProfileMenu ctx={ctx} name={name} />
     </header>
   );
 }
@@ -994,7 +988,7 @@ function NewFolder({
  * Profil nach links, der Pfeil zeigt nach rechts und rechts daneben fahren die Symbole aus.
  * Alles bleibt in der Kopfzeile. Klick aufs Profil öffnet die Einstellungen.
  */
-function ProfileMenu({ ctx, name, online }: { ctx: Ctx; name: string; online: Online[] }) {
+function ProfileMenu({ ctx, name }: { ctx: Ctx; name: string }) {
   const items: [string, () => void][] = [
     ['Einstellungen', () => go('#/settings')],
     ['Tastenkürzel', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true }))],
@@ -1003,7 +997,6 @@ function ProfileMenu({ ctx, name, online }: { ctx: Ctx; name: string; online: On
   ];
   return (
     <div className="st-mewrap">
-      <PresenceFaces people={online} label="Gerade aktiv" compact />
       <button className="st-mebtn" title={ctx.email} onClick={() => go('#/settings')}>
         <span className="avatar">{initial(name || '?')}</span>
         <span className="st-pname">{name}</span>

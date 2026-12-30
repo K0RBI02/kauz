@@ -5880,6 +5880,17 @@ body.chrome .st-hdr {
   box-shadow: 0 0 0 3px #e3f1e8;
 }
 
+/* On the start page next to the mentions */
+.st-live {
+  box-sizing: border-box;
+  padding-left: 12px;
+}
+.st-live .kpres {
+  margin: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
 /* Dokument am Handy: unten Luft für die Zoom-Leiste und die Navigationsleiste */
 [data-m-view] {
   padding-bottom: calc(env(safe-area-inset-bottom) + 84px) !important;
