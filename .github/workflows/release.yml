@@ -64,7 +64,7 @@ jobs:
           fi
           if [ -z "$ID" ]; then
             ID=$(gh api -X POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="Kauz $V" -f body="ACHTUNG: BETA. Not for real use – data loss is possible. Linux, Windows and Android are in the files below." \
+              -f name="Kauz $V" -f body="ATTENTION: BETA. Not for real use – data loss is possible. Linux, Windows and Android are in the files below." \
               -F draft=true -F prerelease=true --jq .id)
           fi
           test -n "$ID"
