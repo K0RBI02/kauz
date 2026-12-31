@@ -150,7 +150,9 @@ begin
   from c join public.pages p on p.id = c.page_id
   where c.asked or (c.author_id is distinct from me
     and c.body ~* ('(^|[^[:alnum:]])@' || called || '(?!-?[[:alnum:]])')
-    and not exists (select 1 from c l where l.page_id = c.page_id and l.place = c.place and l.got > c.got and l.author_id = me))
+    -- Also if the answer has been ticked off since
+    and not exists (select 1 from public.comments l where l.page_id = c.page_id and l.author_id = me and coalesce(l.got_at, l.created_at) > c.got
+      and coalesce(nullif(split_part(l.anchor, U&'\2063', 2), ''), l.anchor, '') = c.place))
   order by c.got limit 100;
 end $$;
 
