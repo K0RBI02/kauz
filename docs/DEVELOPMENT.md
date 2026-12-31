@@ -210,6 +210,7 @@ Run each file from `backend/migrations/` in the Supabase **SQL Editor**, in orde
 | `020_agent_trash.sql` | Claude may put pages into the trash that only it has worked on | – |
 | `021_agent_chatgpt.sql` | ChatGPT as a second agent, with the same rules | – |
 | `022_agent_seen.sql` | Changes of agents can be ticked off, and show up in the inbox of the others | – |
+| `023_agent_comments.sql` | Agents comment, ask and wait for an answer | – |
 
 ### Agents (019, MCP)
 
@@ -217,7 +218,7 @@ Claude and ChatGPT are users of their own: visible, but nobody can sign in to th
 
 **Setting it up**
 
-1. Run `019_agent.sql`, `020_agent_trash.sql`, `021_agent_chatgpt.sql` and `022_agent_seen.sql`.
+1. Run `019_agent.sql`, `020_agent_trash.sql`, `021_agent_chatgpt.sql`, `022_agent_seen.sql` and `023_agent_comments.sql`.
 2. In Supabase, under **Edge Functions → Deploy a new function → Via Editor**, create a function `mcp`, name the file `index.ts` and paste `backend/functions/mcp/index.ts`. Add a second file `tables.js` with the content of `backend/functions/mcp/tables.js`, then deploy. Switch off **Verify JWT** in its details: the function checks its own keys. (Or with the CLI: `npx supabase functions deploy mcp --no-verify-jwt`, if both files are in `supabase/functions/mcp/`.)
 3. In Claude, add a custom connector with the address `https://<project>.supabase.co/functions/v1/mcp`. Kauz shows it under **Settings → Agents**. Leave the advanced fields empty. In ChatGPT, on the web, add a custom MCP server with the same address and OAuth. Whether ChatGPT may write depends on its plan.
 4. Click **Connect**. The browser opens Kauz, where the question waits in the inbox. The device running Kauz has to be signed in.
@@ -233,6 +234,9 @@ Claude Code: `claude mcp add --transport http kauz https://<project>.supabase.co
 - Tables and charts can't be deleted, only cells set.
 - It sees what formulas come to, calculated with the same core as in the app. After changes in `src/editor/sheetEngine.ts` or `sheetStore.ts`, run `npm run build:mcp` and deploy `mcp` again.
 - `@Claude` and `@ChatGPT` are ordinary tasks. They are done when somebody asks theirs for it.
+- It comments in documents where that person may comment: a question, which mentions the person and so reaches the inbox, or a hint. Minutes have no comments.
+- Answers count from everybody who may edit the page. It waits for them with `wait_for_reply`, which asks the database every 3 seconds for up to 45 seconds. Nothing wakes it up from outside.
+- It ticks off only its own questions, and only once they are answered. What came later in the same conversation stays open.
 - Every change is marked at the edge of the page with the person it was for. Everybody ticks it off for themselves, and it can be taken back for 30 days.
 
 **How it is protected**

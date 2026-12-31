@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { transformWithOxc } from 'vite';
 import { getSchema } from '@tiptap/core';
-import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
+import type { Editor } from '@tiptap/core';
+import { ySyncPluginKey, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import * as Y from 'yjs';
 vi.mock('@tauri-apps/api/path', () => ({ appDataDir: () => '' }));
@@ -9,6 +10,7 @@ vi.mock('@powersync/tauri-plugin', () => import('../test/powersync'));
 import source from '../../backend/functions/mcp/index.ts?raw';
 import { docSchema } from '../editor/docSchema';
 import { protoExtensions } from '../editor/proto';
+import { anchorOf, blocksOf, blockText, findBlock } from '../editor/commentAnchor';
 import { sealed, SheetStore, withIds } from '../editor/sheetStore';
 import { calc, parseGrid } from '../editor/sheetEngine';
 import { tasksOf } from '../editor/taskSync';
@@ -18,13 +20,13 @@ import { tasksIn } from './tasks';
 
 type Op = { action: string; block?: string; after?: string; text?: string; cells?: { cell: string; value: string }[] };
 type Saved = { data: string; undo: string | null; tasks: { id: string }[]; gone: string[] };
-type Page = { doc: Y.Doc; blocks(): { ref: string; text: string }[]; text(): string; results(): string[]; applyAll(ops: Op[]): Saved; finish(id: string): Saved };
+type Comment = { id: string; author: string; text: string; at: string; anchor: string | null; mine: boolean; counts: boolean; question: boolean; resolved?: boolean };
+type Page = { anchor(ref: string): string; threads(c: Comment[]): { ref?: string; about: string; list: Comment[] }[]; doc: Y.Doc; blocks(): { ref: string; text: string }[]; text(): string; results(): string[]; applyAll(ops: Op[]): Saved; finish(id: string): Saved };
 const js = (await transformWithOxc(source.replace(/^import .*$/gm, ''), 'mcp.ts')).code;
-const Page = new Function('Deno', 'createClient', 'Y', 'calc', 'SheetStore', `${js}\nreturn Page;`)({ env: { get: () => '' }, serve: () => undefined }, () => ({}), Y, calc, SheetStore) as new (
-  updates: string[],
-  kind: string,
-  people: { id: string; name: string }[]
-) => Page;
+const { Page, news } = new Function('Deno', 'createClient', 'Y', 'calc', 'SheetStore', `${js}\nreturn { Page, news };`)({ env: { get: () => '' }, serve: () => undefined }, () => ({}), Y, calc, SheetStore) as {
+  Page: new (updates: string[], kind: string, people: { id: string; name: string }[]) => Page;
+  news: (page: Page, comments: Comment[], known: string[]) => string[];
+};
 
 const ANNA = 'aaaaaaaa-0000-0000-0000-000000000001';
 const people = [
@@ -321,5 +323,54 @@ describe('the cursor of Claude', () => {
     const l = some(Array.from({ length: 200 }, (_, i) => i));
     expect([l.length, l[0], l.at(-1)]).toEqual([12, 0, 199]);
     expect(some([1, 2])).toEqual([1, 2]);
+  });
+});
+
+describe('comments', () => {
+  const page = write(RICH + '\n\nTable "Kosten"\n| Teil | Preis |\n|---|---|\n| Tor | 890 € |\n\nEnde');
+  /** What the app needs to find the place of a comment */
+  const editorOf = (doc: Y.Doc) => {
+    vi.spyOn(ySyncPluginKey, 'getState').mockReturnValue({ type: doc.getXmlFragment('default'), doc } as never);
+    return { state: { doc: shown(doc) }, view: { nodeDOM: () => null } } as unknown as Editor;
+  };
+  const says = (id: string, anchor: string, more: Partial<Comment> = {}): Comment => ({ id, anchor, author: 'Anna', text: id, at: '', mine: false, counts: true, question: false, ...more });
+
+  it('are at the same place as in the app', () => {
+    const p = open([page]);
+    const editor = editorOf(p.doc);
+    const blocks = blocksOf(editor);
+    const refs = p.blocks().map((b) => b.ref);
+    expect(refs).toHaveLength(blocks.length);
+    blocks.forEach((b, i) => {
+      if (!blockText(editor, b)) return expect(() => p.anchor(refs[i])).toThrow(/empty/);
+      expect(p.anchor(refs[i])).toBe(anchorOf(editor, b));
+      expect(findBlock(editor, p.anchor(refs[i]))).toEqual(b);
+      expect(p.threads([says('a', anchorOf(editor, b))])[0].ref).toBe(refs[i]);
+    });
+    vi.restoreAllMocks();
+  });
+
+  it('stay one conversation when the text changes in between', () => {
+    const p = open([page]);
+    const line = p.blocks()[1];
+    const before = p.anchor(line.ref);
+    const saved = p.applyAll([{ action: 'replace', block: line.ref, text: 'Ein **fetter** Satz, ganz neu' }]);
+    const now = open([page, saved.data]);
+    const after = now.anchor(now.blocks()[1].ref);
+    expect(after).not.toBe(before);
+    expect(now.threads([says('q', before), says('r', after), says('x', 'Gibt es nicht\u20631.1')]).map((t) => t.list.map((c) => c.id))).toEqual([['q', 'r'], ['x']]);
+  });
+
+  it('tell what is new since the last one that is known', () => {
+    const p = open([page]);
+    const [a, b] = [p.anchor(p.blocks()[0].ref), p.anchor(p.blocks()[1].ref)];
+    const q = says('q', a, { mine: true, question: true });
+    expect(news(p, [q, says('other', b), says('own', a, { mine: true })], ['q'])).toEqual([]);
+    const [text] = news(p, [q, says('r1', a), says('r2', a, { counts: false })], ['q']);
+    expect(text).toContain('Anna (comment r1): r1');
+    expect(text).toContain('Anna (comment r2, may not edit this page): r2');
+    expect(news(p, [q, says('r1', a)], ['r1'])).toEqual([]);
+    expect(news(p, [{ ...q, resolved: true }], ['q'])[0]).toMatch(/Ticked off/);
+    expect(news(p, [], ['q'])[0]).toMatch(/deleted/);
   });
 });

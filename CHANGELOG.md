@@ -6,7 +6,7 @@ Versions follow `RELEASE.MAJOR.FEATURE.PATCH`.
 
 ## [Unreleased]
 
-Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql`, `019_agent.sql`, `020_agent_trash.sql`, `021_agent_chatgpt.sql` and `022_agent_seen.sql` from `backend/migrations`, in this order. For Claude and ChatGPT, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
+Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017_company_leaving.sql`, `018_group_leads.sql`, `019_agent.sql`, `020_agent_trash.sql`, `021_agent_chatgpt.sql`, `022_agent_seen.sql` and `023_agent_comments.sql` from `backend/migrations`, in this order. For Claude and ChatGPT, also deploy the function `mcp` (see `docs/DEVELOPMENT.md`). Older versions of the app keep working.
 
 ### Added
 
@@ -14,6 +14,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 - Claude only gets where it was added: by the lead of a group, or by you for a single private page. It never sees more than you do, and it can't share, invite or delete pages for good. Only pages nobody but Claude has worked on can it put into the trash. In a company, the administration allows it first.
 - ChatGPT can be connected in the same way. It is a user of its own next to Claude, with its own switch, history and cursor. Whether it may write depends on your ChatGPT plan.
 - What Claude or ChatGPT changed is marked at the edge of the page, right where it is. Point at the icon to see what it was and for whom, then tick it off or take it back. Everybody ticks off for themselves.
+- Claude and ChatGPT can comment in documents: they ask right where something is unclear, and point out what they notice. A question shows up in the inbox of the person they work for. Everybody who may edit the page can answer, then they go on and tick off their question.
 - If an agent changes a page you take part in for somebody else, you find it in your inbox.
 - Kauz for companies: when registering, choose between private person and company. A company account belongs to the company, private accounts stay as they are.
 - The administration of a company has an entrance of its own on the sign-in screen, always protected by an authenticator app. It invites people, sets up groups with folders, sets the rules and blocks accounts, but sees no documents.
