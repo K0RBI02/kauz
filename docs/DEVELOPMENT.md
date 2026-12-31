@@ -220,7 +220,7 @@ Claude and ChatGPT are users of their own: visible, but nobody can sign in to th
 
 1. Run `019_agent.sql`, `020_agent_trash.sql`, `021_agent_chatgpt.sql`, `022_agent_seen.sql` and `023_agent_comments.sql`.
 2. In Supabase, under **Edge Functions → Deploy a new function → Via Editor**, create a function `mcp`, name the file `index.ts` and paste `backend/functions/mcp/index.ts`. Add a second file `tables.js` with the content of `backend/functions/mcp/tables.js`, then deploy. Switch off **Verify JWT** in its details: the function checks its own keys. (Or with the CLI: `npx supabase functions deploy mcp --no-verify-jwt`, if both files are in `supabase/functions/mcp/`.)
-3. In Claude, add a custom connector with the address `https://<project>.supabase.co/functions/v1/mcp`. Kauz shows it under **Settings → Agents**. Leave the advanced fields empty. In ChatGPT, on the web, add a custom MCP server with the same address and OAuth. Whether ChatGPT may write depends on its plan.
+3. In Claude, add a custom connector with the address `https://<project>.supabase.co/functions/v1/mcp`. Kauz shows it under **Settings → MCP**. Leave the advanced fields empty. In ChatGPT, on the web, add a custom MCP server with the same address and OAuth. Whether ChatGPT may write depends on its plan.
 4. Click **Connect**. The browser opens Kauz, where the question waits in the inbox. The device running Kauz has to be signed in.
 
 Claude Code: `claude mcp add --transport http kauz https://<project>.supabase.co/functions/v1/mcp`, then `/mcp` to connect.

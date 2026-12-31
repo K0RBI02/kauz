@@ -47,7 +47,7 @@ const TABS = [
   ['team', 'Team'],
   ['devices', 'Geräte'],
   ['app', 'Diese App'],
-  ['claude', 'Agenten'],
+  ['claude', 'MCP'],
   ['links', 'Öffentliche Links'],
   ['data', 'Daten']
 ] as const;
@@ -551,7 +551,7 @@ function Agents() {
   }, []);
   return (
     <>
-      <Head>Agenten</Head>
+      <Head>MCP</Head>
       <div className="set-list">
         <Row label="Adresse" hint={both ? 'In Claude oder ChatGPT als eigenen Connector (MCP) eintragen' : 'In Claude unter Einstellungen → Connectors als eigenen Connector eintragen'}>
           <button

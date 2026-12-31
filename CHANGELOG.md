@@ -10,7 +10,7 @@ Running your own server? Run `015_companies.sql`, `016_company_guests.sql`, `017
 
 ### Added
 
-- Claude can work in Kauz, as a user of its own that everybody sees. Connect your Claude under Settings → Agents, then it reads, writes and creates pages and does tasks given to it with @Claude.
+- Claude can work in Kauz, as a user of its own that everybody sees. Connect your Claude under Settings → MCP, then it reads, writes and creates pages and does tasks given to it with @Claude.
 - Claude only gets where it was added: by the lead of a group, or by you for a single private page. It never sees more than you do, and it can't share, invite or delete pages for good. Only pages nobody but Claude has worked on can it put into the trash. In a company, the administration allows it first.
 - ChatGPT can be connected in the same way. It is a user of its own next to Claude, with its own switch, history and cursor. Whether it may write depends on your ChatGPT plan.
 - What Claude or ChatGPT changed is marked at the edge of the page, right where it is. Point at the icon to see what it was and for whom, then tick it off or take it back. Everybody ticks off for themselves.
